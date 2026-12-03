@@ -6,6 +6,7 @@ import { zeigeBarrierefreiheit } from './barrierefreiheit';
 import { bestaetigeAusHash, BESTAETIGEN_PRAEFIX, zeigeAbmelden } from './benachrichtigung';
 import { zeigeZuPruefen } from './zuPruefen';
 import { zeigeBefunde } from './befunde';
+import { zeigeDokumente } from './dokumente';
 import { baueFusszeile, ladeInstanz, OHNE_INSTANZ, seitenTitel, type Instanz } from './rahmen';
 import { zeigeAnmelden, zeigeEinladung, zeigeStart } from './seiten';
 import { zeigeProjektEinstellungen } from './projektEinstellungen';
@@ -122,6 +123,17 @@ async function start(): Promise<void> {
     return;
   }
 
+  if (location.pathname === '/dokumente') {
+    const n = await sitzung();
+    if (!n) {
+      zuAnmelden();
+      return;
+    }
+    await zeigeDokumente(root, new URLSearchParams(location.search).get('p') ?? '');
+    await fusszeile(instanzP, n);
+    return;
+  }
+
   if (location.pathname === '/projekt-einstellungen') {
     const n = await sitzung();
     if (!n) {
@@ -151,6 +163,16 @@ async function start(): Promise<void> {
       return;
     }
     await zeigeUploads(root, { importAn: n.importAn === true });
+    await fusszeile(instanzP, n);
+    return;
+  }
+
+  if (location.pathname === '/plan') {
+    // Hier landet /plan nur, wenn der Webserver den eigenen Zweig der 2D-Ansicht (scanview.caddy, handle /plan)
+    // noch nicht kennt und auf das Portal zurückfällt: klar sagen statt still die Projektliste zu zeigen.
+    const n = await sitzung();
+    if (!n) { zuAnmelden(); return; }
+    zeigePlanFehlt(root);
     await fusszeile(instanzP, n);
     return;
   }
@@ -194,6 +216,42 @@ async function start(): Promise<void> {
     if (suche) suche.disabled = true;
     await fusszeile(instanzP, nutzer);
   }
+}
+
+/** /plan ohne eigenen Webserver-Zweig (Übergang nach einem Update, bevor der Betreiber scanview.caddy erneuert). */
+function zeigePlanFehlt(root: HTMLElement): void {
+  root.replaceChildren();
+  const kopf = document.createElement('header');
+  kopf.className = 'sv-kopf';
+  const h1 = document.createElement('h1');
+  h1.className = 'sv-kopf-titel';
+  h1.textContent = '2D-Ansichten';
+  const zurueck = document.createElement('a');
+  zurueck.href = '/';
+  zurueck.className = 'sv-kopf-link';
+  zurueck.textContent = '← Projekte';
+  kopf.append(h1, zurueck);
+  const p = document.createElement('p');
+  p.className = 'sv-fehler';
+  p.setAttribute('role', 'alert');
+  p.textContent = 'Die 2D-Ansicht kann nicht angezeigt werden: Der Webserver liefert die Seite /plan noch nicht aus.';
+  // Betreiberhinweis: Wer das sieht, gibt ihn an den Betrieb weiter; die Schritte stehen in betrieb.md („Betreiberhinweis 2D-Ansicht /plan“).
+  const hinweis = document.createElement('div');
+  hinweis.className = 'sv-hinweis';
+  const titel = document.createElement('p');
+  titel.textContent = 'Für den Betrieb: Nach dem Update fehlt der Caddy-Zweig handle /plan. Einmalig von Hand:';
+  const schritte = document.createElement('ol');
+  for (const t of [
+    'Neue scanview.caddy aus diesem Release nach /etc/caddy/ übernehmen (benannte Instanz: mit instanz_rendern.py neu rendern).',
+    'caddy validate mit der Umgebung des Caddy-Dienstes, danach systemctl reload caddy.',
+    'Prüfen mit deploy/platform/test/caddy-pruefen.sh, Prüfpunkt 6e (eigene CSP mit worker-src \'none\').',
+  ]) {
+    const li = document.createElement('li');
+    li.textContent = t;
+    schritte.append(li);
+  }
+  hinweis.append(titel, schritte);
+  root.append(kopf, p, hinweis);
 }
 
 async function mailBestaetigen(root: HTMLElement): Promise<void> {

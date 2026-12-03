@@ -196,6 +196,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projekte/{pid}/dokumente": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Experimentell: Dokumente des Projekts (Pläne, Zeichnungen) auflisten */
+        get: operations["dokumente_lesen"];
+        put?: never;
+        /** Experimentell: Dokument ablegen (PDF, DXF, DWG, PNG, JPEG): roher Körper, höchstens 200 MB; nur Projektleitung und Admin */
+        post: operations["dokument_hochladen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projekte/{pid}/dokumente/{did}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Experimentell: Datei eines Dokuments herunterladen (immer als Download) */
+        get: operations["dokument_laden"];
+        put?: never;
+        post?: never;
+        /** Experimentell: Dokument entfernen (weich, im Verlauf nachvollziehbar); nur Projektleitung und Admin */
+        delete: operations["dokument_entfernen"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projekte/{pid}/export.csv": {
         parameters: {
             query?: never;
@@ -237,7 +273,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Stand der Freigaben (Panoramen, Fotos): Anonymisierung im Paket, aktive Freigabe mit letztem Prüfstand (zuletztGeprueftAm, zuletztAbweichend); mit pruefen=true zusätzlich abweichende Dateien (hasht alle, Sekunden je GB) und speichert den Prüfstand (Bearbeiter+) */
+        /** Stand der Freigaben (Panoramen, Fotos, Orthofotos): Anonymisierung im Paket, aktive Freigabe mit letztem Prüfstand (zuletztGeprueftAm, zuletztAbweichend); mit pruefen=true zusätzlich abweichende Dateien (hasht alle, Sekunden je GB) und speichert den Prüfstand (Bearbeiter+) */
         get: operations["freigaben_lesen"];
         put?: never;
         post?: never;
@@ -378,6 +414,11 @@ export interface paths {
         /**
          * Paketinhalt: Ebenen, Koordinaten, Höhe, Klassen
          * @description Paketinhalt für Agenten. Fotos-Ebene nur, wenn die Rolle die Fotos laden dürfte.
+         *
+         *     Experimentell (nicht Teil des eingefrorenen v1-Vertrags, kann sich bis 1.1 ändern): das Feld
+         *     `ansichten2d` listet 2D-Blätter (Orthofotos, Pläne) mit `id`, `titel`, `art` (`orthophoto` oder
+         *     `plan`), `breitePx`, `hoehePx`, `pxProM`, `massstab` (`n`, `dpi`), `stufen` und `kacheln`.
+         *     Orthofotos nur, wenn die Rolle sie laden dürfte (Freigabe wie Fotos).
          */
         get: operations["paket_lesen_api_v1_projekte__pid__paket_get"];
         put?: never;
@@ -1203,6 +1244,12 @@ export interface components {
          */
         Projekt: {
             /**
+             * Ansichten2D
+             * @description Experimentell (nicht Teil des eingefrorenen v1-Vertrags): Das Paket hat 2D-Ansichten (Hinweis views2d in project.json und gültiges ansichten2d.json mit mindestens einem Blatt; Orthofotos ohne Freigabe zählen mit); Inhalt über GET /projekte/{pid}/paket, Feld ansichten2d
+             * @default false
+             */
+            ansichten2d: boolean;
+            /**
              * Ausdehnung
              * @description Ausdehnung [x, y, z] in m
              */
@@ -1229,6 +1276,12 @@ export interface components {
             id: string;
             /** Kategorien */
             kategorien: components["schemas"]["Kategorie"][];
+            /**
+             * Orthofotos Sichtbar
+             * @description Experimentell: Orthofotos der 2D-Ansichten für diese Rolle freigegeben (F20); Pläne sind immer sichtbar
+             * @default false
+             */
+            orthofotos_sichtbar: boolean;
             /**
              * Panoramen Sichtbar
              * @description Panoramen für diese Rolle freigegeben (F20)
@@ -1263,6 +1316,12 @@ export interface components {
          * @description Projektkarte (Antwort auf PATCH /projekte/{pid}).
          */
         ProjektBasis: {
+            /**
+             * Ansichten2D
+             * @description Experimentell (nicht Teil des eingefrorenen v1-Vertrags): Das Paket hat 2D-Ansichten (Hinweis views2d in project.json und gültiges ansichten2d.json mit mindestens einem Blatt; Orthofotos ohne Freigabe zählen mit); Inhalt über GET /projekte/{pid}/paket, Feld ansichten2d
+             * @default false
+             */
+            ansichten2d: boolean;
             /**
              * Ausdehnung
              * @description Ausdehnung [x, y, z] in m
@@ -1317,6 +1376,12 @@ export interface components {
          * @description Eintrag der Projektliste.
          */
         Projektkarte: {
+            /**
+             * Ansichten2D
+             * @description Experimentell (nicht Teil des eingefrorenen v1-Vertrags): Das Paket hat 2D-Ansichten (Hinweis views2d in project.json und gültiges ansichten2d.json mit mindestens einem Blatt; Orthofotos ohne Freigabe zählen mit); Inhalt über GET /projekte/{pid}/paket, Feld ansichten2d
+             * @default false
+             */
+            ansichten2d: boolean;
             /**
              * Ausdehnung
              * @description Ausdehnung [x, y, z] in m
@@ -1971,6 +2036,137 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+            /** @description Fehler */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fehler"];
+                };
+            };
+        };
+    };
+    dokumente_lesen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Fehler */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fehler"];
+                };
+            };
+        };
+    };
+    dokument_hochladen: {
+        parameters: {
+            query?: {
+                titel?: string | null;
+                name?: string | null;
+            };
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Fehler */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fehler"];
+                };
+            };
+        };
+    };
+    dokument_laden: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                did: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
+                    "image/jpeg": unknown;
+                    "image/png": unknown;
+                    "image/vnd.dwg": unknown;
+                    "image/vnd.dxf": unknown;
+                };
+            };
+            /** @description Fehler */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fehler"];
+                };
+            };
+        };
+    };
+    dokument_entfernen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                did: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Fehler */
             "4XX": {

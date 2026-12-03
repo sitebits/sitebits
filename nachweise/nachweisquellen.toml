@@ -23,6 +23,7 @@ npm-signaturen = { pruefung = "npm-signaturen" }
 sast = { pruefung = "sast" }
 fuzzing = { pruefung = "fuzzing" }
 egress = { pruefung = "egress" }
+upgrade = { pruefung = "upgrade" }
 
 # Produktdokumente (öffentlich)
 "doku:readme" = "README.md"

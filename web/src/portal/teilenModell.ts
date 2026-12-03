@@ -96,11 +96,11 @@ export function zustand(l: Pick<TeilenLink, 'ablauf' | 'widerrufen'>, jetztS: nu
 
 export const ZUSTAND_TEXT = { aktiv: 'aktiv', abgelaufen: 'abgelaufen', zurueckgezogen: 'zurückgezogen' } as const;
 
-/** Ehrlich: keine Download-Funktion, aber gezeigte 3D-Daten sind technisch kopierbar; Texturen und Sichtschicht
+/** Ehrlich: keine Download-Funktion, aber gezeigte 3D-Daten sind technisch kopierbar; Texturen und Gaussian Splat
  *  stammen aus Fotos (ADR 0016, Restrisiko ohne Anonymisierung). */
 export const EHRLICH_TEXT =
-  'Gäste sehen nur Punktwolke, Meshes und Sichtschicht (Splat) dieses Projekts – keine Panoramen, Fotos, Befunde, Messungen oder Exporte. ' +
-  'Fototexturen und Sichtschicht entstehen aus Fotos und können Personen zeigen. ' +
+  'Gäste sehen nur Punktwolke, Meshes und Gaussian Splat dieses Projekts – keine Panoramen, Fotos, Befunde, Messungen oder Exporte. ' +
+  'Fototexturen und Gaussian Splat entstehen aus Fotos und können Personen zeigen. ' +
   'Es gibt keine Download-Funktion; was im Browser angezeigt wird, ist technisch aber kopierbar. Nur an Menschen geben, die es sehen dürfen.';
 
 /** Fertiger Text zum Einfügen in Mail oder Messenger (die Plattform verschickt keine Mails). */

@@ -1,0 +1,76 @@
+# Ausgangsstände der Upgrade-Prüfung (Release-Stufe `upgrade`, Kontrolle
+# K-UPGRADE-PFAD): je Schema-Stand ab 0.7.0 ein Tag, gepinnt auf die volle Commit-SHA.
+#
+# - Gewählt wird je Stand der jüngste Patch-Tag, für den Stand 0010 aber v0.7.0 (zugesagte
+#   Untergrenze). Die Migrationen sind linear: wer jeden Schema-Stand abdeckt, deckt jeden
+#   Startpunkt der Migrationskette ab.
+# - Die Tags sind annotiert, aber nicht signiert; gepinnt wird deshalb die SHA
+#   (`git rev-parse <tag>^{commit}`). Ein verschobener Tag ist rot.
+# - Abdeckungs-Wächter (Stufe und pytest): jeder Tag v* ab v0.7.0, der älter als die
+#   Release-Version ist, muss mit seinem Schema-Stand (höchste Migration) hier stehen — als
+#   [[ausgang]] oder bewusst als [[gestrichen]] mit Begründung.
+# - Felder: tag, commit, hoechste_migration, faehigkeiten (bekannt: panoramen_schalter — der Stand
+#   kennt den Schalter „Panoramen nur freigegeben zeigen“, ab 0.12.0).
+# - v0.12.5 (Stand 0021) ist der Prod-Pfad nach 0.13. Stände, die 0021 schon tragen, prüfen beim
+#   Panoramen-Tor, dass die Einstellung des Projekts unverändert bleibt (`upgrade.tor_soll`).
+# - v0.13.0 (Stand 0023: Dokumentablage, Freigabe der Orthofotos) seit 0.13.1.
+
+[[ausgang]]
+tag = "v0.7.0"
+commit = "4d42c92ebd2b8bb0f323a010b670fb97e24e0736"
+hoechste_migration = 10
+faehigkeiten = { panoramen_schalter = false }
+
+[[ausgang]]
+tag = "v0.9.0"
+commit = "8b08b4598e535b619abb1a0781e8041451d339d2"
+hoechste_migration = 11
+faehigkeiten = { panoramen_schalter = false }
+
+[[ausgang]]
+tag = "v0.9.2"
+commit = "d3bc93f8ece9eaba2ec192ac9e3eaa747581cd78"
+hoechste_migration = 12
+faehigkeiten = { panoramen_schalter = false }
+
+[[ausgang]]
+tag = "v0.10.3"
+commit = "4ef5729b28ac45bea2283f74417537282a6dad47"
+hoechste_migration = 13
+faehigkeiten = { panoramen_schalter = false }
+
+[[ausgang]]
+tag = "v0.11.0"
+commit = "c9c82e08f28f63a0dfe29f52e1d4686d7ab138fe"
+hoechste_migration = 15
+faehigkeiten = { panoramen_schalter = false }
+
+[[ausgang]]
+tag = "v0.12.2"
+commit = "280596a7f1bc3dd1893984814dde62ea8b727146"
+hoechste_migration = 18
+faehigkeiten = { panoramen_schalter = true }
+
+[[ausgang]]
+tag = "v0.12.3"
+commit = "54f09e21c100c4ede486027949550268d1dcf327"
+hoechste_migration = 19
+faehigkeiten = { panoramen_schalter = true }
+
+[[ausgang]]
+tag = "v0.12.4"
+commit = "288b02ad3a3b8efe242221be01e8b0f05b9f77a0"
+hoechste_migration = 20
+faehigkeiten = { panoramen_schalter = true }
+
+[[ausgang]]
+tag = "v0.12.5"
+commit = "7d01539aed0481db9f391803639e0d95eae28571"
+hoechste_migration = 21
+faehigkeiten = { panoramen_schalter = true }
+
+[[ausgang]]
+tag = "v0.13.0"
+commit = "8e36d82f54594a9eafe265bb8f85f851d231b59f"
+hoechste_migration = 23
+faehigkeiten = { panoramen_schalter = true }

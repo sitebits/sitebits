@@ -96,6 +96,66 @@ def test_real_ktx_roundtrip(encoding, max_px):
     assert ktx_info(data)["encoding"] == "ktx2-" + encoding
 
 
+def _ktx_kopf(transfer: int, primaries: int = 1, model: int = 166) -> bytes:
+    """Minimaler KTX2-Kopf mit Basic-DFD (Farbmodell, Primärfarben, Übertragungsfunktion)."""
+    import struct
+
+    data = bytearray(96)
+    data[:12] = mesh_textures.KTX_MAGIC
+    struct.pack_into("<9I", data, 12, 0, 1, 64, 32, 0, 0, 1, 7, 2)
+    struct.pack_into("<2I", data, 48, 80, 16)
+    data[92:95] = bytes([model, primaries, transfer])
+    return bytes(data)
+
+
+@pytest.mark.parametrize(
+    "transfer,primaries,erwartet",
+    [(2, 1, ("srgb", "bt709")), (1, 1, ("linear", "bt709")), (9, 0, ("code-9", "unspecified"))],
+)
+def test_ktx_info_liest_farbraum_aus_dfd(transfer, primaries, erwartet):
+    info = ktx_info(_ktx_kopf(transfer, primaries))
+    assert (info["transfer"], info["primaries"]) == erwartet
+    assert (info["width"], info["height"], info["levels"]) == (64, 32, 7)
+
+
+@pytest.mark.parametrize("transfer,primaries", [(1, 1), (2, 0)])
+def test_encode_lehnt_ktx_ohne_srgb_kennung_ab(monkeypatch, transfer, primaries):
+    # Linear gekennzeichnete Farbtextur: DFD-treue Verbraucher zeigten sie doppelt gammakodiert
+    # (zu hell).
+    def falscher_lauf(command, work):
+        (work / "output.ktx2").write_bytes(_ktx_kopf(transfer, primaries))
+        return {"seconds": 0.0, "peakRssMb": 1.0, "imageDigest": "sha256:" + "b" * 64}
+
+    monkeypatch.setattr(mesh_textures, "_run", falscher_lauf)
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 32), (200, 60, 40)).save(buf, "PNG")
+    with pytest.raises(RuntimeError, match="sRGB"):
+        encode_texture(buf.getvalue(), 64, "uastc")
+
+
+#: Farbfelder (sRGB-Werte) für den Rundlauf: gesättigt und mittelgrau. Doppelte Gammakodierung
+#: höbe 128 auf ~188, verlöre also deutlich mehr als die Toleranz.
+FARBFELDER = [(200, 60, 40), (40, 140, 90), (60, 90, 200), (128, 128, 128)]
+
+
+@pytest.mark.docker
+@pytest.mark.parametrize("encoding", ["uastc", "etc1s"])
+def test_real_ktx_farbtreu_und_srgb_gekennzeichnet(encoding):
+    feld = 64
+    pixels = np.zeros((feld, feld * len(FARBFELDER), 3), dtype=np.uint8)
+    for i, rgb in enumerate(FARBFELDER):
+        pixels[:, i * feld : (i + 1) * feld] = rgb
+    buf = io.BytesIO()
+    Image.fromarray(pixels).save(buf, format="PNG")
+    data, report = encode_texture(buf.getvalue(), feld * len(FARBFELDER), encoding)
+    assert (report["transfer"], report["primaries"]) == ("srgb", "bt709")
+    decoded = np.asarray(decode_texture(data).convert("RGB"), dtype=np.float64)
+    rand = 8  # Blockgrenzen zwischen den Feldern auslassen
+    for i, rgb in enumerate(FARBFELDER):
+        innen = decoded[rand:-rand, i * feld + rand : (i + 1) * feld - rand].reshape(-1, 3)
+        assert np.abs(innen.mean(axis=0) - rgb).max() < 6, (encoding, rgb, innen.mean(axis=0))
+
+
 def test_decode_eigene_grenze_statt_pillow_standard(monkeypatch):
     # Fotogrammetrie-Atlanten bis 16384² liegen über Pillows Standardgrenze (~179 Mpx); die Grenze
     # der Texturdekodierung darf nicht vom globalen Pillow-Wert abhängen und ihn nicht verändern.

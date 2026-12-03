@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Matrix4, Ray, Vector3 } from 'three';
 import {
-  blattKandidaten, epsgAusWkt, LAGE_TOLERANZ_M, pruefeCrs, pruefeLage, pruefeTileset, relativerPfad, strahlBoxIntervall,
+  blattKandidaten, epsgAusWkt, LAGE_TOLERANZ_M, LRU_BODEN_ANTEIL, drahtUeberBudget, lruGrenzen, pruefeCrs, pruefeLage, pruefeTileset, relativerPfad, strahlBoxIntervall,
   TILES_MAX_TIEFE, TilesetFehler,
 } from '../src/tilesMath';
 import { EXTRAS, MITTE, synthetischesTileset } from './tilesFixture';
@@ -134,5 +134,57 @@ describe('Strahl gegen Kachelbaum', () => {
   });
   it('maxT kappt Blätter jenseits des Tiefenfensters', () => {
     expect(blattKandidaten(ts, von(MITTE[0] - 0.7, MITTE[1] - 0.5), 1).length).toBe(0);
+  });
+});
+
+describe('lruGrenzen: Drahtgitter bekommt seinen Platz aus dem Kachelspeicher', () => {
+  const b = { maxBytes: 400_000_000, minBytes: 300_000_000 };
+  it('ohne Drahtgitter genau das Budget', () => {
+    expect(lruGrenzen(b, 0)).toEqual({ max: b.maxBytes, min: b.minBytes, amBoden: false });
+  });
+  it('Linienbytes senken die Obergrenze, Kacheln + Linien bleiben im Budget, Verhältnis der Untergrenze bleibt', () => {
+    const g = lruGrenzen(b, 100_000_000);
+    expect(g.max + 100_000_000).toBe(b.maxBytes); expect(g.min).toBe(225_000_000); expect(g.amBoden).toBe(false);
+  });
+  it('nie unter den Boden; dort meldet sie es', () => {
+    const g = lruGrenzen(b, 390_000_000);
+    expect(g.max).toBe(b.maxBytes * LRU_BODEN_ANTEIL); expect(g.min).toBe(75_000_000); expect(g.amBoden).toBe(true);
+  });
+});
+
+describe('drahtUeberBudget: gemeldet wird nur, was nach der Räumung über dem Budget bleibt', () => {
+  const MB = 1_000_000; const budget = 400 * MB;
+  /** LRU-Speicher aus Kacheln [Bytes, in Gebrauch]. */
+  const lru = (kacheln: [number, boolean][]) => {
+    const bytesMap = new Map<number, number>(); const usedSet = new Set<number>(); let cachedBytes = 0;
+    kacheln.forEach(([b, benutzt], i) => { bytesMap.set(i, b); cachedBytes += b; if (benutzt) usedSet.add(i); });
+    return { cachedBytes, usedSet, bytesMap };
+  };
+  it('Drahtgitter eben eingeschaltet, Speicher noch voll mit ungenutzten Kacheln: kein Alarm (vorher Fehlalarm)', () => {
+    // Voller Speicher (Budget), davon 100 MB gezeigt; Linien 50 MB. Vor der Räumung stehen 450 MB, danach höchstens 350 + 50.
+    const l = lru([[100 * MB, true], ...Array.from({ length: 30 }, (): [number, boolean] => [10 * MB, false])]);
+    const g = lruGrenzen({ maxBytes: budget, minBytes: 300 * MB }, 50 * MB);
+    expect(l.cachedBytes + 50 * MB).toBeGreaterThan(budget);
+    expect(drahtUeberBudget(l, g.max, 50 * MB, budget)).toBe(false);
+  });
+  it('nach der Räumung eine Kachel über der Grenze (so lässt der Renderer sie stehen): kein Alarm', () => {
+    const g = lruGrenzen({ maxBytes: budget, minBytes: 300 * MB }, 50 * MB);
+    const l = lru([[100 * MB, true], ...Array.from({ length: 26 }, (): [number, boolean] => [10 * MB, false])]); // 360 MB, Grenze 350
+    expect(l.cachedBytes).toBeGreaterThan(g.max);
+    expect(drahtUeberBudget(l, g.max, 50 * MB, budget)).toBe(false);
+  });
+  it('Kacheln in Gebrauch + Linien über dem Budget: echtes Überschreiten', () => {
+    const g = lruGrenzen({ maxBytes: budget, minBytes: 300 * MB }, 150 * MB);
+    const l = lru([[200 * MB, true], [100 * MB, true], [50 * MB, false]]);
+    expect(drahtUeberBudget(l, g.max, 150 * MB, budget)).toBe(true);
+  });
+  it('Boden der LRU-Grenze: nur ein Überschreiten, wenn der Speicher wirklich so voll ist', () => {
+    const draht = 350 * MB; const g = lruGrenzen({ maxBytes: budget, minBytes: 300 * MB }, draht);
+    expect(g.amBoden).toBe(true);
+    expect(drahtUeberBudget(lru([[20 * MB, true], [10 * MB, false]]), g.max, draht, budget)).toBe(false);
+    expect(drahtUeberBudget(lru([[20 * MB, true], [90 * MB, false]]), g.max, draht, budget)).toBe(true);
+  });
+  it('ohne Drahtgitter nie', () => {
+    expect(drahtUeberBudget(lru([[500 * MB, true]]), budget, 0, budget)).toBe(false);
   });
 });

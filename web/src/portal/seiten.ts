@@ -7,7 +7,7 @@ import { zeigeApiZugaenge } from './apiZugaenge';
 import { zeigeBenachrichtigung } from './benachrichtigung';
 import { draufsichtUrl, filtere, kartenBild, formatAusdehnung, formatGroesse, formatPunkte, formatStandpunkte, trefferText, viewerLink } from './karten';
 import { ueberfaelligText } from '../fadenModell';
-import { bearbeitenKnopf, befundeLink, einstellungenLink, exportLinks, verlaufLink } from './projektAktionen';
+import { bearbeitenKnopf, befundeLink, dokumenteLink, einstellungenLink, exportLinks, planAnsichtLink, verlaufLink } from './projektAktionen';
 import { rechteImPortal } from './rechte';
 import { creationOptions, credentialToJson, passkeyMoeglich, requestOptions } from './webauthn';
 import { zielPfad } from './weiter';
@@ -243,6 +243,8 @@ function baueKarte(p: Projekt): HTMLElement {
   oeffnen.href = viewerLink(p.id);
   oeffnen.textContent = 'Öffnen';
   aktionen.appendChild(oeffnen);
+  const plan = planAnsichtLink(p);
+  if (plan) aktionen.appendChild(plan);
 
   if (p.draufsicht) {
     const draufsichtLink = document.createElement('a');
@@ -289,6 +291,7 @@ function baueKarte(p: Projekt): HTMLElement {
     );
   }
   if (p.befund_faeden === true) aktionen.appendChild(befundeLink(p));
+  aktionen.appendChild(dokumenteLink(p));
   if (rechte.export) for (const a of exportLinks(p)) aktionen.appendChild(a);
   if (rechte.verlauf) { aktionen.appendChild(verlaufLink(p)); aktionen.appendChild(zuPruefenLink(p)); }
   if (rechte.einstellungen) aktionen.appendChild(einstellungenLink(p));

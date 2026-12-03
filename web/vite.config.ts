@@ -181,9 +181,48 @@ function scanviewVersion(): string {
   }
 }
 
+// Chunk-Zuordnung der 2D-Ansicht (manualChunks unten): Ist ein Modul (transitiv) von einem Einstieg aus
+// erreichbar? Geht die Importeure aufwärts (auch dynamische); Zyklen über `gesehen`.
+const OL_PAKETE = /[\\/]node_modules[\\/](?:ol|rbush|quickselect|earcut|pbf)[\\/]/;
+const PLAN = /[\\/]web[\\/]src[\\/]plan[\\/]/;
+const VIEWER = /[\\/]web[\\/]src[\\/]main\.ts$/;
+type ModulInfo = (id: string) => { importers: readonly string[]; dynamicImporters: readonly string[] } | null;
+function erreichbar(id: string, info: ModulInfo, von: RegExp, gesehen = new Set<string>()): boolean {
+  if (von.test(id)) return true;
+  if (gesehen.has(id)) return false;
+  gesehen.add(id);
+  const m = info(id);
+  return !!m && [...m.importers, ...m.dynamicImporters].some((i) => erreichbar(i, info, von, gesehen));
+}
+
+// /plan im Dev- und Vorschauserver wie hinter Caddy: plan.html ausliefern, mit genau der CSP aus
+// scanview.caddy (handle /plan), damit Probe und E2E unter der echten Richtlinie laufen.
+function planCsp(): string {
+  const caddy = readFileSync(new URL('../deploy/platform/scanview.caddy', import.meta.url), 'utf8');
+  const block = /\nhandle \/plan \{([\s\S]*?)\n\}/.exec(caddy)?.[1] ?? '';
+  const csp = /header Content-Security-Policy "([^"]+)"/.exec(block)?.[1];
+  if (!csp) throw new Error('scanview.caddy: handle /plan ohne Content-Security-Policy');
+  return csp;
+}
+function planRoute(): Plugin {
+  const umschreiben = (req: { url?: string }, res: { setHeader(n: string, v: string): void }, next: () => void): void => {
+    const [pfad, rest] = (req.url ?? '').split(/(?=[?#])/);
+    if (pfad === '/plan') {
+      req.url = `/plan.html${rest ?? ''}`;
+      res.setHeader('Content-Security-Policy', planCsp());
+    }
+    next();
+  };
+  return {
+    name: 'scanview-plan-route',
+    configureServer(server) { server.middlewares.use(umschreiben); },
+    configurePreviewServer(server) { server.middlewares.use(umschreiben); },
+  };
+}
+
 export default defineConfig({
   define: { __SCANVIEW_VERSION__: JSON.stringify(scanviewVersion()) },
-  plugins: [lazPerfWasm(), basisTranscoder(), mediapipe(), webApp(), thirdPartyLicenses()],
+  plugins: [lazPerfWasm(), basisTranscoder(), mediapipe(), webApp(), planRoute(), thirdPartyLicenses()],
   server: {
     port: 5173,
     // public/data ist ein Symlink auf den Datenordner; liegt er außerhalb des Repos, nennt
@@ -204,7 +243,7 @@ export default defineConfig({
     // Multi-Page-Build: Viewer bleibt unter index.html, das Portal kommt als zweiter
     // Einstieg dazu (web/portal.html + web/src/portal/*).
     rollupOptions: {
-      input: { viewer: 'index.html', portal: 'portal.html' },
+      input: { viewer: 'index.html', portal: 'portal.html', plan: 'plan.html' },
       // Fremdbibliotheken (Giro3D, three, proj4) in einen eigenen Chunk: Sie ändern sich seltener als
       // der eigene Code; nach einem Update lädt der Browser nur den eigenen Teil neu (/assets ist
       // immutable, der Hash im Namen wechselt nur bei geändertem Inhalt). SBOM: die Datei fällt wie
@@ -213,8 +252,15 @@ export default defineConfig({
         // Der Preload-Helfer von Vite (dynamische import()) bekommt einen eigenen Chunk: Landet er in
         // 'vendor', lädt das Portal die ganze 3D-Bibliothek mit, und deren Meshopt-Dekoder kompiliert
         // beim Laden WebAssembly, was die Portal-CSP (ohne 'wasm-unsafe-eval') zu Recht verbietet.
-        manualChunks(id: string): string | undefined {
+        manualChunks(id: string, { getModuleInfo }): string | undefined {
           if (id.includes('vite/preload-helper')) return 'preload';
+          // 2D-Ansicht (/plan): OpenLayers samt Hilfspaketen, soweit der Plan-Einstieg sie braucht, in eigene
+          // Chunks. Giro3D nutzt ol als Peer, darum drei Töpfe: 'ol' (nur /plan), 'ol-gemeinsam' (von /plan und
+          // vom Viewer genutzt) und der Rest wie bisher über Giro3D in 'vendor'. Ein einziger ol-Chunk hinge
+          // entweder über ol/proj/proj4 an 'vendor' (/plan lüde three mit) oder brächte dem Viewer ~220 kB
+          // ungenutzten Code (Probe-Build). Das Portal lädt keinen davon.
+          if (OL_PAKETE.test(id) && erreichbar(id, getModuleInfo, PLAN))
+            return erreichbar(id, getModuleInfo, VIEWER) ? 'ol-gemeinsam' : 'ol';
           return /[\\/]node_modules[\\/](?:three|@giro3d[\\/]giro3d|proj4)[\\/]/.test(id) ? 'vendor' : undefined;
         },
       },

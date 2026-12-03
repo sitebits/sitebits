@@ -11,10 +11,13 @@ verlassen deshalb keine Klarnamen anderer Konten und keine Freitexte den Rechner
   über Läufe, wenn `SCANVIEW_MCP_PSEUDONYM_SALZ` gesetzt ist), ohne das Salz nicht auf die
   Konto-ID zurückzuführen. Die rohe Konto-ID wird mit ersetzt, sonst wäre das Pseudonym wertlos.
 - Freitexte (`note` bei POIs, `beschreibung` bei Projekt, Export und Verlauf, `text` der
-  Befund-Faden-Einträge, Adresse und Titel eines Links) werden zu `AUSGEBLENDET`, auch in
+  Befund-Faden-Einträge, Adresse und Titel eines Links, `dateiname` der Dokumentablage) werden
+  zu `AUSGEBLENDET`, auch in
   `vorher`/`nachher` des Verlaufs und im Konfliktstand (409). Leere Texte bleiben leer. Titel,
   Kategorien, Standpunkte, Geometrie und Maße bleiben; im Faden Art, Status, Frist, Zeiten und
-  die Zuständigkeit (Gewerk-ID, Person als Pseudonym).
+  die Zuständigkeit (Gewerk-ID, Person als Pseudonym). Der Titel eines Dokuments bleibt ebenfalls:
+  Ohne Angabe setzt der Server ihn neutral auf „Dokument <id8>“, nie aus dem Dateinamen — sonst
+  ginge der ausgeblendete `dateiname` über den Titel (auch im Verlauf) doch hinaus.
 
 `SCANVIEW_MCP_PERSONENDATEN=voll` schaltet das ab (Betreiberentscheidung, AVV beim
 Verantwortlichen) und schreibt beim Start eine Warnung auf stderr. Jeder andere Wert bleibt
@@ -39,7 +42,7 @@ MIN_SALZ = 16
 
 AUSGEBLENDET = "Freitext ausgeblendet (datensparsamer Modus)"
 #: Freitext-Schlüssel in API-Antworten (POI-Daten, Projektkarte, Export, Verlauf).
-FREITEXT = frozenset({"note", "beschreibung", "text"})
+FREITEXT = frozenset({"note", "beschreibung", "text", "dateiname"})
 #: Konto-ID-Felder (int) und die zugehörigen Namensfelder (str); `nutzer_id` (Zuständigkeit) und
 #: `erstellt_von` (Faden-Eintrag im Verlauf) sind ebenfalls Konto-IDs.
 KONTO_ID = frozenset({"geaendertVon", "erstelltVon", "nutzerId", "nutzer_id", "erstellt_von"})

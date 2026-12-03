@@ -1,0 +1,42 @@
+/* 2D-Ansicht (/plan): strenge CSP (style-src 'self') — alle Regeln hier als Datei. Kopf, Fußzeile und Farben
+   wie im Portal (portal.css → tokens.css). */
+@import '../portal/portal.css';
+@import 'ol/ol.css';
+
+.sv-nur-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; padding: 0; }
+
+.sv-plan-inhalt { display: grid; grid-template-columns: minmax(180px, 260px) 1fr; gap: 16px; padding: 16px; }
+.sv-plan-leer { color: var(--sv-fg-muted); margin: 0; }
+.sv-plan-blaetter h2, .sv-plan-blatt-titel { font-size: 15px; margin: 0 0 8px; }
+.sv-plan-blaetter ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.sv-plan-blaetter button {
+  width: 100%; min-height: 44px; text-align: left; padding: 8px 10px; background: var(--sv-surface); color: var(--sv-fg);
+  border: 1px solid var(--sv-border); border-radius: var(--sv-radius); cursor: pointer; font: inherit;
+}
+.sv-plan-blaetter button:hover { background: var(--sv-surface-hover); }
+/* Gewähltes Blatt: nicht nur über die Farbe erkennbar (WCAG 1.4.1) — dicker Rand links zusätzlich. */
+.sv-plan-blaetter button[aria-current='true'] { border-color: var(--sv-accent); border-left-width: 4px; font-weight: 600; }
+.sv-plan-art { color: var(--sv-fg-muted); font-weight: normal; }
+
+.sv-plan-bereich { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.sv-plan-werkzeuge { display: flex; flex-wrap: wrap; gap: var(--sv-gap); }
+.sv-plan-werkzeuge button {
+  min-height: 44px; padding: 6px 12px; background: var(--sv-surface); color: var(--sv-fg);
+  border: 1px solid var(--sv-border-strong); border-radius: var(--sv-radius); cursor: pointer; font: inherit;
+}
+.sv-plan-werkzeuge button:hover { background: var(--sv-surface-hover); }
+.sv-plan-karte { height: 70vh; min-height: 320px; background: #000; border: 1px solid var(--sv-border); border-radius: var(--sv-radius); }
+.sv-plan-karte:focus-visible { outline: 2px solid transparent; box-shadow: var(--sv-focus); }
+
+.sv-plan-massstab { display: flex; align-items: center; gap: 8px; min-height: 20px; }
+.sv-plan-balken { height: 6px; border: 2px solid var(--sv-fg); border-top: 0; box-sizing: content-box; }
+.sv-plan-balken[hidden] { display: none; }
+.sv-plan-kennzeichnung { margin: 0; padding: 4px 8px; border-left: 4px solid var(--sv-warn); color: var(--sv-fg); font-size: 13px; }
+.sv-plan-kennzeichnung[hidden] { display: none; }
+/* Nicht freigegebenes Orthofoto: Werkzeuge und Maßstab ausblenden (display: flex überstimmt sonst [hidden]). */
+.sv-plan-werkzeuge[hidden], .sv-plan-massstab[hidden] { display: none; }
+
+@media (max-width: 700px) {
+  .sv-plan-inhalt { grid-template-columns: 1fr; }
+  .sv-plan-karte { height: 60vh; }
+}

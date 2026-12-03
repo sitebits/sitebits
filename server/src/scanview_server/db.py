@@ -100,4 +100,11 @@ def transaktion(conn: sqlite3.Connection) -> Iterator[None]:
     except BaseException:
         conn.execute("ROLLBACK")
         raise
-    conn.execute("COMMIT")
+    try:
+        conn.execute("COMMIT")
+    except BaseException:
+        # Ein gescheitertes COMMIT (z. B. verzögerte Fremdschlüsselprüfung, SQLITE_BUSY) lässt die
+        # Transaktion offen; ohne ROLLBACK schlüge jedes folgende BEGIN auf dieser Verbindung fehl.
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")
+        raise

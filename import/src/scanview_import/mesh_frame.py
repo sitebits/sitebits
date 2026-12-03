@@ -30,6 +30,39 @@ GRENZE_P50_MAX_M = 0.05
 GRENZE_P95_MAX_M = 0.30
 
 
+def abgeleitet_von(cloud: dict[str, Any]) -> dict[str, Any] | None:
+    """``provenance.derivedFrom`` einer aus einem Mesh abgeleiteten Wolke (``wolke-aus-mesh``)."""
+    roh = (cloud.get("provenance") or {}).get("derivedFrom")
+    return roh if isinstance(roh, dict) else None
+
+
+def wolken_einheit(cloud: dict[str, Any]) -> str:
+    """Quelleinheit der Wolke; bei einer abgeleiteten Wolke die Einheit ihres Quell-Meshes."""
+    abgeleitet = abgeleitet_von(cloud)
+    if abgeleitet is not None and "unit" in abgeleitet:
+        return str(abgeleitet["unit"])
+    return str(cloud.get("sourceOptions", {}).get("unit", "m"))
+
+
+def ist_selbstbezug(cloud: dict[str, Any], mesh_sha256: str) -> bool:
+    """Wolke ist aus genau diesem Mesh abgeleitet (byte-gleiche Datei, gleiche SHA-256).
+
+    Eine umgewandelte Kopie (anderes Format, neu exportiert) hat eine andere Prüfsumme und gilt
+    nicht als Selbstbezug — erkannt wird nur die exakt gleiche Datei.
+    """
+    abgeleitet = abgeleitet_von(cloud)
+    return abgeleitet is not None and abgeleitet.get("sha256") == mesh_sha256
+
+
+def selbstbezug_kennzeichnen(
+    rahmen: dict[str, Any], cloud: dict[str, Any], mesh_sha256: str
+) -> dict[str, Any]:
+    """Mesh gegen seine eigene Abtastung belegt keine Deckung: Vergleich bleibt, gekennzeichnet."""
+    if ist_selbstbezug(cloud, mesh_sha256):
+        rahmen["selfReference"] = True
+    return rahmen
+
+
 def grundriss(world: np.ndarray, triangles: np.ndarray) -> Callable[[np.ndarray], np.ndarray]:
     """Maske-Funktion: liegt ein Weltpunkt (x, y) in einer Rasterzelle, die das xy-Rechteck eines
     Mesh-Dreiecks berührt? Großzügig an schrägen Kanten (Rechteck statt Dreieck), lückenlos."""

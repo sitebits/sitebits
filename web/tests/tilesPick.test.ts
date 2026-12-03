@@ -72,6 +72,15 @@ describe('KachelPickSource — Messen nur auf Blättern', () => {
     expect((await aufbau({ sichtbar: false }).picker.pickAtScreen(500, 500)).info.reason).toBe('hidden');
     expect((await aufbau({ deckkraft: 0 }).picker.pickAtScreen(500, 500)).info.reason).toBe('hidden');
   });
+  it('Fläche „aus“ (nur Drahtgitter) liefert nichts, Grau/Normalen messen weiter auf dem Blatt', async () => {
+    const a = aufbau(); const flaeche = (f: import('../src/meshMath').MeshFlaeche) => { (a.ebene as { flaeche?: typeof f }).flaeche = f; };
+    flaeche('aus'); expect((await a.picker.pickAtScreen(500, 500)).info.reason).toBe('hidden');
+    expect(a.abrufe).toEqual([]);
+    for (const f of ['grau', 'normalen', 'textur'] as const) {
+      flaeche(f); const r = await a.picker.pickAtScreen(500, 500);
+      expect(r.info.level).toBe('fine'); expect(r.point![2]).toBeCloseTo(MITTE[2], 9);
+    }
+  });
   it('Schnittbox verwirft den Blatttreffer außerhalb, innerhalb bleibt er', async () => {
     const innen = aufbau({ clip: { enabled: true, box: [[MITTE[0] - 2, MITTE[1] - 2, MITTE[2] - 1], [MITTE[0] + 2, MITTE[1] + 2, MITTE[2] + 1]] } });
     expect((await innen.picker.pickAtScreen(...bildpunkt(0.5, 0.5))).info.level).toBe('fine');

@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import math
 import shlex
 import struct
+import sys
 from array import array
 from dataclasses import dataclass
 from pathlib import Path
+from typing import BinaryIO
 
 import numpy as np
 
@@ -23,6 +26,9 @@ class Mesh:
     textures: list[Path | bytes | None]
     source: PointSource
     source_vertex_count: int | None = None
+    #: Deckkraft je Material (wie ``textures`` indiziert), nur aus glTF ``alphaMode: BLEND`` oder
+    #: für Planmodelle gesetzt; ``None`` = alle deckend.
+    alphas: list[float] | None = None
 
     def validate(self) -> Mesh:
         if not len(self.positions) or not len(self.triangles):
@@ -34,6 +40,11 @@ class Mesh:
         for a in (self.uv, self.colors):
             if a is not None and (len(a) != len(self.positions) or not np.isfinite(a).all()):
                 raise ValueError("Ungültige Mesh-Attribute")
+        if self.alphas is not None and (
+            len(self.alphas) != len(self.textures)
+            or not all(np.isfinite(a) and 0 <= a <= 1 for a in self.alphas)
+        ):
+            raise ValueError("Ungültige Materialdeckkraft")
         return self
 
 
@@ -82,8 +93,43 @@ def is_mesh(path: Path) -> bool:
     return False
 
 
+def float32_quelle(source: PointSource) -> bool:
+    """Speichert die Quelldatei Positionen als Float32? (Mesh-PLY mit ``float``, binäres STL.)"""
+    if source.format == "ply":
+        dt = ply_kopf(source.path).vertex_dtype
+        return any(dt[a].str[1:] == "f4" for a in ("x", "y", "z"))
+    if source.format == "stl":
+        with source.path.open("rb") as f:
+            header = f.read(84)
+        count = struct.unpack("<I", header[80:84])[0] if len(header) == 84 else 0
+        return source.path.stat().st_size == 84 + count * 50
+    return False
+
+
+def pruefe_float32(betrag_max_m: float, zulassen: bool) -> str | None:
+    """Wächter wie bei E57 (``inventory.pruefe_e57_genauigkeit``): Float32-Positionen mit
+    Beträgen ab ``FLOAT32_GRENZE_M`` rastern gröber als 2 mm. Abbruch, außer ``zulassen``;
+    dann eine Warnung (Rückgabe und stderr). Geprüft wird in Metern an der Dateilage, vor
+    Höhenumrechnung und Lagematrix."""
+    from .inventory import FLOAT32_GRENZE_M
+
+    if not math.isfinite(betrag_max_m) or betrag_max_m < FLOAT32_GRENZE_M:
+        return None
+    step = 2.0 ** (math.floor(math.log2(betrag_max_m)) - 23)
+    meldung = (
+        f"Mesh speichert Positionen in einfacher Genauigkeit (Float32) mit Beträgen bis "
+        f"{betrag_max_m:.0f} m — Raster ≥ {step * 1000:g} mm. Mit doppelter Genauigkeit "
+        "(PLY: property double) oder in lokalen Koordinaten exportieren, oder --float32-zulassen."
+    )
+    if not zulassen:
+        raise ValueError(meldung)
+    print(f"WARNUNG {meldung}", file=sys.stderr)
+    return meldung
+
+
 def read_mesh(
-    path: Path, crs: str | None = None, unit: str | None = None, up: str | None = None
+    path: Path, crs: str | None = None, unit: str | None = None, up: str | None = None,
+    *, float32_zulassen: bool = False,
 ) -> Mesh:
     source = resolve_mesh_source(path, crs, unit, up)
     if source.format in ("gltf", "glb"):
@@ -92,6 +138,10 @@ def read_mesh(
         return read_gltf(source).validate()
     mesh = {"obj": _obj, "stl": _stl, "ply": _ply}[source.format](source)
     mesh.positions = source.transform(mesh.positions)
+    if len(mesh.positions) and float32_quelle(source):
+        betrag = np.abs(mesh.positions)
+        pruefe_float32(float(betrag.max()) if np.isfinite(betrag).all() else 0.0,
+                       float32_zulassen)
     return mesh.validate()
 
 
@@ -235,10 +285,53 @@ def _stl(source: PointSource) -> Mesh:
     return Mesh(positions, faces, None, None, np.zeros(len(faces), dtype=np.int32), [None], source)
 
 
-def _ply(source: PointSource) -> Mesh:
+def _ply_binaer_dreiecke(f: BinaryIO, kopf: PlyKopf) -> np.ndarray:
+    """Binäre Face-Liste in einem Zug (Millionen Dreiecke in Sekunden statt einer Python-Schleife).
+
+    Nur Dreiecke sind zulässig, deshalb hat jeder Datensatz feste Länge (Anzahl + 3 Indizes).
+    Ein Vieleck verschiebt alle folgenden Datensätze; spätestens seine eigene Anzahl ≠ 3 fällt auf.
+    """
+    record = kopf.face_dtype()
+    raw = f.read(kopf.face_count * record.itemsize)
+    if len(raw) != kopf.face_count * record.itemsize:
+        raise ValueError("PLY: Face-Daten unvollständig")
+    return ply_dreiecke(np.frombuffer(raw, dtype=record)).astype(np.uint32)
+
+
+@dataclass(frozen=True)
+class PlyKopf:
+    """Kopf eines Mesh-PLY (vertex, dann face mit ``vertex_indices``): Vertexdatensatz,
+    Flächenliste und Byte-Offset der Nutzdaten, geprüft wie beim Lesen."""
+
+    encoding: str
+    endian: str
+    vertex_dtype: np.dtype
+    vertex_count: int
+    face_count: int
+    count_type: np.dtype
+    index_type: np.dtype
+    offset: int  # Byte, an dem die Vertexdaten beginnen
+
+    def face_dtype(self) -> np.dtype:
+        """Binärer Face-Datensatz fester Länge (Anzahl + 3 Indizes; nur Dreiecke zulässig)."""
+        return np.dtype([("n", self.count_type), ("v", self.index_type, (3,))])
+
+    def feste_dreiecke(self, size: int) -> np.dtype | None:
+        """Dreiecke als feste Datensätze (Anzahl, drei Indizes), wenn die Dateigröße genau passt.
+
+        Dann lässt sich die Flächenliste ohne Python-Schleife lesen; ob jede Zählung wirklich 3
+        ist, prüft der Leser trotzdem. Sonst ``None`` (ASCII, Polygone, angehängte Daten)."""
+        if self.encoding == "ascii":
+            return None
+        record = self.face_dtype()
+        end = self.offset + self.vertex_count * self.vertex_dtype.itemsize
+        return record if size == end + self.face_count * record.itemsize else None
+
+
+def ply_kopf(path: Path) -> PlyKopf:
     elements: list[tuple[str, int, list[list[str]]]] = []
     encoding = ""
-    with source.path.open("rb") as f:
+    with path.open("rb") as f:
         if f.readline().strip() != b"ply":
             raise ValueError("Ungültiges PLY")
         for _ in range(4096):
@@ -254,50 +347,83 @@ def _ply(source: PointSource) -> Mesh:
             elif parts[0] == "end_header":
                 break
         offset = f.tell()
-        if [e[0] for e in elements] != ["vertex", "face"]:
-            raise ValueError("Mesh-PLY benötigt vertex und face in dieser Reihenfolge")
-        _, n, props = elements[0]
-        if any(len(prop) != 2 or prop[0] not in PLY_TYPES for prop in props):
-            raise ValueError("Nicht unterstützte PLY-Vertexattribute")
-        endian = ">" if encoding == "binary_big_endian" else "<"
-        dtype = np.dtype([(name, endian + PLY_TYPES[typ]) for typ, name in props])
-        if encoding == "ascii":
+    if [e[0] for e in elements] != ["vertex", "face"]:
+        raise ValueError("Mesh-PLY benötigt vertex und face in dieser Reihenfolge")
+    _, n, props = elements[0]
+    if any(len(prop) != 2 or prop[0] not in PLY_TYPES for prop in props):
+        raise ValueError("Nicht unterstützte PLY-Vertexattribute")
+    if encoding not in ("ascii", "binary_little_endian", "binary_big_endian"):
+        raise ValueError("Nicht unterstützte PLY-Kodierung")
+    endian = ">" if encoding == "binary_big_endian" else "<"
+    faceprops = elements[1][2]
+    if len(faceprops) != 1 or faceprops[0][0] != "list":
+        raise ValueError("PLY: nur vertex_indices als Face-Attribut unterstützt")
+    _, counttype, indextype, _ = faceprops[0]
+    if counttype not in PLY_TYPES or indextype not in PLY_TYPES:
+        raise ValueError("Nicht unterstützte PLY-Facetypen")
+    return PlyKopf(
+        encoding, endian, np.dtype([(name, endian + PLY_TYPES[typ]) for typ, name in props]), n,
+        elements[1][1], np.dtype(endian + PLY_TYPES[counttype]),
+        np.dtype(endian + PLY_TYPES[indextype]), offset,
+    )
+
+
+def ply_farben(records: np.ndarray) -> np.ndarray | None:
+    """Vertexfarben wie im Mesh-Leser: Ganzzahlen auf 0..1, alles als Float32."""
+    if not all(c in (records.dtype.names or ()) for c in ("red", "green", "blue")):
+        return None
+    colors = np.column_stack([records[c] for c in ("red", "green", "blue")])
+    if colors.dtype.kind == "u":
+        colors = colors / np.iinfo(colors.dtype).max
+    return colors.astype(np.float32)
+
+
+def ply_uv(records: np.ndarray) -> np.ndarray | None:
+    if not all(c in (records.dtype.names or ()) for c in ("s", "t")):
+        return None
+    uv = np.column_stack([records[c] for c in ("s", "t")]).astype(np.float32)
+    uv[:, 1] = 1 - uv[:, 1]
+    return uv
+
+
+def ply_dreiecke(record: np.ndarray, vertex_count: int | None = None) -> np.ndarray:
+    """Feste Flächendatensätze prüfen: Zählung 3, Indizes ab 0 (und unter ``vertex_count``)."""
+    indices = record["v"]
+    if np.any(record["n"] != 3) or (len(indices) and indices.min() < 0):
+        raise ValueError("PLY: nur triangulierte Flächen unterstützt")
+    if vertex_count is not None and len(indices) and int(indices.max()) >= vertex_count:
+        raise ValueError("Mesh-Index außerhalb des Vertexpuffers")
+    return indices
+
+
+def _ply(source: PointSource) -> Mesh:
+    kopf = ply_kopf(source.path)
+    n, dtype = kopf.vertex_count, kopf.vertex_dtype
+    with source.path.open("rb") as f:
+        f.seek(kopf.offset)
+        if kopf.encoding == "ascii":
             records = np.empty(n, dtype=dtype)
             for i in range(n):
                 record_vals = f.readline().decode().split()
                 records[i] = tuple(record_vals)
-        elif encoding in ("binary_little_endian", "binary_big_endian"):
-            records = np.memmap(source.path, dtype=dtype, mode="r", offset=offset, shape=(n,))
-            f.seek(offset + n * dtype.itemsize)
+            faces = _ply_ascii_flaechen(f, kopf.face_count)
         else:
-            raise ValueError("Nicht unterstützte PLY-Kodierung")
-        faceprops = elements[1][2]
-        if len(faceprops) != 1 or faceprops[0][0] != "list":
-            raise ValueError("PLY: nur vertex_indices als Face-Attribut unterstützt")
-        _, counttype, indextype, _ = faceprops[0]
-        faces = np.empty((elements[1][1], 3), dtype=np.uint32)
-        for i in range(len(faces)):
-            if encoding == "ascii":
-                face_vals = [int(x) for x in f.readline().split()]
-                face_size = face_vals[0]
-                indices = np.asarray(face_vals[1:])
-            else:
-                ct = np.dtype(endian + PLY_TYPES[counttype])
-                it = np.dtype(endian + PLY_TYPES[indextype])
-                face_size = int(np.frombuffer(f.read(ct.itemsize), ct)[0])
-                indices = np.frombuffer(f.read(face_size * it.itemsize), it)
-            if face_size != 3 or len(indices) != 3 or any(x < 0 for x in indices):
-                raise ValueError("PLY: nur triangulierte Flächen unterstützt")
-            faces[i] = indices
+            records = np.memmap(source.path, dtype=dtype, mode="r", offset=kopf.offset, shape=(n,))
+            f.seek(kopf.offset + n * dtype.itemsize)
+            # Ohne Python-Schleife je Fläche (Millionen Dreiecke): ein Datensatzlesen.
+            faces = _ply_binaer_dreiecke(f, kopf)
         xyz = np.column_stack([records[c] for c in ("x", "y", "z")]).astype(np.float64)
-        colors = None
-        if all(c in (dtype.names or ()) for c in ("red", "green", "blue")):
-            colors = np.column_stack([records[c] for c in ("red", "green", "blue")])
-            if colors.dtype.kind == "u":
-                colors = colors / np.iinfo(colors.dtype).max
-            colors = colors.astype(np.float32)
-        uv = None
-        if all(c in (dtype.names or ()) for c in ("s", "t")):
-            uv = np.column_stack([records[c] for c in ("s", "t")]).astype(np.float32)
-            uv[:, 1] = 1 - uv[:, 1]
+        colors = ply_farben(records)
+        uv = ply_uv(records)
     return Mesh(xyz, faces, uv, colors, np.zeros(len(faces), dtype=np.int32), [None], source)
+
+
+def _ply_ascii_flaechen(f: BinaryIO, nfaces: int) -> np.ndarray:
+    """ASCII-Flächenliste zeilenweise (nur Dreiecke mit Indizes ab 0)."""
+    faces = np.empty((nfaces, 3), dtype=np.uint32)
+    for i in range(nfaces):
+        face_vals = [int(x) for x in f.readline().split()]
+        if not face_vals or face_vals[0] != 3 or len(face_vals) != 4 or min(face_vals) < 0:
+            raise ValueError("PLY: nur triangulierte Flächen unterstützt")
+        faces[i] = face_vals[1:]
+    return faces

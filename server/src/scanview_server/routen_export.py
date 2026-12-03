@@ -26,7 +26,7 @@ NUR_EXPORT = "Export ist Bearbeitern vorbehalten."
 NUR_VERLAUF = "Den Verlauf sehen Bearbeiter, Projektleitung und Admins."
 BEARBEITUNGEN = ("meta", "poi", "messung", "eintrag")
 VERWALTUNG_ARTEN = ("einladung", "recht", "beteiligter", "gewerk", "kategorie", "einstellung",
-                    "projekt")
+                    "projekt", "dokument")
 
 
 NUR_EXPORT_LEITUNG = "Export ist in diesem Projekt der Projektleitung vorbehalten."

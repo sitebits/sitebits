@@ -113,8 +113,9 @@ def test_echte_nur_import_befunde_markiert():
                            # KTX-tmpfs (B108), neuer Fingerabdruck seit Start über Image-ID
                            "B-SAST-BANDIT-9B1210876F47AF88",
                            # Splat-Import (0.10): Kamera-XML und build-lod-Aufruf
+                           # (seit --splat-qualitaet neuer Fingerabdruck, Vorgänger BE6EE389…)
                            "B-SAST-SEMGREP-FDA42991C858C489", "B-SAST-SEMGREP-FF5E75374A3F0D89",
-                           "B-SAST-SEMGREP-BE6EE389B33C057A", "B-SAST-BANDIT-3849E6199464A0A6",
+                           "B-SAST-SEMGREP-6F39011A93E921A4", "B-SAST-BANDIT-3849E6199464A0A6",
                            # Sonnenbericht (0.11): PVGIS-Abruf
                            "B-SAST-SEMGREP-39F02737D87DD322", "B-SAST-BANDIT-42257C8FDAC5C316",
                            # PDF-Druck über Chromium (mit 88685ed aus sonne/bericht.py nach
@@ -389,7 +390,8 @@ _echt = pytest.mark.skipif(
 NT_KATEGORIEN = ["NT-RECHTE", "NT-TRENNUNG", "NT-PROJEKTLEITUNG", "NT-TOKEN", "NT-EINLADUNG",
                  "NT-PFADE", "NT-FORWARD-AUTH", "NT-DROSSEL", "NT-HEADER", "NT-FREISCHALTEN",
                  "NT-EINRICHTEN", "NT-SCAN-BLIND", "NT-LESEPROTOKOLL", "NT-FADEN",
-                 "NT-KI-VORSCHLAG", "NT-FREIGABE", "NT-POST", "NT-ANHANG", "NT-GAST-KACHELN"]
+                 "NT-KI-VORSCHLAG", "NT-FREIGABE", "NT-POST", "NT-ANHANG", "NT-GAST-KACHELN",
+                 "NT-DOKUMENT"]
 
 
 @_echt

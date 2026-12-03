@@ -24,7 +24,7 @@ handle /api/authz {
 }
 # API: JSON-Körper bleiben klein (POIs, Messungen bis 1000 Eckpunkte ≈ 60 KB) — größere Körper
 # gar nicht erst an den Dienst durchreichen (413).
-# Drei Ausnahmen; die vier Matcher schließen sich aus: nie zwei Grenzen auf einer Anfrage.
+# Vier Ausnahmen; die fünf Matcher schließen sich aus: nie zwei Grenzen auf einer Anfrage.
 # - Ein Stück eines Uploads (PUT …/uploads/<id>/dateien/<nr>, höchstens 64 MiB je Stück) darf bis
 #   65 MiB groß sein. Der Dienst zählt die Bytes selbst noch einmal; diese Grenze ist nur die äußere
 #   Wand.
@@ -39,6 +39,9 @@ handle /api/authz {
 #     server/tests/test_caddy_grenzen.py.
 # - Ein Foto oder PDF am Befund-Faden (POST …/pois/<id>/faden/anhaenge, roher Körper, höchstens
 #   20 MiB) darf bis 21 MiB groß sein; der Dienst zählt selbst und bricht über 20 MiB mit 413 ab.
+# - Ein Dokument der Dokumentablage (POST /api/v1/projekte/<id>/dokumente, experimentell, roher
+#   Körper, höchstens 200 MiB) darf bis 201 MiB groß sein; der Dienst zählt selbst und bricht über
+#   200 MiB mit 413 ab. Ohne diesen Zweig auf dem Host scheitert jedes Dokument über 1 MB mit 413.
 handle /api/* {
 	@upload_stueck {
 		method PUT
@@ -51,6 +54,10 @@ handle /api/* {
 	@faden_anhang {
 		method POST
 		path_regexp ^/api/v1/projekte/[^/]+/pois/[^/]+/faden/anhaenge$
+	}
+	@dokument_upload {
+		method POST
+		path_regexp ^/api/v1/projekte/[^/]+/dokumente$
 	}
 	@api_klein {
 		not {
@@ -65,6 +72,10 @@ handle /api/* {
 			method POST
 			path_regexp ^/api/v1/projekte/[^/]+/pois/[^/]+/faden/anhaenge$
 		}
+		not {
+			method POST
+			path_regexp ^/api/v1/projekte/[^/]+/dokumente$
+		}
 	}
 	request_body @upload_stueck {
 		max_size 65MiB
@@ -74,6 +85,9 @@ handle /api/* {
 	}
 	request_body @faden_anhang {
 		max_size 21MiB
+	}
+	request_body @dokument_upload {
+		max_size 201MiB
 	}
 	request_body @api_klein {
 		max_size 1MB
@@ -165,6 +179,18 @@ handle /ansicht {
 	# Fenster-Effekt (F32): Webcam nur hier und nur für die eigene Herkunft; der Browser fragt trotzdem
 	# jedes Mal nach, das Bild bleibt im Browser. Wirkt nur mit `?Permissions-Policy` im äußeren Block.
 	header Permissions-Policy "geolocation=(), microphone=(), camera=(self)"
+	file_server
+}
+
+# 2D-Ansicht (Orthofotos, Pläne; experimentell): eigener Einstieg plan.html mit eigener CSP. Strenger als
+# der Viewer: kein WASM, keine Worker (OpenLayers lädt Kacheln als <img> von /data), kein Inline-Style.
+# Wirkt wie /ansicht nur mit `?Content-Security-Policy` im äußeren Block. Die Kacheln selbst prüft
+# forward_auth unter /data wie jede Paketdatei (Gäste: nie, teilen.py).
+handle /plan {
+	root * {$SCANVIEW_WEB}
+	rewrite * /plan.html
+	header Cache-Control "no-cache"
+	header Content-Security-Policy "default-src 'self'; script-src 'self'; worker-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 	file_server
 }
 

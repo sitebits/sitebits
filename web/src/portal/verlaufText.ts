@@ -66,6 +66,8 @@ const ARTEN: Record<string, string> = {
   'teilen.widerrufen': 'Nur-Lese-Link zurückgezogen',
   'freigabe.erteilt': 'Panoramen/Fotos freigegeben',
   'freigabe.zurueckgenommen': 'Freigabe zurückgenommen',
+  'dokument.abgelegt': 'Dokument abgelegt',
+  'dokument.entfernt': 'Dokument entfernt',
 };
 
 const VORSCHLAG_ARTEN: Record<string,string> = {
@@ -190,6 +192,7 @@ export function bezeichnung(e: Ereignis, namen?: ReadonlyMap<number, string>): s
   // Faden-Einträge: Objekt „<POI>/<Schlüssel>“ — der Schlüssel ist keine Angabe für Menschen.
   if (e.art.startsWith('eintrag.') && e.objekt !== null) return `Befund ${e.objekt.split('/', 1)[0]}`;
   if ((e.art.startsWith('gewerk.') || e.art.startsWith('kategorie.')) && typeof d?.name === 'string') return `„${d.name}“`;
+  if (e.art.startsWith('dokument.') && typeof d?.titel === 'string') return `„${d.titel}“`;
   if (KONTO_BEZUG.some((p) => e.art.startsWith(p)) && e.objekt !== null && /^\d+$/.test(e.objekt)) {
     return namen?.get(Number(e.objekt)) ?? `Konto ${e.objekt}`;
   }

@@ -10,7 +10,8 @@
 # PROJEKT und FREMD (je eine projectId) sind Pflicht und werden per Umgebung übergeben;
 # FREMD sollte im Katalog stehen, sonst prüft "fremdes Projekt" nur "unbekanntes Projekt".
 # Optional: ABMELDEN_COOKIE (Sitzung eines Wegwerf-Kontos, wird abgemeldet) für Prüfung 13;
-# FADEN_POI (POI-ID in PROJEKT, an dessen Befund-Faden der Nutzer anhängen darf) für Prüfung 9g.
+# FADEN_POI (POI-ID in PROJEKT, an dessen Befund-Faden der Nutzer anhängen darf) für Prüfung 9g;
+# DOKUMENT_LEITUNG=1 (der Nutzer ist Projektleitung oder Admin in PROJEKT) für Prüfung 9h.
 set -euo pipefail
 
 if [[ $# -ne 2 ]]; then
@@ -147,6 +148,15 @@ else nok "/ansicht CSP" "$n Header: $csp"; fi
 cc=$(feld "$k" Cache-Control)
 [[ $cc == no-cache ]] && ok "/ansicht Cache-Control: $cc" || nok "/ansicht Cache-Control" "'$cc' (erwartet no-cache)"
 
+# 6e 2D-Ansicht: eigene, strengere CSP (keine Worker, kein WASM), nicht die Portal-Seite
+k=$(curl -sSI "$BASIS/plan?p=$PROJEKT")
+n=$(feld "$k" Content-Security-Policy | wc -l)
+csp=$(feld "$k" Content-Security-Policy)
+if [[ $n -eq 1 && $csp == *"worker-src 'none'"* && $csp != *wasm-unsafe-eval* ]]; then ok "/plan: genau eine CSP, worker-src 'none', ohne wasm-unsafe-eval"
+else nok "/plan CSP" "$n Header: $csp"; fi
+cc=$(feld "$k" Cache-Control)
+[[ $cc == no-cache ]] && ok "/plan Cache-Control: $cc" || nok "/plan Cache-Control" "'$cc' (erwartet no-cache)"
+
 # 6a Web-App: Manifest und Symbole kommen als Datei (nicht als Portal-HTML), mit Medientyp und ohne immutable
 k=$(kopf "$BASIS/manifest.webmanifest")
 s=$(status "$k"); ct=$(feld "$k" Content-Type); cc=$(feld "$k" Cache-Control)
@@ -274,6 +284,50 @@ else
 	s=${s:-000}
 	[[ $s == 403 ]] && ok "Faden-Anhang ohne CSRF-Kopf → 403 vor dem Lesen (nur CSRF, keine Größenprüfung; dafür FADEN_POI setzen)" \
 		|| nok "Faden-Anhang $grenze + 1 Byte" "Status $s (erwartet 403 vom Dienst vor dem Lesen)"
+fi
+# 9h Dokumentablage (@dokument_upload, POST /api/v1/projekte/<id>/dokumente, roher Körper bis
+# 200 MiB): Grenze aus scanview.caddy (`request_body @dokument_upload { max_size … }`). Fehlt der
+# Zweig auf dem Host (Handschritt beim Update, docs/public/betrieb.md), greift die allgemeine
+# 1-MB-Grenze: Caddy antwortet auf 1,1 MB mit einem leeren 413. Mit DOKUMENT_LEITUNG=1 (Nutzer ist
+# Projektleitung/Admin in PROJEKT) liest der Dienst die 1,1 MB Nullbytes und lehnt sie mit 415 ab
+# (keine erlaubte Signatur, nichts wird abgelegt) — das belegt den Zweig. Grenze + 1 Byte lehnt
+# der Dienst schon vor dem Lesen mit 413 ab (Content-Length über dokumente.MAX_BYTES), Caddys
+# max_size ist nur Rückfall und wird offline von server/tests/test_caddy_grenzen.py geprüft.
+# Ohne DOKUMENT_LEITUNG prüft der Punkt nur die CSRF-Abweisung vor dem Lesen (403, wie 9e) und
+# belegt den Zweig NICHT.
+grenze=$(awk '/request_body @dokument_upload \{/ {f=1; next} f && $1 == "max_size" {print $2; exit}' "$CADDY_DATEI" 2>/dev/null || true)
+case $grenze in
+	*MiB) bytes=$(( ${grenze%MiB} * 1024 * 1024 )) ;;
+	*KiB) bytes=$(( ${grenze%KiB} * 1024 )) ;;
+	*MB) bytes=$(( ${grenze%MB} * 1000 * 1000 )) ;;
+	*) bytes= ;;
+esac
+DOK_URL="$BASIS/api/v1/projekte/$PROJEKT/dokumente"
+if [[ -z $bytes ]]; then
+	nok "Dokument Körpergrenze" "max_size für @dokument_upload in $CADDY_DATEI nicht gefunden ('$grenze')"
+elif [[ ${DOKUMENT_LEITUNG:-} == 1 ]]; then
+	s=$(head -c 1100000 /dev/zero | curl -sS -o /dev/null -w '%{http_code}' -X POST \
+		-H "Origin: $BASIS" -H 'X-Scanview: 1' -H "Cookie: $COOKIE" -H 'Content-Type: application/octet-stream' \
+		--data-binary @- "$DOK_URL" || true)
+	s=${s:-000}
+	if [[ $s == 415 ]]; then
+		ok "Dokument 1,1 MB erreicht den Dienst → 415 (Caddy-Zweig @dokument_upload ausgerollt)"
+	elif [[ $s == 413 ]]; then
+		nok "Dokument 1,1 MB" "leeres 413 von Caddy: Zweig @dokument_upload fehlt auf dem Host (Handschritt beim Update)"
+	else
+		nok "Dokument 1,1 MB" "Status $s (erwartet 415 vom Dienst; Recht Projektleitung/Admin in PROJEKT?)"
+	fi
+	s=$(head -c $((bytes + 1)) /dev/zero | curl -sS -o /dev/null -w '%{http_code}' -X POST \
+		-H "Origin: $BASIS" -H 'X-Scanview: 1' -H "Cookie: $COOKIE" -H 'Content-Type: application/octet-stream' \
+		--data-binary @- "$DOK_URL" || true)
+	s=${s:-000}
+	[[ $s == 413 ]] && ok "Dokument $grenze + 1 Byte → 413 (Dienst-Grenze 200 MiB vor dem Lesen)" || nok "Dokument $grenze + 1 Byte" "Status $s (erwartet 413)"
+else
+	s=$(head -c 1100000 /dev/zero | curl -sS -o /dev/null -w '%{http_code}' -X POST \
+		-H "Cookie: $COOKIE" -H 'Content-Type: application/octet-stream' --data-binary @- "$DOK_URL" || true)
+	s=${s:-000}
+	[[ $s == 403 ]] && ok "Dokument ohne CSRF-Kopf → 403 vor dem Lesen (belegt den Caddy-Zweig nicht; dafür DOKUMENT_LEITUNG=1 setzen)" \
+		|| nok "Dokument 1,1 MB ohne CSRF-Kopf" "Status $s (erwartet 403 vom Dienst vor dem Lesen)"
 fi
 
 # 9d Ein Bearer-Token öffnet nie /data (forward_auth reicht Authorization durch, /api/authz

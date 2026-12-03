@@ -15,7 +15,7 @@
     "C901": 1
   },
   "src/scanview_import/mesh_source.py": {
-    "C901": 2
+    "C901": 1
   },
   "src/scanview_import/point_source.py": {
     "C901": 1

@@ -970,7 +970,7 @@ def test_cli_pruefen_egress(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
     assert gesehen == {"worktree": WURZEL, "berichte": arbeit / "berichte",
                        "arbeitsordner": arbeit}
     assert "statisch: 5 Dateien, 21 absolute URLs (21 ausgenommen)" in aus
-    assert "Browser: 71 erfasste Anfragen auf 6 Seiten, 2000 Punkte geladen" in aus
+    assert "Browser: 71 erfasste Anfragen auf 7 Seiten, 2000 Punkte geladen" in aus
     assert "HINWEIS Ausnahme ohne Fund: alt" in aus
     assert json.loads((arbeit / "egress.json").read_text("utf-8"))["blockierend"] == blockiert
     assert ("BLOCKIERT browser viewer" in aus) is bool(blockiert)

@@ -59,6 +59,10 @@ class Settings:
     # der Paketwurzel; braucht den Jobläufer, der Bilder isoliert neu kodiert). Quote je Projekt.
     anhaenge_dir: Path | None = None
     anhaenge_quote_bytes: int = 2 * 1024**3
+    # Dokumentablage je Projekt (experimentell): immer an, ohne Jobläufer und ohne eigenen Ordner
+    # in der Umgebung — die Dateien liegen unter state_dir/dokumente. Quote je Projekt
+    # (SCANVIEW_DOKUMENTE_QUOTE_MB, Standard 5120).
+    dokumente_quote_bytes: int = 5 * 1024**3
     # E-Mail-Benachrichtigung (F8): aus, bis SCANVIEW_POST (Spool-Verzeichnis für den eigenen
     # Dienst scanview-post) und SCANVIEW_POST_ABSENDER gesetzt sind. SMTP-Zugang kennt nur
     # scanview-post, nie der Webdienst.
@@ -68,6 +72,12 @@ class Settings:
     @property
     def db_path(self) -> Path:
         return self.state_dir / "scanview.db"
+
+    @property
+    def dokumente_dir(self) -> Path:
+        """Ablage der Projektdokumente: im beschreibbaren Zustandsordner der Unit
+        (ReadWritePaths), nie unter der Paketwurzel, die Caddy ausliefert."""
+        return self.state_dir / "dokumente"
 
     @property
     def git_dir(self) -> Path:
@@ -124,7 +134,11 @@ class Settings:
                 raise SystemExit("SCANVIEW_UPLOADS darf nicht unter SCANVIEW_DATA liegen.")
         anhaenge, aquote = _anhaenge_aus_env(bool(jobs_db), need("SCANVIEW_DATA"))
         post, absender = _post_aus_env(need("SCANVIEW_DATA"))
+        roh_dok = os.environ.get("SCANVIEW_DOKUMENTE_QUOTE_MB", "").strip() or "5120"
+        if not (roh_dok.isascii() and roh_dok.isdigit() and 0 < int(roh_dok) <= 10**7):
+            raise SystemExit("SCANVIEW_DOKUMENTE_QUOTE_MB muss eine ganze Zahl ab 1 sein.")
         return Settings(
+            dokumente_quote_bytes=int(roh_dok) * 1024**2,
             post_dir=Path(post) if post else None,
             post_absender=absender or None,
             anhaenge_dir=Path(anhaenge) if anhaenge else None,

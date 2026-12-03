@@ -13,7 +13,7 @@ from typing import Any, cast
 import numpy as np
 from scipy.spatial import cKDTree
 
-from . import hoehen, lage
+from . import hoehen, lage, quellrahmen
 from .manifest_io import cloud_of, origin_of, read_manifest
 from .mesh_preview import color_report
 from .mesh_source import Mesh, read_mesh
@@ -154,6 +154,19 @@ def texture_report(source: Mesh, output: Mesh, max_px: int, encoding: str) -> di
 MOBIL_WARNGRENZE_BYTES = 100 * 1024 * 1024
 
 
+def alpha_report(source: Mesh, output: Mesh) -> dict[str, Any]:
+    """Planmodell: Die Deckkraftwerte der benutzten Materialien kommen unverändert an (BLEND)."""
+
+    def werte(mesh: Mesh) -> list[float]:
+        if mesh.alphas is None:
+            return [1.0]
+        used = np.unique(mesh.materials)
+        return sorted({round(float(mesh.alphas[int(i)]), 4) for i in used})
+
+    quelle, stufe = werte(source), werte(output)
+    return {"source": quelle, "stage": stufe, "ok": quelle == stufe}
+
+
 def verify_stage(
     source: Mesh,
     pkg: Path,
@@ -194,6 +207,14 @@ def verify_stage(
         rep["textures"] = {"count": 0, "ok": rep["colors"]["ok"]}
     else:
         rep["textures"] = texture_report(source, output, max_px, encoding)
+        if output.colors is not None and all(t is None for t in output.textures):
+            # Vertexfarben-Stufe ohne Textur: Stichprobe in sRGB ausweisen, kein Tor — Pakete vor
+            # der Farbraumkorrektur tragen sRGB-Bytes in COLOR_0 und zeigen hier eine große
+            # Abweichung, bleiben aber gültig (Neuimport behebt die Darstellung).
+            rep["colors"] = color_report(source, output)
+    if (layer.get("provenance") or {}).get("kind") == "design" and name != "preview":
+        rep["alpha"] = alpha_report(source, output)
+        rep["ok"] = bool(rep["ok"] and rep["alpha"]["ok"])
     rep["sizeBytes"] = (pkg / url).stat().st_size
     # Die Vorschau wird gemessen, das geometrische Toleranztor gilt Voll- und Mobilstufe.
     if name == "preview":
@@ -213,12 +234,57 @@ def mobil_warnungen(stages: dict[str, Any]) -> list[str]:
     return [f"Mobilstufe {mobile['sizeBytes'] / 2**20:.0f} MiB > 100 MiB"]
 
 
-def write_report(pkg: Path, rep: dict[str, Any]) -> None:
-    """Bericht ersetzen statt überschreiben: eine Hardlink-Kopie des Pakets bleibt unberührt."""
-    ziel = pkg / "layers/mesh/conversion-report.json"
+def write_report(pkg: Path, rep: dict[str, Any], ebene: str = "mesh") -> None:
+    """Bericht ersetzen statt überschreiben: eine Hardlink-Kopie des Pakets bleibt unberührt.
+    Der Pfad folgt aus der geprüften Ebenen-ID, nicht aus dem Manifest."""
+    from .mesh_convert import bericht_url
+
+    ziel = pkg / bericht_url(ebene)
     tmp = ziel.with_name(f".{ziel.name}.{os.getpid()}.tmp")
     tmp.write_text(json.dumps(rep, indent=2, ensure_ascii=False, allow_nan=False))
     os.replace(tmp, ziel)
+
+
+MESH_ARTEN = ("mesh", "mesh-tiles")
+
+
+def mesh_ebene_waehlen(
+    m: dict[str, Any], ebene: str | None = None, quell_sha: str | None = None
+) -> dict[str, Any]:
+    """Die zu prüfende Mesh- oder Kachelebene: per ID, sonst die einzige ihrer Art, sonst die
+    einzige, deren ``source.sha256`` zur Quelle passt (``quell_sha``).
+
+    Bleibt es mehrdeutig, bricht die Wahl ab, statt irgendeine Ebene zu prüfen."""
+    kandidaten: list[dict[str, Any]] = [
+        lay for lay in m["layers"] if lay.get("kind") in MESH_ARTEN
+    ]
+    if ebene is not None:
+        from .mesh_convert import ebenen_id
+
+        ebenen_id(ebene)
+        treffer = [lay for lay in kandidaten if lay.get("id") == ebene]
+        if not treffer:
+            raise ValueError(f"Keine Mesh- oder Kachelebene mit der ID {ebene}")
+        return treffer[0]
+    if not kandidaten:
+        raise ValueError("Paket hat keine Mesh- oder Kachelebene")
+    if len(kandidaten) > 1 and quell_sha is not None:
+        passend = [
+            lay for lay in kandidaten if (lay.get("source") or {}).get("sha256") == quell_sha
+        ]
+        if len(passend) == 1:
+            return passend[0]
+        if len(passend) > 1:
+            # Typisch: Mesh und Kachelebene aus derselben Quelle. Keine still bevorzugen: verify
+            # vermerkt verify.ok an der gewählten Ebene, die andere bliebe ungeprüft.
+            ids = ", ".join(f"{lay.get('id')} ({lay.get('kind')})" for lay in passend)
+            raise ValueError(
+                f"Die Quelle passt zu mehreren Ebenen ({ids}): jede einzeln mit --ebene ID prüfen"
+            )
+    if len(kandidaten) > 1:
+        ids = ", ".join(f"{lay.get('id')} ({lay.get('kind')})" for lay in kandidaten)
+        raise ValueError(f"Mehrere Mesh-Ebenen ({ids}): Ebene mit --ebene ID wählen")
+    return kandidaten[0]
 
 
 def verify_mesh(
@@ -227,24 +293,41 @@ def verify_mesh(
     source: Mesh | None = None,
     manifest: dict[str, Any] | None = None,
     point_pkg: Path | None = None,
+    ebene: str | None = None,
+    float32_zulassen: bool = False,
 ) -> dict[str, Any]:
+    """``float32_zulassen`` gibt eine grobe Float32-Quelle beim Nachprüfen frei (für Pakete, die
+    den Vermerk ``sourceOptions.float32Zulassen`` noch nicht tragen); wird mit ihm verodert."""
     t0 = time.monotonic()
     m = manifest if manifest is not None else read_manifest(pkg)
     # Erst die Verweise (ADR 0016, Nachtrag 2026-11), dann irgendeine Datei des Pakets öffnen.
     pruefe_paket(pkg, m)
-    if any(lay["kind"] == "mesh-tiles" for lay in m["layers"]):
-        from .convert import _sha256
+    from .convert import _sha256
+
+    # Einmal hashen: wählt bei mehreren Mesh-Ebenen ohne ID die passende und belegt die Identität.
+    quell_sha = _sha256(path)
+    layer = mesh_ebene_waehlen(m, ebene, quell_sha)
+    if layer["kind"] == "mesh-tiles":
         from .kacheln.paket import pruefen
 
-        rep_tiles = pruefen(pkg, m)
-        tiles_layer = next(lay for lay in m["layers"] if lay["kind"] == "mesh-tiles")
-        rep_tiles["sourceIdentityOk"] = _sha256(path) == tiles_layer["source"]["sha256"]
+        rep_tiles = pruefen(pkg, m, layer["id"])
+        # Kacheln werden nicht gegen die Quelle nachgemessen, also wird auch der Quellrahmen
+        # nicht erneut angewandt; geprüft wird nur, dass sein Vermerk in sich stimmig ist.
+        quellrahmen.aus_optionen(layer.get("sourceOptions") or {})
+        rep_tiles["sourceIdentityOk"] = quell_sha == layer["source"]["sha256"]
         rep_tiles["ok"] = bool(rep_tiles["ok"] and rep_tiles["sourceIdentityOk"])
+        rep_tiles["ebene"] = layer["id"]
         return rep_tiles
-    layer = next(lay for lay in m["layers"] if lay["kind"] == "mesh")
     opts = layer["sourceOptions"]
+    planmodell = (layer.get("provenance") or {}).get("kind") == "design"
     if source is None:
-        source = read_mesh(path, opts["crs"], opts["unit"], opts["up"])
+        source = read_mesh(path, opts["crs"], opts["unit"], opts["up"],
+                           float32_zulassen=float32_zulassen
+                           or bool(opts.get("float32Zulassen", False)))
+        # Dieselbe Kette wie beim Import: Quellrahmen, dann Höhe, dann Lagematrix.
+        rahmen = quellrahmen.aus_optionen(opts)
+        if rahmen is not None:
+            source = replace(source, positions=rahmen.anwenden(source.positions))
         hoehe = opts.get("hoehe")
         if hoehe is not None and hoehe["quelle"] != hoehe["ziel"]:
             source = replace(
@@ -256,6 +339,11 @@ def verify_mesh(
         lagematrix = lage.aus_paket({"sourceOptions": opts})
         if lagematrix is not None:
             source = replace(source, positions=lage.wende_an(source.positions, lagematrix))
+        if planmodell:
+            from .planmodell import darstellung_aus_vermerk
+
+            # Farbe und Deckkraft wie beim Einhängen (sourceOptions.planmodell).
+            source = darstellung_aus_vermerk(source, opts.get("planmodell") or {})
     origin = np.asarray(origin_of(m), dtype=np.float64)
     stage_specs = [
         ("model", layer["url"], opts["dreiecke"], 4096, "ktx2-uastc"),
@@ -269,10 +357,9 @@ def verify_mesh(
         name: verify_stage(source, pkg, layer, origin, name, url, target, max_px, encoding)
         for name, url, target, max_px, encoding in stage_specs
     }
-    from .convert import _sha256
-
-    identity_ok = _sha256(path) == layer["source"]["sha256"]
+    identity_ok = quell_sha == layer["source"]["sha256"]
     rep = {
+        "ebene": layer["id"],
         "sourceIdentityOk": identity_ok,
         "ok": bool(identity_ok and all(s["ok"] for s in stages.values())),
         "source": mesh_counts(source),
@@ -285,8 +372,16 @@ def verify_mesh(
         "layerSizeBytes": sum(s["sizeBytes"] for s in stages.values()),
         "warnungen": mobil_warnungen(stages),
     }
-    if layer.get("frameCheck") is not None:
-        from .mesh_frame import frame_check
+    erklaert = layer.get("frameCheck")
+    if planmodell:
+        # Ein Planmodell deckt per Definition nicht am Bestand: keine Deckungsprüfung, aber der
+        # Rahmen muss erklärt sein (ADR 0019), sonst ist die Ebene nicht in Ordnung.
+        rep["ok"] = bool(
+            rep["ok"] and isinstance(erklaert, dict) and erklaert.get("declared") is True
+            and isinstance(erklaert.get("reason"), str) and erklaert["reason"].strip()
+        )
+    elif layer.get("frameCheck") is not None:
+        from .mesh_frame import frame_check, selbstbezug_kennzeichnen
 
         # Grenzen aus der Ebene: eine beim add angehobene Grenze gilt auch beim Nachprüfen.
         grenzen = layer["frameCheck"].get("limitsM")
@@ -298,7 +393,9 @@ def verify_mesh(
             None if grenzen is None else (grenzen["p50"], grenzen["p95"]),
             tuple(layer["frameCheck"].get("excludedClasses", ())),
         )
+        # Selbstbezug neu erkennen (nicht aus der Ebene übernehmen): Wolke und Mesh-Quelle zählen.
+        selbstbezug_kennzeichnen(rep["frameCheck"], cloud_of(m), layer["source"]["sha256"])
         rep["ok"] = bool(rep["ok"] and rep["frameCheck"]["ok"])
     rep["verifySeconds"] = time.monotonic() - t0
-    write_report(pkg, rep)
+    write_report(pkg, rep, layer["id"])
     return rep

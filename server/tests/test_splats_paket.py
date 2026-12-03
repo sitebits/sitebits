@@ -1,4 +1,4 @@
-"""Sichtschicht ist im Agenteninhalt sichtbar, niemals eine Messgenauigkeit."""
+"""Gaussian Splat ist im Agenteninhalt sichtbar, niemals eine Messgenauigkeit."""
 import json
 
 from scanview_server.paket import uebersicht

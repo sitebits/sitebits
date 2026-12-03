@@ -130,6 +130,9 @@ AUFRUFE: dict[str, tuple[dict[str, Any], Any, dict[str, str]]] = {
     # Eigene Tests unten (roher Körper aus einer Datei, Anhang-ID mit 32 Zeichen).
     "anhang_hochladen": ({}, None, {}),
     "anhang_stand": ({}, None, {}),
+    "dokumente_lesen": ({"projekt_id": PID}, None, {}),
+    # Eigener Test unten (roher Körper aus einer Datei).
+    "dokument_hochladen": ({}, None, {}),
     "benachrichtigung_lesen": ({"projekt_id": PID, "poi_id": EID}, None, {}),
     "benachrichtigung_setzen": ({"projekt_id": PID, "poi_id": EID, "aus": True}, {"aus": True},
                                 {}),
@@ -157,7 +160,7 @@ def standard_antwort(request: httpx.Request) -> httpx.Response:
 # --- Tabelle -------------------------------------------------------------------------------------
 
 def test_endpunkte_tabelle_vollstaendig() -> None:
-    assert len(ENDPUNKTE) == 31
+    assert len(ENDPUNKTE) == 33
     assert set(TABELLE) == set(werkzeuge.WERKZEUGE) == set(AUFRUFE)
     for e in ENDPUNKTE:
         assert set(e) == {"werkzeug", "methode", "pfad"}
@@ -167,7 +170,7 @@ def test_endpunkte_tabelle_vollstaendig() -> None:
 
 # --- Leitung: Methode, Pfad, Körper, Bearer, kein Cookie -----------------------------------------
 
-SONDERFAELLE = {"anhang_hochladen", "anhang_stand"}
+SONDERFAELLE = {"anhang_hochladen", "anhang_stand", "dokument_hochladen"}
 
 
 @pytest.mark.parametrize("name", sorted(set(AUFRUFE) - SONDERFAELLE))
@@ -423,6 +426,8 @@ def test_mcp_werkzeugliste_in_process() -> None:
             for name in ("poi_anlegen", "messung_anlegen"):
                 assert "Meter" in beschreibung[name]
                 assert "Weltkoordinaten" in beschreibung[name]
+            assert "Gaussian Splat" in beschreibung["paket_lesen"]
+            assert "Gaussian Splat" in beschreibung["import_starten"]
 
     anyio.run(ablauf)
 
@@ -476,7 +481,7 @@ def test_stdio_rauchtest_tools_list() -> None:
     async def ablauf() -> None:
         async with McpClient(params) as k:
             tools = (await k.list_tools()).tools
-            assert len(tools) == 31
+            assert len(tools) == 33
             assert sorted(t.name for t in tools) == sorted(TABELLE)
             r = await k.call_tool("projekte_auflisten", {})
             assert r.is_error
@@ -754,3 +759,52 @@ def test_datenschutz_blendet_dateinamen_aus() -> None:
                      "anhang": {"id": UID, "status": "bereit", "name": "Erika.jpg"}})
     assert aus["wert"] == {"anhang": UID, "typ": "bild", "name": AUSGEBLENDET}
     assert aus["anhang"]["name"] == AUSGEBLENDET and aus["anhang"]["status"] == "bereit"
+
+
+@pytest.mark.parametrize("kopf", [b"%PDF-1.7\n", b"AC1032\x00\x00", b"  0\nSECTION\n  2\nHEADER\n",
+                                  b"999\nKommentar\n0\nSECTION\n",
+                                  b"AutoCAD Binary DXF\r\n\x1a\x00", b"\x89PNG\r\n\x1a\n",
+                                  b"\xff\xd8\xff\xe0"])
+def test_dokument_hochladen_roh_als_octet_stream(tmp_path: Path, kopf: bytes) -> None:
+    c, auf = client_mit(ok({"dokument": {"id": "a" * 32}}, 201))
+    datei = tmp_path / "Plan EG.bin"
+    datei.write_bytes(kopf + b"x" * 10)
+    werkzeuge.dokument_hochladen(c, projekt_id=PID, pfad=str(datei), titel="Grundriss")
+    r = auf.anfragen[-1]
+    assert (r.method, r.url.path) == ("POST", f"/api/v1/projekte/{PID}/dokumente")
+    assert r.headers["Content-Type"] == "application/octet-stream"
+    assert r.content == datei.read_bytes()
+    assert dict(r.url.params) == {"name": "Plan EG.bin", "titel": "Grundriss"}
+    assert r.headers["Authorization"] == f"Bearer {TOKEN}" and "cookie" not in r.headers
+
+
+@pytest.mark.parametrize("inhalt", [b"<svg/>", b"", b"PK\x03\x04", b"0\x00\nSECTION\n"])
+def test_dokument_hochladen_lehnt_ab(tmp_path: Path, inhalt: bytes) -> None:
+    c, auf = client_mit(standard_antwort)
+    datei = tmp_path / "x"
+    datei.write_bytes(inhalt)
+    with pytest.raises(ToolError, match="Nur PDF"):
+        werkzeuge.dokument_hochladen(c, projekt_id=PID, pfad=str(datei))
+    with pytest.raises(ToolError, match="nicht gefunden"):
+        werkzeuge.dokument_hochladen(c, projekt_id=PID, pfad=str(tmp_path / "fehlt"))
+    link = tmp_path / "link"
+    link.symlink_to(datei)
+    with pytest.raises(ToolError, match="nicht gefunden"):
+        werkzeuge.dokument_hochladen(c, projekt_id=PID, pfad=str(link))
+    pdf = tmp_path / "p.pdf"
+    pdf.write_bytes(b"%PDF-1.7")
+    with pytest.raises(ToolError, match="titel"):
+        werkzeuge.dokument_hochladen(c, projekt_id=PID, pfad=str(pdf), titel=" ")
+    assert auf.anfragen == []
+
+
+def test_dokumente_lesen_blendet_dateinamen_aus() -> None:
+    from scanview_mcp.datenschutz import Datenschutz
+
+    d = Datenschutz().filtern({"dokumente": [{"id": "a" * 32, "titel": "Plan",
+                                              "dateiname": "Name Person.pdf", "erstelltVon": 7,
+                                              "erstelltVonName": "Name Person"}]})
+    zeile = d["dokumente"][0]
+    assert zeile["dateiname"] == AUSGEBLENDET and zeile["titel"] == "Plan"
+    assert zeile["erstelltVon"].startswith("Konto-")
+    assert zeile["erstelltVonName"] == zeile["erstelltVon"]

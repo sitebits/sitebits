@@ -338,3 +338,43 @@ def test_texturierte_mobilstufe_etc1s_2048(tmp_path):
     rep = json.loads((tmp_path / "abgeleitet/layers/mesh/conversion-report.json").read_text())
     assert rep["stages"]["mobile"]["textures"]["ok"]
     assert rep["stages"]["mobile"]["textures"]["meanAbsDeltaRGB"][0] < 10
+
+
+def zwei_meshes(tmp_path):
+    from test_mesh_frame import package
+
+    from scanview_import.mesh_convert import add_mesh
+
+    src, pkg, _ = package(tmp_path)
+    add_mesh(src, pkg, same_frame=True, unit="m", dreiecke=0, mobil_dreiecke=0)
+    add_mesh(src, pkg, same_frame=True, unit="m", dreiecke=0, mobil_dreiecke=0, ebene="netz-b")
+    return src, pkg
+
+
+def test_mobilstufe_waehlt_ebene_per_id(tmp_path, capsys):
+    from scanview_import.cli import main
+
+    src, quelle = zwei_meshes(tmp_path)
+    vorher = tree_hashes(quelle)
+    with pytest.raises(ValueError, match="Mehrere Mesh-Ebenen"):
+        mobilstufe(quelle, tmp_path / "ziel", 500)
+    with pytest.raises(ValueError, match="Keine Mesh-Ebene mit der ID punkte"):
+        mobilstufe(quelle, tmp_path / "ziel", 500, ebene="punkte")
+    assert not (tmp_path / "ziel").exists()
+    ziel = tmp_path / "ziel"
+    assert main(["mobilstufe", str(quelle), str(ziel), "--ebene", "netz-b"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["mobileUrl"] == "layers/netz-b/mobile.glb"
+    m = json.loads((ziel / "project.json").read_text())
+    erste, zweite = (lay for lay in m["layers"] if lay["kind"] == "mesh")
+    assert "mobileUrl" not in erste and not (ziel / "layers/mesh/mobile.glb").exists()
+    assert zweite["mobileSizeBytes"] == (ziel / "layers/netz-b/mobile.glb").stat().st_size
+    bericht = json.loads((ziel / "layers/netz-b/conversion-report.json").read_text())
+    assert bericht["stages"]["mobile"]["ok"]
+    assert bericht["mobilstufe"]["referenz"] == "layers/netz-b/model.glb"
+    assert "mobile" not in json.loads(
+        (ziel / "layers/mesh/conversion-report.json").read_text()
+    )["stages"]
+    assert tree_hashes(quelle) == vorher
+    assert verify_mesh(src, ziel, ebene="netz-b")["ok"]
+    assert main(["mobilstufe", str(quelle), str(tmp_path / "z2")]) == 1

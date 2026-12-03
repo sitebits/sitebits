@@ -102,5 +102,7 @@ def test_gitexport_ignoriert_verwaltungsereignisse() -> None:
         "einladung.widerrufen",
         "recht.vergeben",
         "recht.entzogen",
+        "dokument.abgelegt",
+        "dokument.entfernt",
     ):
         assert not gitexport._inhaltsart(art), art

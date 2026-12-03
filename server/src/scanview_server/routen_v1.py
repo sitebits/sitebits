@@ -110,15 +110,23 @@ def projekt_lesen(pid: str, request: Request,
     karte["kategorien"] = [k.als_json() for k in projektverwaltung.kategorien(conn, pid)]
     # F20: Panoramen für diese Rolle freigegeben? Der Viewer fragt sonst keine Bilder an (das
     # Server-Tor sperrt sie ohnehin, einzelne ausgetauschte Dateien eingeschlossen).
-    karte["panoramen_sichtbar"] = freigabe.sichtbar(
-        conn, request.app.state.katalog.data_dir / pid, pid, "panos", z.rolle,
-        projektverwaltung.einstellungen(conn, pid).panoramen_nur_freigegeben)
+    d = request.app.state.katalog.data_dir / pid
+    nur = projektverwaltung.einstellungen(conn, pid).panoramen_nur_freigegeben
+    karte["panoramen_sichtbar"] = freigabe.sichtbar(conn, d, pid, "panos", z.rolle, nur)
+    # Ebenso Orthofotos der 2D-Ansichten: /plan zeigt nicht freigegebene als „noch nicht
+    # freigegeben“.
+    karte["orthofotos_sichtbar"] = freigabe.sichtbar(conn, d, pid, "orthofotos", z.rolle, nur)
     return JSONResponse(karte)
 
 
 @router.get("/projekte/{pid}/paket", summary="Paketinhalt: Ebenen, Koordinaten, Höhe, Klassen")
 def paket_lesen(pid: str, request: Request, conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
-    """Paketinhalt für Agenten. Fotos-Ebene nur, wenn die Rolle die Fotos laden dürfte."""
+    """Paketinhalt für Agenten. Fotos-Ebene nur, wenn die Rolle die Fotos laden dürfte.
+
+    Experimentell (nicht Teil des eingefrorenen v1-Vertrags, kann sich bis 1.1 ändern): das Feld
+    `ansichten2d` listet 2D-Blätter (Orthofotos, Pläne) mit `id`, `titel`, `art` (`orthophoto` oder
+    `plan`), `breitePx`, `hoehePx`, `pxProM`, `massstab` (`n`, `dpi`), `stufen` und `kacheln`.
+    Orthofotos nur, wenn die Rolle sie laden dürfte (Freigabe wie Fotos)."""
     z = projekt(request, conn, pid)
     lesezugriff.erfasse_anfrage(request, conn, z, "api", "paket")
     d = request.app.state.katalog.data_dir / pid
@@ -126,7 +134,8 @@ def paket_lesen(pid: str, request: Request, conn: sqlite3.Connection = Depends(d
     try:
         return JSONResponse(paket.uebersicht(
             d, fotos_sichtbar=freigabe.sichtbar(conn, d, pid, "fotos", z.rolle, nur),
-            panos_sichtbar=freigabe.sichtbar(conn, d, pid, "panos", z.rolle, nur)))
+            panos_sichtbar=freigabe.sichtbar(conn, d, pid, "panos", z.rolle, nur),
+            orthofotos_sichtbar=freigabe.sichtbar(conn, d, pid, "orthofotos", z.rolle, nur)))
     except (OSError, PaketFehler):
         return fehler(404, "nicht gefunden")
 

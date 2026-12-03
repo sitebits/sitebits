@@ -57,7 +57,7 @@ Einrichten: `uv sync --locked`. CLI: `uv run scanview-nachweise <befehl>`:
   (trivy-DB ≤ 24 h nötig). Schreibt `negativkontrollen.json`.
 - `release <commit> --version X.Y.Z [--bestaetigt <diff-hash>] [--trocken]` — die fail-closed
   Release-Kette (einfrieren → register → qualitaetstor → sast → sbom → fuzzing → egress →
-  scan → negativkontrollen → lizenzen → matrix → export → manifest → archiv → tag → abschluss),
+  upgrade → scan → negativkontrollen → lizenzen → matrix → export → manifest → archiv → tag → abschluss),
   Berichte unter
   `<arbeitsordner>/berichte/<stufe>.json`. Braucht `SCANVIEW_BEGRIFFE` (Begriffsliste) und
   `SCANVIEW_VAULT` (Vault-Wurzel für `vault:*`-Nachweise). Checkliste: `docs/public/release.md`;

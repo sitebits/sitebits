@@ -4,26 +4,59 @@
 
 Source: [GitHub](https://github.com/sitebits/sitebits) · [Issues](https://github.com/sitebits/sitebits/issues) · [Releases](https://github.com/sitebits/sitebits/releases) · [Code map](https://sitebits.de/code/)
 
-siteBits shows laser scans in the browser: point clouds, panoramas of the scan stations,
-measurements and pins, served from a self-hosted platform with invitations, passkey sign-in and
-per-project permissions. Scan data is prepared once into project packages and then opens in the
-browser without additional software.
+**3D scans in the browser, on your own server.** siteBits opens point clouds, meshes, Gaussian
+splats and panoramas in any current browser. Invited people measure, comment and find plans and
+documents right next to the model. Scan data is prepared once into a project package; viewing needs
+no extra software.
 
-The user interface is currently in German; English is planned as the second language.
+<p align="center"><img src="docs/public/bilder/readme/hero.webp" alt="Viewer showing a garden pavilion as a Gaussian splat, layer panel on the left"></p>
+<p align="center"><sub>A garden pavilion as a Gaussian splat. The layer panel switches between point cloud, mesh, splat and plan model.</sub></p>
 
-Code identifiers (packages, commands, environment variables, paths) still use the working name
-`scanview`.
+**Get started:** [set up a server](docs/public/betrieb.md) · [import your scans](import/README.md) · [releases](https://github.com/sitebits/sitebits/releases)
+
+## What siteBits does
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/public/bilder/readme/mesh-detail.webp" alt="Close-up of a gilded sun ornament on a textured mesh"><br><b>Look closely.</b> Tiled meshes load only what the view needs, so a high-resolution model keeps its detail close up.</td>
+<td width="50%" valign="top"><img src="docs/public/bilder/readme/planmodell.webp" alt="Plan model of the pavilion as a light-blue layer"><br><b>Compare with the plan model.</b> A BIM or plan model is its own layer and is clearly marked as not for measuring.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/public/bilder/readme/messen.webp" alt="Distance and height measured on the mesh, each label noting model scale"><br><b>Measure honestly.</b> Distance, height, area and polyline with snapping. Every value states what it rests on, here: model scale, scale not verified.</td>
+<td width="50%" valign="top"><img src="docs/public/bilder/readme/orthofoto.webp" alt="2D view with an orthophoto of the south elevation and a scale bar"><br><b>Work in 2D.</b> Orthophotos and plan sheets with a scale bar, one click away from the 3D view (experimental).</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/public/bilder/readme/standpunkte.webp" alt="Large point cloud of a site from above, scan stations as blue dots"><br><b>Open large scans.</b> Hundreds of millions of points with levels of detail. The blue dots are scan stations.</td>
+<td width="50%" valign="top"><img src="docs/public/bilder/readme/panorama.webp" alt="Spherical panorama at a scan station on an overgrown path"><br><b>Step into the panorama.</b> Jump to a station and look around in the spherical photo, then back to the point cloud.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/public/bilder/readme/portal.webp" alt="Portal with two project cards and their actions"><br><b>Invite people per project.</b> Accounts by invitation, passkey sign-in, roles per project, exports and a list of open issues.</td>
+<td width="50%" valign="top"><img src="docs/public/bilder/readme/dokumente.webp" alt="Document store of a project with plans as PDF and DXF"><br><b>Keep plans with the project.</b> PDF, DXF, DWG and images stored per project for everyone involved (experimental).</td>
+</tr>
+</table>
+
+The user interface is currently in German; English is planned as the second language. Screenshots:
+siteBits 0.13 with two example projects.
 
 ## Features
 
-- **Viewer:** COPC point clouds with levels of detail, jumping between stations with panoramas,
-  measuring (distance, height, area, polyline), pins with notes, top view and minimap.
+- **Viewer:** point clouds in COPC format with levels of detail, textured and tiled meshes, Gaussian
+  splats, a plan model (BIM) as a layer without measuring, panoramas at the scan stations, measuring
+  (distance, height, area, polyline) with snapping and a note on what each value rests on, pins with
+  notes, sun and shadow for any date, top view and minimap.
+- **2D and documents (experimental):** orthophotos and plan sheets with a scale bar; a document store
+  per project for PDF, DXF, DWG, PNG and JPEG.
 - **Platform:** accounts by invitation only, passkey sign-in (password as fallback), roles viewer,
-  reporter and editor per project, administration in the portal, edit history, export as CSV and
-  JSON.
+  reporter and editor per project, read-only guest links, administration in the portal, edit history,
+  export as CSV and JSON.
 - **API and tools:** REST API under `/api/v1/…` with an OpenAPI description, personal API tokens
   and an MCP server through which AI assistants can work with the permissions of the user's own
   account.
+- **Import:** a command-line tool turns point clouds (E57, LAS/LAZ, PLY, PTS, XYZ), spherical
+  panoramas, meshes (OBJ, PLY, STL, glTF) and Gaussian splats into project packages.
+
+Code identifiers (packages, commands, environment variables, paths) still use the working name
+`scanview`.
 
 ## Architecture
 
@@ -51,6 +84,9 @@ decisions: [decisions](docs/entscheidungen/README.md).
 
 ## Quick start (development)
 
+<details>
+<summary>Commands: viewer, server, MCP server, release chain</summary>
+
 Requirements: Node.js ≥ 22.12 with npm, Python 3.11 or 3.12, [uv](https://docs.astral.sh/uv/).
 
 ```bash
@@ -75,11 +111,15 @@ SCANVIEW_DATA=… SCANVIEW_STATE=… SCANVIEW_ORIGIN=… SCANVIEW_RP_ID=… \
 (cd nachweise && uv sync --locked && uv run pytest)
 ```
 
+</details>
+
 Importing point clouds, spherical panoramas and photos: [import guide](import/README.md).
 
 Working with mesh layers: [layers, framing and limits](docs/public/mesh-ebenen.md).
 
 Sun and shadows in the viewer and the sun report (German): [sun guide](docs/public/sonne.md).
+
+Orthophotos and plans (experimental, German): [2D views](docs/public/ansichten-2d.md).
 
 Setting up a server: [operations guide](docs/public/betrieb.md).
 
@@ -89,7 +129,7 @@ Setting up a server: [operations guide](docs/public/betrieb.md).
 |---|---|
 | **Manufacturer** | Stiebitz Souverain Systems UG (haftungsbeschränkt), Potsdam, Germany, Local Court (Amtsgericht) Potsdam HRB 42359 P. The postal address will be added when the product is placed on the market; until then via the contact point. |
 | **Contact point for vulnerabilities** | security@sitebits.de, reporting process and deadlines in [`SECURITY.md`](SECURITY.md) |
-| **Product** | siteBits, version 0.12.6 (viewer/portal, platform server and MCP server carry the same version; `GET /api/v1/version` shows the installed version to signed-in users) |
+| **Product** | siteBits, version 0.13.1 (viewer/portal, platform server and MCP server carry the same version; `GET /api/v1/version` shows the installed version to signed-in users) |
 | **Intended use** | Viewing, measuring and jointly working on laser scan projects in the browser on a self-hosted platform, accessible only to invited users with permission for the project |
 | **Environment** | Linux server with Caddy as reverse proxy and HTTPS; current browsers with WebGL 2 and WebAssembly |
 | **Security notes** | Operate over HTTPS only; apply the hardening in the [operations guide](docs/public/betrieb.md#härtung); share invitation links and API tokens only over confidential channels; create API tokens with the smallest scope needed; with the MCP server, tool results go to the provider of the language model (see `mcp-server/README.md`); measured values depend on the accuracy of the scan data and do not replace an official survey |

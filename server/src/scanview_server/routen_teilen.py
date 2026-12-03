@@ -143,7 +143,7 @@ def _austausch(body: AustauschIn, request: Request, client_ip: str | None) -> JS
 
 @router.get("/api/teilen/manifest", include_in_schema=False)
 def gast_manifest(request: Request, conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
-    """Bereinigtes Manifest (nur Wolke, Meshes und Sichtschicht) für die Gast-Ansicht; das rohe
+    """Bereinigtes Manifest (nur Wolke, Meshes und Gaussian Splat) für die Gast-Ansicht; das rohe
     project.json bleibt für Gäste gesperrt."""
     g = teilen.gast(conn, request.cookies.get(teilen.GAST_COOKIE))
     if g is None:

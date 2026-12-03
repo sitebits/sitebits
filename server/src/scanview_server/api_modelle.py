@@ -113,6 +113,11 @@ class ProjektBasis(_Streng):
     einheit: str = Field(description="Koordinaten- und Höhensystem wie im CSV-Kopf")
     draufsicht: bool
     vorschau: bool = Field(description="Vorschaubild vorschau.webp im Paket (sonst Draufsicht)")
+    ansichten2d: bool = Field(
+        False, description="Experimentell (nicht Teil des eingefrorenen v1-Vertrags): Das Paket "
+        "hat 2D-Ansichten (Hinweis views2d in project.json und gültiges ansichten2d.json mit "
+        "mindestens einem Blatt; Orthofotos ohne Freigabe zählen mit); Inhalt über "
+        "GET /projekte/{pid}/paket, Feld ansichten2d")
     rolle: str = Field(description="Eigene Rolle im Projekt")
     genauigkeit: list[Genauigkeit]
     version: int = Field(description="Version der Metadaten (für PATCH)")
@@ -135,6 +140,9 @@ class Projekt(ProjektBasis):
 
     kategorien: list[Kategorie]
     panoramen_sichtbar: bool = Field(description="Panoramen für diese Rolle freigegeben (F20)")
+    orthofotos_sichtbar: bool = Field(
+        False, description="Experimentell: Orthofotos der 2D-Ansichten für diese Rolle "
+        "freigegeben (F20); Pläne sind immer sichtbar")
 
 
 # --- POIs und Messungen ---------------------------------------------------------------------

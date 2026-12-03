@@ -211,10 +211,10 @@
     "/etc/systemd/system/scanview-backup.timer": "962eabea7e9497a9a20d9226039287240033442d9220a71f9e11aa5ce51c640c",
     "/etc/systemd/system/scanview-git-export.service": "340861c1c5396b382ee110d5f4fe2a4ba59c183457644f46e54b366832ae793d",
     "/etc/systemd/system/scanview-git-export.timer": "b6a83ad2a32f137ac1d7a0a205436e70fe89900cb341899130be4a9d5a1d6283",
-    "/etc/scanview/scanview-server.env": "60d983bb466f5028ffacd07e1f9651b45a78ab1d110f4674672156f2efe41e26",
+    "/etc/scanview/scanview-server.env": "1907a04d33727d5e27404bfed190252bb616ec5d26f03cf6a89658ad94a92d76",
     "/usr/local/sbin/scanview-paket-freischalten": "580288b1b64e6594e7b28b0bcae7f2f69cbf1a8dae9a490e681eaaa6298e84f2",
     "/etc/sudoers.d/scanview-deploy": "26d37d27befbd135beef1b15ec1e2003ef2dc7286ef593f6f9367c21218d9d84",
-    "/etc/caddy/scanview.caddy": "11ff4f57d12c73299ce9bb6bb3d0618f4144bd1e70b294f618bbd00bb7498478",
+    "/etc/caddy/scanview.caddy": "e6d51bdeb6b83178d5c38d1d9bc40686bce74ac027ce49370c624a9b77b31a5b",
     "/etc/fail2ban/filter.d/scanview.conf": "c76fa73cfe97bf93392242bb9024c9a2653db8d8bb563bde4da1d5fa263c1c97",
     "/etc/fail2ban/jail.d/scanview.local": "4e15ea8035eb625022b959917e1fa7d81a9ab5430ac6f1c1952b266795c7a884"
   }

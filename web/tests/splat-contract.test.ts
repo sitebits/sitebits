@@ -74,7 +74,7 @@ describe('Splats ohne Punktwolke (Paket aus „neu-ohne-wolke“)', () => {
     const notes = (m: unknown): string[] | undefined => createLayerRegistry({ project: parseManifest(m),
       viewer: v as unknown as import('../src/viewer').Viewer, stationLayer: null, initial: { sicht: true } })
       .entries().find((e) => e.id === 'sicht')?.notes;
-    expect(notes(ohne())).toEqual(['Modellmaß – Lage und Maßstab nicht belegt', 'Sichtschicht – Messen und Fangen auf Punktwolke oder Mesh']);
-    expect(notes(raw())).toEqual(['Sichtschicht – Messen und Fangen auf Punktwolke oder Mesh']);
+    expect(notes(ohne())).toEqual(['Modellmaß – Lage und Maßstab nicht belegt', 'Gaussian Splat – Messen und Fangen auf Punktwolke oder Mesh']);
+    expect(notes(raw())).toEqual(['Gaussian Splat – Messen und Fangen auf Punktwolke oder Mesh']);
   });
 });

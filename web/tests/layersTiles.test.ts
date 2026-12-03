@@ -32,7 +32,22 @@ describe('Gekachelte Mesh-Ebene im Ebenen-Register', () => {
     const e = reg.entries().find((x) => x.id === 'kacheln')!;
     expect(e.kind).toBe('mesh-tiles'); expect(e.supported).toBe(true);
     expect(e.notes).toEqual(['Modellmaß – Maßstab nicht belegt', 'Oberfläche teils interpoliert', 'Gekachelt – Messen nur auf der feinsten Stufe']);
-    expect(e.genauigkeit).toBeDefined(); expect(e.flaeche).toBeUndefined(); expect(e.shading).toBeUndefined();
+    expect(e.genauigkeit).toBeDefined();
+    // Darstellung wie beim Mesh: ohne Handle-Zustand die Vorgaben.
+    expect(e).toMatchObject({ flaeche: 'textur', draht: false, shading: false });
+  });
+  it('Fläche, Drahtgitter, Schattierung gehen an die Kachel-Ebene und stehen im Eintrag (Panel, Zeige-Leiste)', () => {
+    const z = { flaeche: 'textur' as import('../src/meshMath').MeshFlaeche, draht: false, shading: false };
+    const h = { id: 'kacheln', setVisible() {}, setOpacity() {}, get flaeche() { return z.flaeche; }, get draht() { return z.draht; },
+      get shading() { return z.shading; }, setFlaeche: vi.fn((f: typeof z.flaeche) => { z.flaeche = f; }),
+      setDraht: vi.fn((on: boolean) => { z.draht = on; }), setShading: vi.fn((on: boolean) => { z.shading = on; }) };
+    const reg = createLayerRegistry({ project: p, viewer: viewer() as unknown as import('../src/viewer').Viewer, stationLayer: null,
+      initial: { punkte: true, kacheln: true }, meshes: [h] });
+    const geaendert = vi.fn(); reg.onChange(geaendert);
+    reg.setFlaeche('kacheln', 'grau'); reg.setDraht('kacheln', true); reg.setShading('kacheln', true);
+    expect(h.setFlaeche).toHaveBeenCalledWith('grau'); expect(h.setDraht).toHaveBeenCalledWith(true); expect(h.setShading).toHaveBeenCalledWith(true);
+    expect(geaendert).toHaveBeenCalledTimes(3);
+    expect(reg.entries().find((x) => x.id === 'kacheln')).toMatchObject({ flaeche: 'grau', draht: true, shading: true });
   });
   it('gesperrt, wenn die Ebene nicht ladbar war (disabled)', () => {
     const reg = createLayerRegistry({ project: p, viewer: viewer() as unknown as import('../src/viewer').Viewer, stationLayer: null,

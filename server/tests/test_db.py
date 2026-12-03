@@ -9,8 +9,8 @@ from scanview_server import db
 
 def test_migrate_legt_tabellen_an_und_ist_idempotent(tmp_path: Path) -> None:
     conn = db.connect(tmp_path / "x.db")
-    assert db.migrate(conn) == 21
-    assert db.migrate(conn) == 21
+    assert db.migrate(conn) == 23
+    assert db.migrate(conn) == 23
     names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert {
         "users", "invites", "sessions", "project_roles", "passkeys", "challenges",
@@ -46,7 +46,7 @@ def test_migration_0002_behaelt_drosselzeilen_und_setzt_zeitstempel(tmp_path: Pa
         conn.execute(stmt)
     conn.execute("INSERT INTO schema_version VALUES (1)")
     conn.execute("INSERT INTO throttle (key, failures) VALUES ('alt', 3)")
-    assert db.migrate(conn) == 21
+    assert db.migrate(conn) == 23
     row = conn.execute("SELECT failures, geaendert_am FROM throttle WHERE key='alt'").fetchone()
     assert row["failures"] == 3 and row["geaendert_am"] > 1_700_000_000
     idx = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='index'")}
@@ -67,7 +67,7 @@ def test_migration_0003_auf_bestehender_datenbank(tmp_path: Path) -> None:
         "INSERT INTO project_meta (project_id, title, description, updated_at)"
         " VALUES ('p', 'T', 'B', 1)",
     )
-    assert db.migrate(conn) == 21
+    assert db.migrate(conn) == 23
     row = conn.execute("SELECT title, description, version FROM project_meta").fetchone()
     assert tuple(row) == ("T", "B", 0)
 
@@ -98,6 +98,28 @@ def test_transaktion_rollt_bei_fehler_zurueck(tmp_path: Path) -> None:
     assert conn.execute("SELECT COUNT(*) FROM statistik_tag").fetchone()[0] == 1
 
 
+def test_transaktion_rollt_bei_gescheitertem_commit_zurueck(tmp_path: Path) -> None:
+    """Scheitert erst das COMMIT (verzögerter Fremdschlüssel), ist die Verbindung danach frei."""
+    conn = db.connect(tmp_path / "x.db")
+    conn.execute("CREATE TABLE eltern (id INTEGER PRIMARY KEY)")
+    conn.execute(
+        "CREATE TABLE kind (eltern_id INTEGER REFERENCES eltern(id) DEFERRABLE INITIALLY DEFERRED)"
+    )
+    try:
+        with db.transaktion(conn):
+            conn.execute("INSERT INTO kind VALUES (7)")
+    except sqlite3.IntegrityError:
+        pass
+    else:
+        raise AssertionError("COMMIT hätte scheitern müssen")
+    assert not conn.in_transaction
+    assert conn.execute("SELECT COUNT(*) FROM kind").fetchone()[0] == 0
+    with db.transaktion(conn):
+        conn.execute("INSERT INTO eltern VALUES (7)")
+        conn.execute("INSERT INTO kind VALUES (7)")
+    assert conn.execute("SELECT COUNT(*) FROM kind").fetchone()[0] == 1
+
+
 def test_migration_0004_zieht_fehlenden_ersetzen_trigger_nach(tmp_path: Path) -> None:
     """Datenbanken mit der alten 0003 (vor 944e246) hatten ereignisse_kein_ersetzen nicht —
     0004 legt ihn nach und den Index für die Anonymisierungs-Abfragen an.
@@ -116,7 +138,7 @@ def test_migration_0004_zieht_fehlenden_ersetzen_trigger_nach(tmp_path: Path) ->
             conn.execute(stmt)
     conn.execute("DROP TRIGGER ereignisse_kein_ersetzen")
     conn.execute("INSERT INTO schema_version (version) VALUES (3)")
-    assert db.migrate(conn) == 21
+    assert db.migrate(conn) == 23
     trigger = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='trigger'")}
     assert "ereignisse_kein_ersetzen" in trigger
     idx = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='index'")}
@@ -143,7 +165,7 @@ def test_migration_0005_bestehende_ereignisse_bleiben_unveraendert(tmp_path: Pat
         " VALUES (1000, 'cli', 'konto.gesperrt', '1')",
     )
     eid = conn.execute("SELECT id FROM ereignisse").fetchone()[0]
-    assert db.migrate(conn) == 21
+    assert db.migrate(conn) == 23
     row = conn.execute(
         "SELECT zeit, kanal, art, objekt_id, token_name FROM ereignisse WHERE id=?", (eid,),
     ).fetchone()
@@ -169,7 +191,7 @@ def test_migration_0006_bestehende_nutzer_bekommen_vorgabe_aus(tmp_path: Path) -
         "INSERT INTO users (name, email, is_admin, created_at) VALUES ('T', 't@b.de', 0, 1000)",
     )
     uid = conn.execute("SELECT id FROM users").fetchone()[0]
-    assert db.migrate(conn) == 21
+    assert db.migrate(conn) == 23
     row = conn.execute(
         "SELECT name, email, git_name_zeigen FROM users WHERE id=?", (uid,),
     ).fetchone()
@@ -211,7 +233,7 @@ def test_migration_9_erhaelt_rollen_und_erweitert_check(tmp_path: Path) -> None:
     with pytest.raises(sqlite3.IntegrityError):
         conn.execute("INSERT INTO project_roles (user_id, project_id, role)"
                      " VALUES (1, 'west', 'rueckmelder')")
-    assert db.migrate(conn) == 21
+    assert db.migrate(conn) == 23
     rollen = conn.execute(
         "SELECT user_id, project_id, role FROM project_roles ORDER BY 1, 2").fetchall()
     assert [tuple(r) for r in rollen] == [
@@ -253,7 +275,7 @@ def test_migration_10_erhaelt_rollen_und_einladungen(tmp_path: Path) -> None:
     )
     with pytest.raises(sqlite3.IntegrityError):
         conn.execute("INSERT INTO project_roles VALUES (3, 'ost', 'projektleitung')")
-    assert db.migrate(conn) == 21
+    assert db.migrate(conn) == 23
     rollen = conn.execute(
         "SELECT user_id, project_id, role, gewerk_id FROM project_roles ORDER BY 1, 2"
     ).fetchall()
@@ -318,7 +340,7 @@ def test_indizes_project_roles_und_invites(tmp_path: Path) -> None:
     """0019: Rollen je Projekt und Einladungen je E-Mail laufen über einen Index, nicht per
     Tabellenscan (Abfragen wie projektverwaltung.beteiligte, konten.einladung_bekannt)."""
     conn = db.connect(tmp_path / "x.db")
-    assert db.migrate(conn) == 21
+    assert db.migrate(conn) == 23
 
     def plan(sql: str) -> str:
         zeilen = conn.execute("EXPLAIN QUERY PLAN " + sql, ("x",))
@@ -347,10 +369,48 @@ def test_migration_0021_schaltet_panoramen_tor_fuer_bestand_ein(tmp_path: Path) 
                  " VALUES ('ost', 'panos', 'personenfrei', 3, 5)")
     vorher = dict(conn.execute("SELECT project_id, panoramen_nur_freigegeben FROM projekte"))
     assert vorher == {"ost": 0, "west": 1}
-    assert db.migrate(conn) == 21
+    assert db.migrate(conn) == 23
     nachher = dict(conn.execute("SELECT project_id, panoramen_nur_freigegeben FROM projekte"))
     assert nachher == {"ost": 1, "west": 1}
     r = conn.execute("SELECT zuletzt_geprueft_am, zuletzt_abweichend FROM freigaben").fetchone()
     assert tuple(r) == (None, None)
     with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
         conn.execute("UPDATE freigaben SET zuletzt_abweichend = -1")
+
+
+def test_migration_0023_orthofotos_als_freigabe_ebene(tmp_path: Path) -> None:
+    """0023: freigaben kennt die Ebene `orthofotos`; bestehende Freigaben, ihre Dateien, ids und
+    der AUTOINCREMENT-Stand bleiben, der Fremdschlüssel zeigt auf die neue Tabelle, die Dateien
+    bleiben unveränderlich und unbekannte Ebenen scheitern weiter am CHECK."""
+    conn = db.connect(tmp_path / "x.db")
+    _bis(conn, 21)
+    conn.execute("INSERT INTO freigaben (id, project_id, ebene, art, dateien, freigegeben_am,"
+                 " zuletzt_geprueft_am, zuletzt_abweichend)"
+                 " VALUES (7, 'ost', 'fotos', 'personenfrei', 1, 5, 6, 0)")
+    conn.execute("INSERT INTO freigabe_dateien VALUES (7, 'fotos/a/0.jpg', ?)", ("b" * 64,))
+    with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+        conn.execute("INSERT INTO freigaben (project_id, ebene, art, dateien, freigegeben_am)"
+                     " VALUES ('ost', 'orthofotos', 'personenfrei', 1, 5)")
+    assert db.migrate(conn) == 23
+    r = conn.execute("SELECT id, ebene, zuletzt_geprueft_am, zuletzt_abweichend FROM freigaben"
+                     ).fetchone()
+    assert tuple(r) == (7, "fotos", 6, 0)
+    assert conn.execute("SELECT pfad FROM freigabe_dateien WHERE freigabe_id=7").fetchone()[0] \
+        == "fotos/a/0.jpg"
+    neu = conn.execute("INSERT INTO freigaben (project_id, ebene, art, dateien, freigegeben_am)"
+                       " VALUES ('ost', 'orthofotos', 'personenfrei', 1, 5)").lastrowid
+    assert neu == 8
+    schema = conn.execute("SELECT sql FROM sqlite_master WHERE name='freigabe_dateien'"
+                          ).fetchone()[0]
+    assert "REFERENCES freigaben(id)" in schema.replace('"', "")
+    with pytest.raises(sqlite3.IntegrityError, match="FOREIGN KEY"):
+        conn.execute("INSERT INTO freigabe_dateien VALUES (99, 'orthofotos/x/0/0/0.webp', ?)",
+                     ("c" * 64,))
+    with pytest.raises(sqlite3.IntegrityError, match="unveränderlich"):
+        conn.execute("DELETE FROM freigabe_dateien")
+    with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+        conn.execute("INSERT INTO freigaben (project_id, ebene, art, dateien, freigegeben_am)"
+                     " VALUES ('ost', 'karten', 'personenfrei', 1, 5)")
+    with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+        conn.execute("INSERT INTO freigaben (project_id, ebene, art, dateien, freigegeben_am)"
+                     " VALUES ('ost', 'orthofotos', 'personenfrei', 1, 6)")

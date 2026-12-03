@@ -3,7 +3,7 @@
 //   - Rechnen: sonneMath (NOAA/Meeus, gegen NREL SPA geprüft), Ort/Ortszeit: sonneOrt.
 //   - Weltkoordinaten Z oben, X Gitter-Ost; geografischer Azimut wird um die Meridiankonvergenz gedreht.
 //   - Präzision: Schattenkoordinaten aus dem Sichtraum (sonneSchatten.ts), sonst ±0,25 m Fehler in UTM.
-//   - Punktwolken und Sichtschichten werfen keine Schatten: Giro3D 2.0 zeichnet Punktwolken (mit EDL) in einem
+//   - Punktwolken und Gaussian Splats werfen keine Schatten: Giro3D 2.0 zeichnet Punktwolken (mit EDL) in einem
 //     eigenen Durchgang, die Schattenkarte der Meshes sieht sie nie; auch castShadow auf allen Points-Knoten
 //     ändert kein Pixel (Testpunkt 21.10., Pilotpaket). Ein Ersatz-Mesh für den Schatten folgt.
 //   - Zustand und `setzen` sind die Stelle für Ansichtszustand/MCP (API-Parität), Panel nur eine Bedienung davon.
@@ -13,6 +13,7 @@ import {
 } from 'three';
 import type Instance from '@giro3d/giro3d/core/Instance.js';
 import { GRENZEN } from './geraet';
+import { schattenKante } from './qualitaet';
 import type { MeshLayerHandle } from './meshLayer';
 import { sonnenRichtung, sonnenstand, tagesbahn } from './sonneMath';
 import type { Sonnenstand } from './sonneMath';
@@ -68,7 +69,9 @@ export function erstelleSonne(o: { instance: Instance; ort: SonnenOrt | null; me
   const gruppe = new Group(); gruppe.name = 'scanview-sonne'; gruppe.visible = false;
   const licht = new DirectionalLight(0xfff4e5, SONNE_STAERKE);
   licht.castShadow = true;
-  licht.shadow.mapSize.set(GRENZEN.schattenKarte, GRENZEN.schattenKarte);
+  // Qualitätsstufe Maximal wünscht 8192²; nie über MAX_TEXTURE_SIZE des Renderers (Standard: 4096/2048 wie bisher).
+  const kante = schattenKante(GRENZEN.schattenKarte, instance.renderer.capabilities.maxTextureSize);
+  licht.shadow.mapSize.set(kante, kante);
   // Himmel von oben (Z), nicht von Gitter-Nord (three-Vorgabe Y).
   const himmel = new HemisphereLight(0xdde8f5, 0x5d574c, HIMMEL_STAERKE); himmel.position.set(0, 0, 1);
   gruppe.add(licht, licht.target, himmel);

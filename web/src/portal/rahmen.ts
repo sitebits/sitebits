@@ -26,11 +26,13 @@ const TITEL: Record<string, string> = {
   '/verlauf': 'Verlauf',
   '/maengelliste': 'Mängelliste',
   '/befunde': 'Befunde',
+  '/dokumente': 'Dokumente',
   '/zu-pruefen': 'Zu prüfen',
   '/verwaltung': 'Verwaltung',
   '/uploads': 'Uploads',
   '/projekt-einstellungen': 'Projekt-Einstellungen',
   '/barrierefreiheit': 'Erklärung zur Barrierefreiheit',
+  '/plan': '2D-Ansichten',
 };
 
 export function seitenTitel(pfad: string): string {

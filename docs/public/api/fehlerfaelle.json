@@ -12,6 +12,11 @@
     {"fall": "id_schon_vergeben", "wer": "bear:schreiben", "methode": "POST", "pfad": "/api/v1/projekte/ost/pois", "koerper": {"id": "P-1", "daten": {"title": "x", "category": "Mangel", "note": "", "position": [0, 0, 0], "station": null}}, "status": 409, "code": "id_vergeben"},
     {"fall": "version_veraltet", "wer": "bear:schreiben", "methode": "PATCH", "pfad": "/api/v1/projekte/ost/pois/P-1", "koerper": {"daten": {"title": "x"}, "version": 99}, "status": 409, "code": "konflikt"},
     {"fall": "status_ohne_version", "wer": "bh:schreiben", "methode": "POST", "pfad": "/api/v1/projekte/ost/pois/P-1/faden", "koerper": {"art": "status", "wert": "in_arbeit"}, "status": 422, "code": "version_fehlt"},
-    {"fall": "koerper_kaputt", "wer": "bear:schreiben", "methode": "POST", "pfad": "/api/v1/projekte/ost/pois", "koerper": {"falsch": true}, "status": 422, "code": "eingabe_ungueltig"}
+    {"fall": "koerper_kaputt", "wer": "bear:schreiben", "methode": "POST", "pfad": "/api/v1/projekte/ost/pois", "koerper": {"falsch": true}, "status": 422, "code": "eingabe_ungueltig"},
+    {"fall": "dokument_rolle_reicht_nicht", "wer": "betr:schreiben", "methode": "POST", "pfad": "/api/v1/projekte/ost/dokumente", "koerper": {}, "status": 403, "code": "keine_berechtigung"},
+    {"fall": "dokument_lese_token", "wer": "bear:lesen", "methode": "POST", "pfad": "/api/v1/projekte/ost/dokumente", "koerper": {}, "status": 403, "code": "nur_lesen"},
+    {"fall": "dokument_ki_token", "wer": "leitung:schreiben:agent", "methode": "POST", "pfad": "/api/v1/projekte/ost/dokumente", "koerper": {}, "status": 403, "code": "keine_berechtigung"},
+    {"fall": "dokument_typ_nicht_erlaubt", "wer": "leitung:schreiben", "methode": "POST", "pfad": "/api/v1/projekte/ost/dokumente", "koerper": {"kein": "dokument"}, "status": 415, "code": "typ_nicht_erlaubt"},
+    {"fall": "dokument_gibt_es_nicht", "wer": "bear:lesen", "methode": "GET", "pfad": "/api/v1/projekte/ost/dokumente/00000000000000000000000000000000", "status": 404, "code": "nicht_gefunden"}
   ]
 }

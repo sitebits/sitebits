@@ -25,9 +25,13 @@ export interface Topview {
   zMaxWorld: number | null;
 }
 
-/** Herkunft einer Punktwolken-Ebene: Pflicht bei Schema 2, für Schema 1 fest „scan". */
+/**
+ * Herkunft einer Geometrie-Ebene: Pflicht bei Schema 2, für Schema 1 fest „scan".
+ * `design` = Planmodell (Soll-Geometrie, z. B. aus BIM/IFC): keine Messung, nie messbar, nur auf `kind: 'mesh'`
+ * erlaubt (ADR 0019). Viewer vor dieser Ergänzung lehnen ein Paket mit `design` ganz ab (fail-closed).
+ */
 export interface Provenance {
-  kind: 'scan' | 'photogrammetry' | 'other';
+  kind: 'scan' | 'photogrammetry' | 'other' | 'design';
   interpolated: boolean;
   scaleVerified: boolean;
   scaleSource: string;
@@ -110,7 +114,17 @@ export interface MeshLayer {
   provenance: Provenance;
   /** Kleinere Vollstufe für Touch-Geräte (vereinfacht, ETC1S ≤ 2048 px); fehlt bei älteren Paketen. */
   mobile?: { url: string; sizeBytes: number; triangleCount: number };
+  /** Nur bei Planmodellen (provenance.kind 'design'): Rahmen durch Erklärung statt Deckungsprüfung (ADR 0019). */
+  frameCheck?: RahmenErklaert;
 }
+
+/** Erklärter Rahmen eines Planmodells: es deckt per Definition nicht am Bestand, die Lage ist erklärt, nicht geprüft. */
+export interface RahmenErklaert { declared: true; reason: string }
+
+/** Planmodell (Soll-Geometrie): wird gezeigt und gekennzeichnet, aber nie gemessen, gefangen oder als Tiefe genutzt. */
+export const istPlanmodell = (l: { provenance?: { kind: string } }): boolean => l.provenance?.kind === 'design';
+/** Kennzeichnung im Ebenen-Panel und an Messwerten; wortgleich in server/…/genauigkeit.py (PLANMODELL). */
+export const PLANMODELL_HINWEIS = 'Planmodell – keine Messung';
 
 /**
  * Gekachelte Mesh-Ebene (3D Tiles 1.1, REPLACE): tileset.json mit einem GLB je Kachel. Die Kacheln liegen in den
@@ -140,7 +154,7 @@ export interface TilesLayer {
   provenance: Provenance;
 }
 
-/** Gaussian-Sichtschicht: lokale Mittelpunkte relativ zu frame.originWorld, niemals messbar. */
+/** Gaussian Splat: lokale Mittelpunkte relativ zu frame.originWorld, niemals messbar. */
 export interface SplatsLayer {
   id: string;
   kind: 'splats';
@@ -210,6 +224,8 @@ export interface Project {
   initialViewDeclared: boolean;
   conversion?: { seconds: number; peakRssMb: number; mode?: 'direct' | 'staged' };
   topview?: Topview;
+  /** Anzahl der 2D-Ansichten (Hinweis `views2d` des Imports; experimentell). Fehlt ohne Blätter und für Gäste. */
+  views2d?: number;
 }
 
 /** IDs von Ebenen: kurz, kleingeschrieben, ohne Sonderzeichen außer Bindestrich. */
@@ -337,11 +353,14 @@ function parseCloudFields(c: unknown, where: string): Omit<PointcloudLayer, 'id'
   return fields;
 }
 
-/** Provenienz einer Punktwolken-Ebene (Schema 2 Pflicht). */
-function parseProvenance(raw: unknown, where: string): Provenance {
+/** Provenienz einer Geometrie-Ebene (Schema 2 Pflicht). `design` nur, wo der Aufrufer es erlaubt (Mesh). */
+function parseProvenance(raw: unknown, where: string, planmodellErlaubt = false): Provenance {
   const p = raw as Record<string, unknown> | null;
   if (!p || typeof p !== 'object') throw new ManifestError(`${where}: provenance fehlt.`);
-  if (p.kind !== 'scan' && p.kind !== 'photogrammetry' && p.kind !== 'other')
+  // Ein Planmodell auf einer Punktwolke oder gekachelten Ebene würde dort gemessen: abgelehnt statt still gezeigt.
+  if (p.kind === 'design' && !planmodellErlaubt)
+    throw new ManifestError(`${where}: provenance.kind "design" (Planmodell) ist nur bei kind "mesh" erlaubt.`);
+  if (p.kind !== 'scan' && p.kind !== 'photogrammetry' && p.kind !== 'other' && p.kind !== 'design')
     throw new ManifestError(`${where}: provenance.kind "${String(p.kind)}" wird nicht unterstützt.`);
   if (typeof p.interpolated !== 'boolean') throw new ManifestError(`${where}: provenance.interpolated ist kein Wahrheitswert.`);
   if (typeof p.scaleVerified !== 'boolean') throw new ManifestError(`${where}: provenance.scaleVerified ist kein Wahrheitswert.`);
@@ -350,6 +369,18 @@ function parseProvenance(raw: unknown, where: string): Provenance {
   if (typeof accuracy === 'string') throw new ManifestError(`${where}: provenance.${accuracy}.`);
   return { kind: p.kind, interpolated: p.interpolated, scaleVerified: p.scaleVerified, scaleSource: p.scaleSource,
     ...(accuracy ? { accuracy } : {}) };
+}
+
+/**
+ * frameCheck eines Planmodells: fehlt/null oder `{declared: true, reason}`. Ein Deckungsbeleg (`ok: true`)
+ * widerspricht der Definition (ein Planmodell deckt nicht am Bestand) und wird abgelehnt.
+ */
+function parseRahmenErklaert(raw: unknown, where: string): RahmenErklaert | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  const f = raw as Record<string, unknown>;
+  if (typeof f !== 'object' || Array.isArray(f) || f.declared !== true || typeof f.reason !== 'string' || !f.reason.trim())
+    throw new ManifestError(`${where}: frameCheck eines Planmodells muss {declared: true, reason} sein.`);
+  return { declared: true, reason: f.reason };
 }
 
 interface ProjectBase {
@@ -363,6 +394,7 @@ interface ProjectBase {
   initialViewDeclared: boolean;
   conversion?: Project['conversion'];
   topview?: Topview;
+  views2d?: number;
 }
 
 /** Baut das fertige Project: cloud/stations sind dieselben Objekte wie in layers. */
@@ -392,6 +424,7 @@ function finalize(base: ProjectBase): Project {
   };
   if (base.conversion !== undefined) project.conversion = base.conversion;
   if (base.topview !== undefined) project.topview = base.topview;
+  if (base.views2d !== undefined) project.views2d = base.views2d;
   return project;
 }
 
@@ -543,10 +576,12 @@ function parseV2(m: Record<string, unknown>): Project {
           !Number.isSafeInteger(l.mobileSizeBytes) || (l.mobileSizeBytes as number) <= 0 ||
           !Number.isSafeInteger(l.mobileTriangleCount) || (l.mobileTriangleCount as number) < 0))
         throw new ManifestError(`${where}: mobileUrl/mobileSizeBytes/mobileTriangleCount ungültig.`);
+      const provenance = parseProvenance(l.provenance, where, true);
+      const rahmen = provenance.kind === 'design' ? parseRahmenErklaert(l.frameCheck, where) : undefined;
       return { id, kind: 'mesh', title, format: 'gltf', url: l.url, previewUrl: l.previewUrl,
         previewColor: l.previewColor ?? 'texture', triangleCount: l.triangleCount as number,
         boundsWorld: l.boundsWorld as [Vec3, Vec3], positionStepM: l.positionStepM,
-        provenance: parseProvenance(l.provenance, where),
+        provenance, ...(rahmen ? { frameCheck: rahmen } : {}),
         ...(typeof l.mobileUrl === 'string' ? { mobile: { url: l.mobileUrl, sizeBytes: l.mobileSizeBytes as number,
           triangleCount: l.mobileTriangleCount as number } } : {}) };
     }
@@ -580,7 +615,7 @@ function parseV2(m: Record<string, unknown>): Project {
   }
 
   if (layers.filter((l) => l.kind === 'splats' && !('unsupported' in l)).length > 1)
-    throw new ManifestError('Höchstens eine Splat-Sichtschicht pro Paket.');
+    throw new ManifestError('Höchstens ein Gaussian Splat pro Paket.');
 
   return finalize({
     schemaVersion: 2,
@@ -593,7 +628,16 @@ function parseV2(m: Record<string, unknown>): Project {
     initialViewDeclared: m.initialView !== undefined,
     conversion,
     topview,
+    views2d: parseViews2d(m.views2d),
   });
+}
+
+/** Hinweis `views2d: {url: "ansichten2d.json", count}` (scanview_import/ansicht2d.py). Nur ein Wegweiser für den
+ *  Link zur 2D-Ansicht: Ist er kaputt, fehlt der Link, das Manifest bleibt gültig. */
+export function parseViews2d(v: unknown): number | undefined {
+  if (typeof v !== 'object' || v === null) return undefined;
+  const { url, count } = v as { url?: unknown; count?: unknown };
+  return url === 'ansichten2d.json' && typeof count === 'number' && Number.isSafeInteger(count) && count > 0 ? count : undefined;
 }
 
 export function parseManifest(json: unknown): Project {

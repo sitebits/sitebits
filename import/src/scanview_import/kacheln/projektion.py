@@ -1,10 +1,16 @@
 """Blockweise räumliche Dreiecksprojektion für Fehler und Texturtransfer."""
 
+import os
+from concurrent.futures import ThreadPoolExecutor
+
 import numpy as np
 from scipy.spatial import cKDTree
 
 from ..mesh_source import Mesh
 from ..mesh_surface import _closest_point_on_triangle
+
+# Threads für die Fehlerschranke (Hauptprozess, seriell je Kachel); 1 schaltet sie ab.
+DISTANZ_THREADS = min(8, os.cpu_count() or 1)
 
 
 class _ObereDistanz:
@@ -29,10 +35,16 @@ class _ObereDistanz:
             self.buckets.append((tree, ids, min(16, len(ids))))
 
     def distance(self, points: np.ndarray) -> np.ndarray:
+        """Obere Abstandsschranke je Punkt, in Blöcken von 8192 Punkten.
+
+        Auch der erste Mittelpunktaufruf kann 200.000 Punkte enthalten; Kandidatenarrays
+        bleiben deshalb unabhängig vom Aufrufer begrenzt. Die Blöcke sind unabhängig und laufen
+        in ``DISTANZ_THREADS`` Threads (NumPy und cKDTree geben die GIL frei); jeder Block
+        schreibt nur seinen Abschnitt, das Ergebnis hängt nicht von der Threadzahl ab.
+        """
         distances = np.empty(len(points), dtype=np.float64)
-        # Auch der erste Mittelpunktaufruf kann 200.000 Punkte enthalten.
-        # Kandidatenarrays deshalb unabhängig vom Aufrufer begrenzen.
-        for offset in range(0, len(points), 8192):
+
+        def block_rechnen(offset: int) -> None:
             block = points[offset:offset + 8192]
             best = np.full(len(block), np.inf)
             for tree, indices, k in self.buckets:
@@ -47,6 +59,14 @@ class _ObereDistanz:
                     closest - block[:, None, :], axis=2,
                 ).min(axis=1))
             distances[offset:offset + len(block)] = best
+
+        offsets = range(0, len(points), 8192)
+        if DISTANZ_THREADS > 1 and len(offsets) > 1:
+            with ThreadPoolExecutor(min(DISTANZ_THREADS, len(offsets))) as pool:
+                list(pool.map(block_rechnen, offsets))
+        else:
+            for offset in offsets:
+                block_rechnen(offset)
         return distances
 
     def closest(self, points: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

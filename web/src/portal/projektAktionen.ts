@@ -5,6 +5,7 @@ import { anfrage, PlattformFehler, projektPfad } from '../plattformApi';
 import { zuPruefen } from '../vorschlagApi';
 import { anzahl } from './zuPruefenModell';
 import type { Projekt } from './api';
+import { planLink } from './karten';
 import { BESCHREIBUNG_MAX, geaenderteFelder, pruefeMeta, TITEL_MAX, uebernehmeKonflikt } from './metaRegeln';
 
 export const KONFLIKT_HINWEIS =
@@ -24,10 +25,17 @@ export function zuPruefenLink(p: Projekt): HTMLAnchorElement {
   return a;
 }
 
+/** „2D-Ansichten“ (Orthofotos, Pläne): jede Projektrolle, nur wenn das Paket welche hat (Schalter vom Server). */
+export const planAnsichtLink = (p: Projekt): HTMLAnchorElement | null =>
+  p.ansichten2d === true ? link('2D-Ansichten', planLink(p.id)) : null;
+
 export const verlaufLink = (p: Projekt): HTMLAnchorElement => link('Verlauf', `/verlauf?p=${encodeURIComponent(p.id)}`);
 
 /** Liste „Fällig/überfällig“ (nur bei eingeschalteten Befund-Fäden; lesen darf jede Rolle im Projekt). */
 export const befundeLink = (p: Projekt): HTMLAnchorElement => link('Befunde', `/befunde?p=${encodeURIComponent(p.id)}`);
+
+/** Dokumentablage (experimentell): lesen und herunterladen darf jede Rolle im Projekt, ablegen nur die Leitung. */
+export const dokumenteLink = (p: Projekt): HTMLAnchorElement => link('Dokumente', `/dokumente?p=${encodeURIComponent(p.id)}`);
 
 export const einstellungenLink = (p: Projekt): HTMLAnchorElement =>
   link('Projekt-Einstellungen', `/projekt-einstellungen?p=${encodeURIComponent(p.id)}`);

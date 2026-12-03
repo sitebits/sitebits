@@ -30,7 +30,8 @@ def test_certifi_hinter_ghsa_6q48(teil):
     assert _version(certifi) >= (2026, 10, 19), teil
 
 
-# opentelemetry-api (transitiv über mcp im MCP-Server, ohne SDK): Ein-Paket-Hebung auf ≥ 1.45.1.
+# opentelemetry-api (transitiv über mcp im MCP-Server, ohne SDK): Ein-Paket-Hebungen auf ≥ 1.45.1,
+# seit 19.11.2026 auf ≥ 1.45.2 (CVE-2026-126360, traceparent-Parsing, B-SCAN-CVE-2026-126360).
 def test_opentelemetry_api_im_mcp_server_gehoben():
     (otel,) = _lock_versionen("mcp-server")["opentelemetry-api"]
-    assert _version(otel) >= (1, 45, 1)
+    assert _version(otel) >= (1, 45, 2)

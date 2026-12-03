@@ -4,6 +4,12 @@ Höhensystem, Zweithöhe, Punktklassen, Anzahlen — ohne Bilder und ohne Punktd
 Gelesen wird `project.json` des Pakets wie im Katalog (gleiche Größengrenze). Orientierte Fotos
 und Panoramen erscheinen nur, wenn die Rolle sie auch laden dürfte (freigabe.py): ohne aktive
 Freigabe fehlt die Ebene für Betrachter und Rückmelder ganz, wie `/api/authz` die Dateien sperrt.
+
+2D-Ansichten (experimentell, `ansichten2d`): Orthofotos und Pläne aus `ansichten2d.json` neben
+project.json, nur Titel, Art, Größe und Maßstab — keine Kachelpfade, keine Herkunft (SHA). Pläne
+erscheinen für jede Projektrolle; Orthofotos liegen hinter der Freigabe wie Fotos (F20) und fehlen
+für Betrachter und Rückmelder, solange sie nicht freigegeben sind. Ein fehlender, zu großer oder
+kaputter Deskriptor ergibt eine leere bzw. gekürzte Liste, nie einen Fehler der ganzen Abfrage.
 """
 from __future__ import annotations
 
@@ -11,6 +17,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from . import ansichten2d as _ansichten2d
 from . import genauigkeit, koordinaten
 from .katalog import MAX_PROJECT_JSON, PaketFehler
 
@@ -26,8 +33,8 @@ _FELDER = {
 }
 
 
-def uebersicht(paket: Path, *, fotos_sichtbar: bool, panos_sichtbar: bool = True
-               ) -> dict[str, Any]:
+def uebersicht(paket: Path, *, fotos_sichtbar: bool, panos_sichtbar: bool = True,
+               orthofotos_sichtbar: bool = True) -> dict[str, Any]:
     datei = paket / "project.json"
     if datei.stat().st_size > MAX_PROJECT_JSON:
         raise PaketFehler("project.json zu groß")
@@ -57,6 +64,13 @@ def uebersicht(paket: Path, *, fotos_sichtbar: bool, panos_sichtbar: bool = True
         for f in _FELDER.get(str(art), ()):
             if f in e:
                 eintrag[f] = e[f]
+        # Nur die Art der Herkunft (scan, photogrammetry, other, design = Planmodell, ADR 0019),
+        # nicht die ganze provenance: ein Agent soll ein Planmodell nie für Bestand halten.
+        prov = e.get("provenance")
+        if isinstance(prov, dict) and isinstance(prov.get("kind"), str):
+            eintrag["herkunft"] = prov["kind"]
+            if prov["kind"] == "design":
+                eintrag["messbar"] = False
         ebenen.append(eintrag)
     return {
         "revision": m.get("revision"),
@@ -65,4 +79,13 @@ def uebersicht(paket: Path, *, fotos_sichtbar: bool, panos_sichtbar: bool = True
         "undulation": frame.get("undulation"),
         "ebenen": ebenen,
         "genauigkeit": [g.als_json() for g in genauigkeit.ebenen(layers)],
+        "ansichten2d": ansichten2d(paket, orthofotos_sichtbar=orthofotos_sichtbar),
     }
+
+
+
+def ansichten2d(paket: Path, *, orthofotos_sichtbar: bool = True) -> list[dict[str, Any]]:
+    """Blätter aus `ansichten2d.json` (experimentell). Ungültige Einträge fallen weg; Orthofotos
+    nur, wenn die Rolle sie laden dürfte (Freigabe wie Fotos, freigabe.py)."""
+    return [b for b in _ansichten2d.blaetter(paket)
+            if orthofotos_sichtbar or b["art"] != _ansichten2d.ORTHOFOTO]

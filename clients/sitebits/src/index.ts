@@ -71,6 +71,10 @@ export const OPERATIONEN = {
   anhangHochladen: ['post', '/api/v1/projekte/{pid}/pois/{eid}/faden/anhaenge'],
   anhangStand: ['get', '/api/v1/projekte/{pid}/pois/{eid}/faden/anhaenge/{aid}/stand'],
   anhangLaden: ['get', '/api/v1/projekte/{pid}/pois/{eid}/faden/anhaenge/{aid}'],
+  dokumente: ['get', '/api/v1/projekte/{pid}/dokumente'],
+  dokumentHochladen: ['post', '/api/v1/projekte/{pid}/dokumente'],
+  dokumentLaden: ['get', '/api/v1/projekte/{pid}/dokumente/{did}'],
+  dokumentEntfernen: ['delete', '/api/v1/projekte/{pid}/dokumente/{did}'],
   fadenBenachrichtigungSetzen: ['put', '/api/v1/projekte/{pid}/pois/{eid}/faden/benachrichtigung'],
   exportJson: ['get', '/api/v1/projekte/{pid}/export.json'],
   exportCsv: ['get', '/api/v1/projekte/{pid}/export.csv'],
@@ -327,6 +331,32 @@ export class Sitebits {
   /** Datei eines bereiten Anhangs (JPEG oder PDF) als Bytes. */
   anhangLaden(pid: string, eid: string, aid: string): Promise<Uint8Array> {
     return this.#rufe('anhangLaden', { pid, eid, aid }, { format: 'bytes' }) as Promise<Uint8Array>;
+  }
+  // --- Dokumentablage je Projekt (experimentell: Form kann sich bis 1.0 ändern) -------------
+  /** Dokumente des Projekts (Titel, Typ, Größe, SHA-256); alle Projektrollen. */
+  dokumente(pid: string): Promise<Res<'dokumente'>> {
+    return this.#rufe('dokumente', { pid }) as Promise<Res<'dokumente'>>;
+  }
+  /**
+   * Dokument ablegen (PDF, DXF, DWG, PNG, JPEG), höchstens 200 MB; der Server bestimmt den Typ aus
+   * den Kopfbytes und speichert die Datei unverändert. Nur Projektleitung und Admin, kein Token für
+   * KI-Agenten.
+   */
+  dokumentHochladen(pid: string, datei: Uint8Array<ArrayBuffer>, optionen: { titel?: string; name?: string } = {}): Promise<Res<'dokumentHochladen'>> {
+    const query: Record<string, string> = {};
+    if (optionen.titel !== undefined) query.titel = optionen.titel;
+    if (optionen.name !== undefined) query.name = optionen.name;
+    return this.#rufe('dokumentHochladen', { pid }, {
+      query, roh: datei, kopf: { 'Content-Type': 'application/octet-stream' },
+    }) as Promise<Res<'dokumentHochladen'>>;
+  }
+  /** Datei eines Dokuments als Bytes (Download). */
+  dokumentLaden(pid: string, did: string): Promise<Uint8Array> {
+    return this.#rufe('dokumentLaden', { pid, did }, { format: 'bytes' }) as Promise<Uint8Array>;
+  }
+  /** Dokument entfernen (weich, im Verlauf nachvollziehbar); nur Projektleitung und Admin. */
+  async dokumentEntfernen(pid: string, did: string): Promise<void> {
+    await this.#rufe('dokumentEntfernen', { pid, did });
   }
   /** E-Mails zu diesem Befund für das eigene Konto (nur mit eingerichtetem Postdienst, sonst 404). */
   fadenBenachrichtigung(pid: string, eid: string): Promise<Res<'fadenBenachrichtigung'>> {

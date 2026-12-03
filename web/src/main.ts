@@ -42,6 +42,8 @@ import { createToolbar } from './toolbar';
 import { anschlagMoeglich, oeffneAnschlag, trifftAnschlag } from './anschlag';
 import { erkenneModus, gastFetch, gastHinweisText, starteDebug, zeigeGastHinweis, zeigeZurueck } from './platform';
 import { debugAn, setzeDebug, viewerVersion } from './debug';
+import { GERAET, QUALITAET } from './geraet';
+import { maximalWarnung } from './qualitaet';
 import { verbindePlattform } from './plattformViewer';
 import { attachShortcuts, PANEL_AKTION } from './keymap';
 import { BELEGUNG_SCHLUESSEL, kuerzelFuer, ladeBelegung, padBelegung, speichereBelegung } from './tastenbelegung';
@@ -49,6 +51,7 @@ import type { AktionId, Belegung } from './tastenbelegung';
 import { bewegungReduziert, EINSTELLUNGEN_SCHLUESSEL, ladeEinstellungen, speichereEinstellungen } from './bedienEinstellungen';
 import type { BedienEinstellungen } from './bedienEinstellungen';
 import { createAnsage, createBedienung, createEinstellungen } from './bedienDialoge';
+import { erstelleMeldungen } from './meldung';
 import { ansichtVon, ansichtWechselText, punktwolkeSatz, vollbildVerfuegbar } from './bedienhilfe';
 import type { HilfeKontext } from './bedienhilfe';
 import { fingerGesten, mausTasten } from './drehpunkt';
@@ -60,6 +63,8 @@ import type { KeyAction, ToolId } from './keymap';
 import { createPanelHost } from './panels';
 import type { PanelHost } from './panels';
 import { attachPanelMenu } from './panelMenu';
+import { DESKRIPTOR } from './plan/deskriptor';
+import { planLinks } from './plan/link';
 import { browserStorage, loadFotoLayout, saveFotoLayout } from './layoutStore';
 import { attachFotoTeilung, synchronisiereFotoLeinwand } from './fotoTeilung';
 import { attachFotoWerkzeug } from './fotoWerkzeug';
@@ -137,18 +142,14 @@ setLazPerfPath(`${import.meta.env.BASE_URL}wasm`);
 const msg = document.getElementById('msg')!;
 // Eine Live-Region für alle Meldungen: sichtbar in #msg, zusätzlich für Hilfstechnik in #ansage.
 const ansage = createAnsage(document.getElementById('ansage')!);
-const say = (t: string): void => {
-  msg.textContent = t;
-  if (t) ansage.melde(t);
-};
-/** Vorübergehende Meldung; danach wieder die Grundmeldung (wie in measure.ts). */
-const notify = (t: string): void => {
-  msg.textContent = t;
-  ansage.melde(t);
-  window.setTimeout(() => {
-    if (msg.textContent === t) msg.textContent = msg.dataset.base ?? '';
-  }, 4000);
-};
+/** Grundzeile nach einer vorübergehenden Meldung: Grundmeldung, in start() samt Ladestand des Gaussian Splat. */
+let grundzeile = (): string => msg.dataset.base ?? '';
+// Alle Meldungen über eine Stelle (meldung.ts): ein Ladestand überschreibt keine stehende Meldung, auch nicht die des
+// Messwerkzeugs.
+const meldungen = erstelleMeldungen({ el: msg, ansage: (t) => ansage.melde(t), grundzeile: () => grundzeile() });
+const say = (t: string): void => meldungen.setze(t);
+/** Vorübergehende Meldung; danach wieder die Grundzeile. */
+const notify = (t: string): void => meldungen.kurz(t);
 
 async function start(): Promise<void> {
   // Viewer-Naht zur Plattform (platform.ts): einmalig erkennen, ob ein Plattform-Server
@@ -184,24 +185,45 @@ async function start(): Promise<void> {
   const bounds = visibleBounds(p, () => true);
   if (!bounds) { say('Paket enthält keine darstellbare räumliche Ebene.'); return; }
   const startLayers = decodeHash(location.hash, p.originWorld).ly ?? p.initialView.layers;
+  // Startsichtbarkeit je Ebene: ausgeblendete Ebenen laden beim Start nur das Nötigste (Meshes die Vorschau, Kacheln
+  // tileset.json für die Vertragsprüfung, keine Kachel). Die Punktwolke lädt beim Anmelden Kopf, Hierarchie und
+  // Wurzelknoten (Giro3D COPCSource), danach nichts.
+  const startSicht = initialVisibility(p.layers, startLayers);
   const v = await createViewer(document.getElementById('view') as HTMLDivElement, p, cloud, base, cloudSize);
-  if (cloud && v.cloud && initialVisibility(p.layers, startLayers)[cloud.id] === false) {
+  if (cloud && v.cloud && startSicht[cloud.id] === false) {
     v.cloud.visible = false; v.cloud.frozen = true;
   }
   const meshHandles: MeshLayerHandle[] = [];
   const meshMessages: string[] = [];
   let meshReady = false;
   const splatPending = new Set<string>();
+  // Detailstand des RAD-Splat (splatFortschritt.ts): steht dauerhaft hinter der Grundmeldung, ohne Ansage je
+  // Schritt (die Live-Region meldet nur „vollständig“, über notify in splatLayer.ts).
+  const splatDetails = new Map<string, string>();
+  const splatZeile = (): string => [msg.dataset.base ?? '',
+    splatPending.size ? 'Lade Gaussian Splat …' : [...splatDetails.values()].join(' · ')].filter(Boolean).join(' · ');
   const splatLoading = (id: string, active: boolean): void => {
     if (active) splatPending.add(id); else splatPending.delete(id);
-    if (meshReady) say([msg.dataset.base ?? '', splatPending.size ? 'Lade Sichtschicht …' : ''].filter(Boolean).join(' · '));
+    if (meshReady) meldungen.stand(splatZeile(), true);
   };
+  const splatFortschritt = (id: string, text: string | null): void => {
+    if (text) splatDetails.set(id, text); else splatDetails.delete(id);
+    // Eine stehende Meldung (Warnung, Messhinweis, „vollständig“) bleibt ihre Zeit sichtbar; danach kommt die Grundzeile.
+    if (meshReady && !splatPending.size) meldungen.stand(splatZeile());
+  };
+  grundzeile = splatZeile;
   const meshNotify = (text: string): void => { if (meshReady) notify(text); else meshMessages.push(text); };
   const failedMeshes = new Set<string>();
+  // Splat-Ebenen zuerst anstoßen: Spark-Import, RAD-Metadaten und erster Chunk laufen neben den Mesh-Vorschauen und
+  // dem Tileset, statt auf beide zu warten. Meldungen puffert meshNotify bis meshReady.
+  const splatsStart = Promise.allSettled(p.splats.map((layer) => createSplatLayer({
+    instance: v.instance, layer, originWorld: p.originWorld, pkgBase: base, notify: meshNotify,
+    loading: (active) => splatLoading(layer.id, active), fortschritt: (text) => splatFortschritt(layer.id, text),
+  })));
   // Alle Vorschauen parallel; jede hat ein eigenes Zeitlimit (meshLayer.PREVIEW_TIMEOUT_MS), der Start
   // wartet also höchstens so lange wie die langsamste Vorschau, nie unbegrenzt.
   const geladen = await Promise.allSettled(p.meshes.map((mesh) => createMeshLayer({ instance: v.instance, layer: mesh,
-    originWorld: p.originWorld, pkgBase: base, wasmBase: `${import.meta.env.BASE_URL}wasm/`, notify: meshNotify })));
+    originWorld: p.originWorld, pkgBase: base, wasmBase: `${import.meta.env.BASE_URL}wasm/`, notify: meshNotify, sichtbar: startSicht[mesh.id] !== false })));
   geladen.forEach((r, i) => {
     const mesh = p.meshes[i]!;
     if (r.status === 'fulfilled') meshHandles.push(r.value);
@@ -211,7 +233,7 @@ async function start(): Promise<void> {
   // (CRS, Lage, Hierarchie) sperrt nur diese Ebene und sagt warum.
   const tilesHandles: TilesLayerHandle[] = [];
   const tilesGeladen = await Promise.allSettled(p.tiles.map((layer) => createTilesLayer({ instance: v.instance, layer, frameWkt: p.crs.wkt,
-    pkgBase: base, wasmBase: `${import.meta.env.BASE_URL}wasm/`, notify: meshNotify })));
+    pkgBase: base, wasmBase: `${import.meta.env.BASE_URL}wasm/`, notify: meshNotify, sichtbar: startSicht[layer.id] !== false })));
   tilesGeladen.forEach((r, i) => {
     const layer = p.tiles[i]!;
     if (r.status === 'fulfilled') tilesHandles.push(r.value);
@@ -221,17 +243,14 @@ async function start(): Promise<void> {
     }
   });
   const splatHandles: SplatHandle[] = [];
-  const splatsLoaded = await Promise.allSettled(p.splats.map((layer) => createSplatLayer({
-    instance: v.instance, layer, originWorld: p.originWorld, pkgBase: base, notify: meshNotify,
-    loading: (active) => splatLoading(layer.id, active),
-  })));
+  const splatsLoaded = await splatsStart;
   splatsLoaded.forEach((result, i) => {
     if (result.status === 'fulfilled') splatHandles.push(result.value);
     else {
       const id = p.splats[i]!.id;
       splatHandles.push({ id, disabled: true, setVisible: () => undefined,
         setOpacity: () => undefined, dispose: () => undefined });
-      meshNotify('Sichtschicht nicht ladbar – Grafikspeicher oder Sicherheitsrichtlinie prüfen.');
+      meshNotify('Gaussian Splat nicht ladbar – Grafikspeicher oder Sicherheitsrichtlinie prüfen.');
     }
   });
   window.addEventListener('pagehide', (ev) => { if (!ev.persisted) splatHandles.forEach((h) => h.dispose()); });
@@ -241,13 +260,17 @@ async function start(): Promise<void> {
     for (const h of meshHandles) h.update([c.x, c.y, c.z], sicht);
   });
   window.addEventListener('pagehide', (ev) => { if (!ev.persisted) { meshHandles.forEach((h) => h.dispose()); tilesHandles.forEach((h) => h.dispose()); } });
-  // Live-Sonne (S2): nur mit Mesh-Ebenen (Punktwolken/Sichtschichten sind unbeleuchtet und werfen keine Schatten).
+  // Live-Sonne (S2): nur mit Mesh-Ebenen (Punktwolken/Gaussian Splats sind unbeleuchtet und werfen keine Schatten).
   const sonne = meshHandles.length || tilesHandles.length ? erstelleSonne({ instance: v.instance, ort: sonnenOrt(p.originWorld, p.crs.wkt), meshes: [...meshHandles, ...tilesHandles] }) : null;
   // CRS-Hinweis (I4) bleibt stehen, statt wie die Ladeanzeige gelöscht zu werden.
   msg.dataset.base = v.crsHint ?? '';
   say(msg.dataset.base);
   meshReady = true;
-  if (splatPending.size) say([msg.dataset.base ?? '', 'Lade Sichtschicht …'].filter(Boolean).join(' · '));
+  if (splatPending.size || splatDetails.size) say(splatZeile());
+  // Qualitätsstufe Maximal auf schwachen Geräten oder ohne gemeldeten Speicher: angewendet wie gewählt, aber einmal
+  // gewarnt (auch per Ansage; qualitaet.ts maximalWarnung).
+  const warnungMaximal = QUALITAET.stufe === 'maximal' ? maximalWarnung(GERAET) : null;
+  if (warnungMaximal) meshMessages.unshift(warnungMaximal);
   if (meshMessages.length) notify(meshMessages.join(' · '));
 
   // Deep-Link: Kamera/Standpunkt + Messungen aus dem URL-Hash übernehmen, relativ zu originWorld
@@ -528,6 +551,7 @@ async function start(): Promise<void> {
   // Show-Modus: nach jeder Messänderung höchstens die jüngste Strecke behalten (Belegung unten).
   let nachMessung = (): void => undefined;
   const tool = attachMeasureTool({
+    melde: (t, ms) => meldungen.kurz(t, ms),
     v,
     store,
     sourceLayers: p.layers,
@@ -640,7 +664,19 @@ async function start(): Promise<void> {
   });
   // Ein anderes Werkzeug nimmt die Klicks: Pickmodus beenden.
   toolbar.onChange((t) => { if (t !== 'navigate') kontrollpunkte.abbrechen(); });
-  const panelMenu = attachPanelMenu(document.getElementById('panel-menu')!, panels);
+  // Im Plattformmodus (angemeldet, nie Gast) führt „Dokumente“ zur Dokumentablage des Projekts im Portal.
+  const menueLinks = modus.art === 'plattform' ? [{ text: 'Dokumente', href: `/dokumente?p=${encodeURIComponent(p.projectId)}` }] : [];
+  const panelMenu = attachPanelMenu(document.getElementById('panel-menu')!, panels, menueLinks);
+  // 2D-Ansichten (experimentell): Link nach derselben Regel wie die Projektkarte (plan/link.ts) — nur im Plattformmodus,
+  // mit Hinweis in project.json (Gäste bekommen ihn nie, teilen._GAST_KOPF) und gültigem Deskriptor mit ≥ 1 Blatt.
+  // Der Deskriptor wird nur mit Hinweis geladen (sonst je Projekt eine 404); das Menü bekommt den Link nachträglich,
+  // „Dokumente“ bleibt davor stehen.
+  if (modus.art === 'plattform' && p.views2d !== undefined) {
+    void fetch(resolveUrl(base, DESKRIPTOR), { credentials: 'same-origin', cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null)
+      .then((d: unknown) => panelMenu.setLinks([...menueLinks, ...planLinks({ plattform: true, projektId: p.projectId, hinweis: p.views2d, deskriptor: d })]));
+  }
   // Gemeinsam für Kürzel (run()), lil-gui-Knopf (addPoiControls) und panels.onChange unten:
   // bring-forward eines verdeckten Reiters feuert kein onChange (activateTab), deshalb hier zusätzlich
   // direkt nach panels.toggle() prüfen statt sich allein auf onChange zu verlassen.
@@ -896,7 +932,8 @@ async function start(): Promise<void> {
     fotoPanel?.show(id);
   };
   const fotoWerkzeug = imageSet ? attachFotoWerkzeug({ v, picker, set: imageSet,
-    tiefe: fotoTiefenquelle(v, [...meshHandles, ...tilesHandles], cloudVisible).tiefeAsync,
+    // Planmodelle (ADR 0019) sind keine Tiefe des Bestands: Fotos werden nur gegen Gemessenes zugeordnet.
+    tiefe: fotoTiefenquelle(v, [...meshHandles.filter((h) => !h.planmodell), ...tilesHandles], cloudVisible).tiefeAsync,
     vorbereiten: () => { begehen?.beenden(null); if (durch.active) durch.leave(); if (pano.active) pano.leave(); toolbar.setTool('navigate'); fotoSynchron?.aus(); },
     messungen: () => store.list(), box: () => clip.getState(), melde: notify,
     ergebnis: (treffer, punkte, rand) => {
@@ -1338,14 +1375,15 @@ async function start(): Promise<void> {
     // Keine CRS- oder Ladehinweise in der Vorführung; Fehlermeldungen beim Messen kommen weiter über notify().
     msg.dataset.base = '';
     say('');
-    const meshIds = p.layers.filter((l) => l.kind === 'mesh' || l.kind === 'mesh-tiles').map((l) => l.id);
+    // Grau für jede geladene Ebene, die es kann: Meshes und gekachelte Meshes (auch ohne Mesh-Ebene im Projekt).
+    const grauIds = [...meshHandles, ...tilesHandles].filter((h) => h.setFlaeche).map((h) => h.id);
     let messenZustand: (an: boolean) => void = () => undefined;
     let werkzeugWechsel: (w: Messwerkzeug | null) => void = () => undefined;
     const dunkel = v.instance.engine.clearColor;
     const werkzeuge = MESSWERKZEUGE[profil];
     attachZeigeLeiste(document.body, {
       titel: p.title,
-      grau: meshHandles.length ? { setzen: (an) => { for (const id of meshIds) reg!.setFlaeche(id, an ? 'grau' : 'textur'); } } : undefined,
+      grau: grauIds.length ? { setzen: (an) => { for (const id of grauIds) reg!.setFlaeche(id, an ? 'grau' : 'textur'); } } : undefined,
       // Profil „messen“: vier Werkzeuge, Messungen bleiben stehen, bis „Löschen“.
       werkzeuge: profil === 'messen' ? {
         liste: werkzeuge,
@@ -1407,7 +1445,7 @@ async function start(): Promise<void> {
       flaeche: h.flaeche, draht: h.draht })); },
     // Gekachelte Meshes: Zustand und Statistik für E2E und Leistungsmessung (Kacheln, Dreiecke, LRU, Blattspeicher).
     get tiles() { return tilesHandles.map((h) => ({ id: h.id, visible: h.visible, opacity: h.opacity, failure: h.failure, worldBox: h.worldBox,
-      budget: h.budget, clippingPlaneCounts: h.clippingPlaneCounts, statistik: h.statistik(), blattUris: h.tileset.blaetter.map((b) => b.uri), kacheln: h.tileset.kachelzahl })); },
+      budget: h.budget, clippingPlaneCounts: h.clippingPlaneCounts, statistik: h.statistik(), flaeche: h.flaeche, draht: h.draht, shading: h.shading, blattUris: h.tileset.blaetter.map((b) => b.uri), kacheln: h.tileset.kachelzahl })); },
     get meshShadingMs() { return meshHandles.flatMap((h) => h.shadingMs); },
     // Live-Sonne: Zustand (an, zeit, stand) und setzen() — derselbe Weg wie das Panel (E2E, später Ansichtszustand/MCP).
     sonne: sonne ? { get an() { return sonne.an; }, get zeit() { return sonne.zeit.toISOString(); }, get stand() { return sonne.stand; },

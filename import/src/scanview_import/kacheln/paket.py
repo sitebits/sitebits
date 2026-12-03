@@ -19,6 +19,15 @@ from ..mesh_gltf import read_gltf, write_glb
 from ..mesh_source import Mesh, resolve_mesh_source
 from ..mesh_textures import encode_texture, ktx_info
 
+#: Etikett für crs und heightSystem gekachelter Ebenen im lokalen Rahmen (frame.crs.wkt = null).
+#: Der Viewer verlangt nur nichtleere Zeichenketten, die tileset.extras wörtlich gleichen.
+LOKAL = "LOKAL"
+
+
+def etikett_lokal(wert: str | None) -> bool:
+    """``wert`` ist das lokale Etikett (Groß-/Kleinschreibung und Leerraum egal)."""
+    return isinstance(wert, str) and wert.strip().casefold() == LOKAL.casefold()
+
 
 def _blockmasse(width: int, height: int) -> None:
     if width <= 0 or height <= 0 or width % 4 or height % 4:
@@ -61,24 +70,45 @@ def _rahmen(m: dict[str, Any], layer: dict[str, Any]) -> None:
         raise ValueError("Gekacheltes Mesh benötigt Schema 2 und 3dtiles")
     if not layer.get("crs") or not layer.get("heightSystem"):
         raise ValueError("crs/heightSystem fehlen")
-    if (
-        layer["crs"] != m["frame"]["crs"]["wkt"]
-        or layer["heightSystem"] != m["frame"]["crs"]["verticalDatum"]
+    rahmen = m["frame"]["crs"]
+    lokal = (layer["crs"], layer["heightSystem"]) == (LOKAL, LOKAL)
+    if rahmen.get("wkt") is None:
+        # Rahmen ohne Koordinatensystem: nur das feste lokale Etikett, nie ein CRS.
+        if not lokal:
+            raise ValueError("Rahmen ohne CRS: Ebene braucht crs und heightSystem LOKAL")
+    elif (
+        any(etikett_lokal(w) for w in (layer["crs"], layer["heightSystem"], rahmen["wkt"]))
+        or layer["crs"] != rahmen["wkt"]
+        or layer["heightSystem"] != rahmen.get("verticalDatum")
     ):
         raise ValueError("Rahmen widerspricht der Ebene")
     if not np.isfinite(layer["positionStepM"]) or not 0 < layer["positionStepM"] <= 0.00025:
         raise ValueError("Ungültige Positionsschrittweite")
 
 
-def pruefen(pkg: Path, manifest: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Paketprüfung aus verify_mesh: ausschließlich lokale GLBs, eingebettetes KTX2."""
+def pruefen(
+    pkg: Path, manifest: dict[str, Any] | None = None, ebene: str | None = None
+) -> dict[str, Any]:
+    """Paketprüfung aus verify_mesh: ausschließlich lokale GLBs, eingebettetes KTX2.
+    ``ebene`` wählt die Kachelebene per ID (Standard: die erste)."""
     m = manifest if manifest is not None else read_manifest(pkg)
-    layer = next(lay for lay in m["layers"] if lay["kind"] == "mesh-tiles")
+    layer = next(
+        lay
+        for lay in m["layers"]
+        if lay["kind"] == "mesh-tiles" and (ebene is None or lay.get("id") == ebene)
+    )
     _rahmen(m, layer)
     ts_path = _pfad(pkg, pkg, layer["url"], ".json")
     ts = json.loads(ts_path.read_text())
     if ts["asset"]["version"] != "1.1" or "content" not in ts["root"]:
         raise ValueError("3D Tiles 1.1 mit Wurzelinhalt erforderlich")
+    extras = ts.get("extras") or {}
+    # Wie der Viewer (pruefeTileset): tileset.extras nennt wörtlich CRS und Höhensystem der Ebene.
+    if (extras.get("coordinateReferenceSystem"), extras.get("heightSystem")) != (
+        layer["crs"],
+        layer["heightSystem"],
+    ):
+        raise ValueError("tileset.extras widerspricht crs/heightSystem der Ebene")
     box = np.asarray(ts["root"]["boundingVolume"]["box"], dtype=float)
     extent = np.abs(box[3:].reshape(3, 3)).sum(axis=0)
     expected = np.array([box[:3] - extent, box[:3] + extent])
@@ -141,6 +171,11 @@ def pruefen(pkg: Path, manifest: dict[str, Any] | None = None) -> dict[str, Any]
 class Packschritt:
     def __init__(self, pkg: Path, crs: str | None, height: str | None, *,
                  vorhanden: bool = False, quelloptionen: dict[str, Any] | None = None):
+        # Das lokale Etikett gilt nur ganz (CRS und Höhe wörtlich LOKAL, wie kacheln --lokal);
+        # ein halbes oder abgewandeltes Etikett fiele sonst erst in der Endprüfung auf.
+        lokal = (crs, height) == (LOKAL, LOKAL)
+        if not lokal and (etikett_lokal(crs) or etikett_lokal(height)):
+            raise ValueError("Etikett LOKAL nur für CRS und Höhensystem zugleich (kacheln --lokal)")
         self.pkg, self.crs, self.height = pkg, crs, height
         # Nachweis der Umrechnung (Blöcke hoehe/lage wie bei add), nur wenn umgerechnet wurde.
         self.quelloptionen = copy.deepcopy(quelloptionen) if quelloptionen else None
@@ -212,7 +247,10 @@ class Packschritt:
         self.counts[uri] = count
         self.reports[uri] = report
 
-    def abschliessen(self, tileset: dict[str, Any], source: Mesh) -> None:
+    def abschliessen(self, tileset: dict[str, Any], quelle: Path, quell_dreiecke: int) -> None:
+        """Manifest schreiben und prüfen; von der Quelle zählen nur Pfad und Dreieckszahl.
+
+        So bleibt der Abschluss auch für ausgelagerte Eingaben ohne Gesamtmesh im Speicher."""
         ts = copy.deepcopy(tileset)
         (self.dest / "tileset.json").write_text(json.dumps(ts, indent=2, allow_nan=False))
 
@@ -224,13 +262,22 @@ class Packschritt:
 
         box = np.asarray(ts["root"]["boundingVolume"]["box"])
         extent = np.abs(box[3:].reshape(3, 3)).sum(axis=0)
+        if self.crs == LOKAL:
+            from ..neu_ohne_wolke import LOKAL as LOKAL_ERKLAERT
+
+            # Lokaler Rahmen wie bei neu-ohne-wolke; das Etikett steht nur an Ebene und Tileset.
+            rahmen: dict[str, Any] = {
+                "wkt": None, "verticalDatum": None, "declaredBy": LOKAL_ERKLAERT
+            }
+        else:
+            rahmen = {"wkt": self.crs, "verticalDatum": self.height, "declaredBy": "cli"}
         manifest: dict[str, Any] = {
             "schemaVersion": 2,
             "projectId": "mesh-kacheln",
             "revision": 1,
             "title": "Mesh",
             "frame": {
-                "crs": {"wkt": self.crs, "verticalDatum": self.height, "declaredBy": "cli"},
+                "crs": rahmen,
                 "unit": "m",
                 "unitDeclaredBy": "cli",
                 "originWorld": box[:3].tolist(),
@@ -250,9 +297,9 @@ class Packschritt:
                     "crs": self.crs,
                     "heightSystem": self.height,
                     "triangleCount": count(ts["root"]),
-                    "sourceTriangleCount": len(source.triangles),
+                    "sourceTriangleCount": quell_dreiecke,
                     "positionStepM": max(self.steps),
-                    "source": {"sha256": _sha256(source.source.path)},
+                    "source": {"sha256": _sha256(quelle)},
                     "provenance": {
                         "kind": "other",
                         "interpolated": True,
@@ -264,10 +311,14 @@ class Packschritt:
         }
         if self.quelloptionen is not None:
             manifest["layers"][0]["sourceOptions"] = self.quelloptionen
+            quellrahmen = self.quelloptionen.get("quellrahmen")
+            if quellrahmen is not None and quellrahmen.get("massstab", 1.0) != 1.0:
+                # Maßstab aus dem Quellrahmen ist eine Annahme (scaleVerified bleibt false).
+                manifest["layers"][0]["provenance"]["scaleSource"] = "quellrahmen"
         # Derselbe Einstieg wie bei anderen Mesh-Importen, ohne Docker beim Rücklesen.
         from ..mesh_verify import verify_mesh
 
-        report = verify_mesh(source.source.path, self.pkg, source, manifest)
+        report = verify_mesh(quelle, self.pkg, None, manifest, ebene="kacheln")
         (self.dest / "packen-log.json").write_text(
             json.dumps({"verify": report, "tiles": self.reports}, indent=2, allow_nan=False)
         )

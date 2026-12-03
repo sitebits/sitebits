@@ -8,6 +8,7 @@ import { Raycaster, Vector2, Vector3 } from 'three';
 import type { Camera, Intersection, Mesh } from 'three';
 import { pointAllowed } from './clipBoxMath';
 import type { ClipBoxState } from './clipBoxMath';
+import type { MeshFlaeche } from './meshMath';
 import { meshFeatureEdges, snapMeshHit } from './meshPickMath';
 import { strahlSchnitte } from './meshStrahl';
 import { FINE_BUDGET_MS } from './rayPick';
@@ -22,6 +23,8 @@ export interface KachelMessEbene {
   readonly id: string;
   readonly visible: boolean;
   readonly opacity: number;
+  /** Fläche „aus“ (nur Drahtgitter): wie Deckkraft 0 weder messbar noch verdeckend, wie bei Mesh-Ebenen. */
+  readonly flaeche?: MeshFlaeche;
   readonly tileset: Tileset;
   readonly blaetter: BlattSpeicher;
   /** Absolute Adresse des Blatt-GLB. */
@@ -30,6 +33,7 @@ export interface KachelMessEbene {
   readonly occluderMeshes: readonly Mesh[];
 }
 
+const aktiv = (h: KachelMessEbene): boolean => h.visible && h.opacity > 0 && h.flaeche !== 'aus';
 type Treffer = { hit: Intersection; mesh: Mesh; h: KachelMessEbene; uri: string };
 
 const warte = (ms: number): Promise<'zeit'> => new Promise((ok) => setTimeout(() => ok('zeit'), Math.max(0, ms)));
@@ -45,7 +49,7 @@ export class KachelPickSource implements PickSource {
   pickAtEvent(ev: MouseEvent, opts?: PickOptions): Promise<RayPickResult> { return this.pickAtScreen(ev.clientX, ev.clientY, opts); }
   async pickAtScreen(x: number, y: number, opts: PickOptions = {}): Promise<RayPickResult> {
     const t0 = performance.now(); const clip = this.o.clip();
-    const sichtbar = this.o.layers().filter((h) => h.visible && h.opacity > 0);
+    const sichtbar = this.o.layers().filter(aktiv);
     const info: PickInfo = { source: 'mesh', level: 'none', ms: 0, wideCandidates: 0, nearCandidates: 0 };
     const fertig = (p: Vector3 | null): RayPickResult => ({ point: p ? [p.x, p.y, p.z] : null, info: { ...info, ms: performance.now() - t0 } });
     if (!sichtbar.length) { info.reason = 'hidden'; return fertig(null); }
@@ -126,7 +130,7 @@ export class KachelPickSource implements PickSource {
     const t0 = performance.now(); const rect = this.o.rect(); const caster = new Raycaster();
     caster.setFromCamera(new Vector2((x - rect.left) / rect.width * 2 - 1, 1 - (y - rect.top) / rect.height * 2), this.o.camera());
     // Nur Anzeige (nie ein Messwert): was gerade gezeichnet wird, gleich welche Stufe.
-    const treffer = this.o.layers().filter((h) => h.visible && h.opacity > 0).flatMap((h) => strahlSchnitte(caster, h.occluderMeshes))
+    const treffer = this.o.layers().filter(aktiv).flatMap((h) => strahlSchnitte(caster, h.occluderMeshes))
       .filter((h) => pointAllowed(this.o.clip(), [h.point.x, h.point.y, h.point.z])).sort((a, b) => a.distance - b.distance);
     const h = treffer[0]; const tiefen = h ? [h.distance] : [];
     return { punktWelt: h ? [h.point.x, h.point.y, h.point.z] : null, tiefeM: h?.distance ?? null,

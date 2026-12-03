@@ -116,9 +116,11 @@ def test_stufenreihenfolge_fest():
     # ins Export-Repo geschrieben wird.
     # SAST direkt nach dem Qualitätstor, vor jedem Bau: Funde halten den Lauf früh an.
     # Fuzzing und Egress nach dem Bau (brauchen web/dist und die Server-venv des Worktrees).
+    # Upgrade (K1.3) nach Egress und vor Scan: braucht nur die Server-venv aus `einfrieren`.
     assert release.STUFEN == ("einfrieren", "register", "qualitaetstor", "sast", "sbom",
-                              "fuzzing", "egress", "scan", "negativkontrollen", "lizenzen",
-                              "matrix", "export", "manifest", "archiv", "tag", "abschluss")
+                              "fuzzing", "egress", "upgrade", "scan", "negativkontrollen",
+                              "lizenzen", "matrix", "export", "manifest", "archiv", "tag",
+                              "abschluss")
 
 
 def test_alle_stufen_in_reihenfolge_mit_bericht(tmp_path):

@@ -1,6 +1,7 @@
 // Reine, testbare Projektkarten-Logik: Formatierung + Suche. Keine DOM-Zugriffe hier (die liegen
 // in seiten.ts), damit sich alles ohne Browser/DOM per Vitest prüfen lässt.
 import type { Projekt } from './api';
+import { planHref } from '../plan/link';
 
 // Werte < 10 bekommen eine Nachkommastelle, ab 10 wird auf ganze Einheiten gerundet — dieselbe
 // Regel für Ausdehnung (m) und Größe (GB/MB/…) („< 10 m eine Nachkommastelle“).
@@ -61,6 +62,9 @@ export function trefferText(n: number): string {
 export function viewerLink(id: string): string {
   return `/ansicht?p=/data/${id}/`;
 }
+
+/** 2D-Ansicht (Orthofotos, Pläne; experimentell): eigener Einstieg /plan (dieselbe Adresse wie im Viewer-Menü). */
+export const planLink = planHref;
 
 export function draufsichtUrl(id: string): string {
   return `/data/${id}/topview.png`;

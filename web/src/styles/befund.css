@@ -32,6 +32,9 @@
 .sv-legende-balken { flex: 1 1 auto; min-width: 40px; height: 10px; border: 1px solid #ebebeb; border-radius: 2px;
   background: linear-gradient(to right, #440154, #3b528b, #21918c, #5ec962, #fde725); }
 .sv-legende-min, .sv-legende-max { font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Hinweis unter der Qualitätsstufe (ui.ts addQualitaetControls): Fließtext im Panel, bricht um. */
+.sv-qualitaet-hinweis { margin: 2px var(--padding, 4px) 6px; font: inherit; color: inherit; white-space: normal; overflow-wrap: anywhere; }
+.sv-qualitaet-hinweis:empty { display: none; }
 /* Sichtbarer Text am Werkzeugknopf „Markieren“. */
 #toolbar .sv-knopf-text { white-space: nowrap; }
 /* Befundlink zum Kopieren: unter der Werkzeugleiste, links vom Inspektor; über Dock und Rückfrage. */

@@ -358,10 +358,9 @@ Prüfskripte.
    aufrufen. Ändert ein Schema die Menge der ausgelieferten Archive (`/3`: dazu import), muss
    vorher das Bootstrap-Skript selbst aus der aktuellen Fassung dieser Anleitung erneuert werden
    (Schritt 2) — ein älteres bricht mit `Abbruch: Artefakte` bzw. `Abbruch: Schema unbekannt` ab,
-   ohne etwas zu verändern. `/4` (Upgrade-Prüfung im Release-Lauf) kennt der Prüfer ab dem
-   Release, das diesen Vorlauf enthält, bevor ein Release es trägt: wer dieses Release eingespielt
-   hat, braucht für das erste `/4`-Release weder Bootstrap noch eine neue Skriptkopie; sonst gilt
-   der Bootstrap-Weg oben.
+   ohne etwas zu verändern. `/4` (Upgrade-Prüfung im Release-Lauf) kennt die geprüfte Skriptkopie
+   ab 0.12.6: wer 0.12.6 oder später eingespielt hat, braucht für das erste `/4`-Release weder
+   Bootstrap noch eine neue Skriptkopie; sonst gilt der Bootstrap-Weg oben.
 
 **Release-Ordner** — genau diese Einträge, jede weitere oder fehlende Datei bricht ab. Auf der
 Release-Workstation stellt `scanview-nachweise deploy-ordner --version X.Y.Z --ziel <ordner>` ihn
@@ -423,7 +422,9 @@ Jobläufers (nur mit `SCANVIEW_JOBLAEUFER=1`).
      `warnung=barrierefreiheit-nicht-pruefbar` allein, wenn `/api/barrierefreiheit` nicht lesbar
      antwortet) — ein Hinweis, kein Abbruch.
 4. **Caddy-Zweig übernehmen.** `einrichten.sh` fasst Caddy nicht an, `scanview.caddy` ändert sich
-   aber mit Releases. Die Datei aus der geprüften Skriptkopie dieses Releases nach
+   aber mit Releases. Ab 0.13 ist dieser Schritt für jede Instanz Pflicht (Zweig
+   `@dokument_upload` der Dokumentablage); eine benannte Instanz rendert ihr Snippet neu, siehe
+   [„Dokumentablage“](#dokumentablage-je-projekt-experimentell). Die Datei aus der geprüften Skriptkopie dieses Releases nach
    `/etc/caddy/scanview.caddy` übernehmen, mit der Umgebung des Caddy-Dienstes validieren und
    **erst bei bestandener Validierung** neu laden (die alte Fassung vorher sichern, sonst fehlt der
    Rückweg):
@@ -447,6 +448,10 @@ Jobläufers (nur mit `SCANVIEW_JOBLAEUFER=1`).
    übernehmen, wenn sie abweichen. Unterschiede vorher mit
    `sudo diff /etc/caddy/scanview.caddy <geprüfte Kopie>/deploy/platform/scanview.caddy` ansehen
    (die geprüfte Kopie liegt unter `/root`).
+   **Pflicht ab 0.13 (2D-Ansicht):** Die neue Datei bringt den Zweig `handle /plan` mit eigener CSP.
+   Ohne diesen Schritt zeigt `/plan` nur einen Betreiberhinweis statt der 2D-Ansicht, und der Link
+   „2D-Ansichten“ der Projektkarten führt dorthin. Abnahme in Schritt 5: `caddy-pruefen.sh`
+   Prüfpunkt 6e.
 5. `/api/gesundheit`, Journal und `deploy/platform/test/caddy-pruefen.sh` prüfen (aus einem
    Quell-Checkout starten — das Prüfskript ist nicht Teil des Server-Archivs); Hinweise im
    [`CHANGELOG.md`](../../CHANGELOG.md) der Version beachten. Die Update-Sicherungen werden nicht
@@ -541,6 +546,36 @@ Eingangsordner auf dem Host, prüft es dort und schaltet es frei.
   Projekt-Einstellungen erneut freigegeben sind (Abschnitt „Panoramen und Fotos freigeben“). Browser halten Datendateien (außer `.json`) bis zu einer
   Stunde im Zwischenspeicher; wer das Projekt während des Tauschs offen hatte, lädt es nach
   dieser Zeit oder mit geleertem Zwischenspeicher neu.
+- **2D-Ansichten (Orthofotos und Pläne, experimentell)** erzeugt der Datenaufbereiter mit
+  `scanview-import ansicht2d-hinzufuegen` im Paket (Import-README). Sie kommen mit dem Paket auf den
+  Host: neues Projekt wie oben, vorhandenes Projekt mit `--ersetzen`. Auf dem Host braucht es dafür
+  weder Jobläufer noch Anhang-Speicher; Kacheln (`.webp`, `.jpg`, `.png`) und `ansichten2d.json`
+  gehen über `/data` mit derselben Zugriffsprüfung wie jede Paketdatei. Pläne (`ansichten2d/`)
+  sieht jede Rolle im Projekt. Orthofotos (`orthofotos/`) liegen hinter der Freigabe wie Fotos:
+  Betrachter und Rückmelder sehen sie erst, wenn ein Admin sie in den Projekt-Einstellungen als
+  „personenfrei“ freigibt (der Import schreibt keinen Anonymisierungsblock, „anonymisiert“ geht
+  deshalb nicht); Bearbeiter, Projektleitung und Admin sehen sie immer, Gäste nie. Ein später
+  hinzugefügtes Orthofoto ist gesperrt, bis die Freigabe zurückgenommen und neu erteilt ist.
+  Migration 0023 (läuft beim Start) nimmt die Ebene `orthofotos` in die Freigabe-Tabelle auf. Viele Kacheln verlängern das Neuladen des
+  Katalogs (gemessen etwa 1,9 s je 100 000 Dateien). Bedienung: [2D-Ansichten](ansichten-2d.md).
+- **Betreiberhinweis 2D-Ansicht `/plan`:** Die Seite ist ein eigener Einstieg (`plan.html`) mit eigener
+  Content-Security-Policy und braucht den Zweig `handle /plan` in `scanview.caddy`. Das Release-Update
+  bringt `plan.html` und die Bundles mit, **nicht** die Caddy-Datei: Sie ist vom Betreiber installiert
+  (`einrichten.sh` fasst Caddy nicht an). Deshalb nach dem Update von Hand:
+  - Standardinstanz: Schritt 4 („Caddy-Zweig übernehmen“), also neue `scanview.caddy` nach
+    `/etc/caddy/scanview.caddy`, mit der Umgebung des Caddy-Dienstes validieren, `systemctl reload caddy`.
+  - Benannte Instanz (Abschnitt „Weitere Instanz auf demselben Host“): mit dem `instanz_rendern.py` des
+    neuen Release neu rendern (`--instanz <name> --port <port> --render-root <vorlagen-ziel>`), die alte
+    Datei sichern, `<vorlagen-ziel>/etc/caddy/scanview-<name>.caddy` nach `/etc/caddy/scanview-<name>.caddy`
+    installieren, `caddy validate`, erst dann `systemctl reload caddy`. Das gerenderte Snippet enthält den
+    Zweig `handle /plan` mit den festen Pfaden der Instanz (`root * /opt/scanview-<name>/web`) und keine
+    `SCANVIEW_*`-Platzhalter mehr.
+  Ohne diesen Schritt fällt `/plan` auf das Portal zurück, das dann einen Betreiberhinweis mit
+  diesen Schritten zeigt; der Link „2D-Ansichten“ auf der Projektkarte führt bis dahin dorthin (ob
+  Caddy den Zweig kennt, prüft das Portal nicht). Prüfen mit `deploy/platform/test/caddy-pruefen.sh` (Prüfpunkt 6e: genau eine CSP mit
+  `worker-src 'none'`, `Cache-Control: no-cache`). Der Wildcard-Block muss die CSP wie für `/ansicht`
+  mit `?Content-Security-Policy` setzen, sonst gewinnt die äußere Richtlinie (die Seite liefe auch unter
+  ihr, nur ohne das Worker-Verbot).
 - Symlinks werden beim Übertragen aufgelöst und auf dem Host abgelehnt.
 - Ein abgebrochener Upload bleibt im Eingang (außerhalb der ausgelieferten Daten) liegen und wird
   beim nächsten Lauf fortgesetzt.
@@ -881,6 +916,10 @@ nicht vor Plattenverlust — dafür zusätzlich eine Sicherung des ganzen Hosts 
 `/srv/scanview/state` an einen anderen Ort einrichten. Projektpakete sind Kopien der beim
 Aufbereiter liegenden Originale.
 
+Die Dateien der Dokumentablage (`/srv/scanview/state/dokumente/`) stehen nicht in der
+Datenbanksicherung; sie sind nur über die Sicherung des Hosts bzw. von `/srv/scanview/state`
+geschützt.
+
 Mit eingeschaltetem Jobläufer sichert derselbe Lauf auch die Auftragsdatenbank nach
 `/srv/scanview/state/backups/jobs/JJJJ-MM-TT.db` (7 Stück) und spiegelt die Berichte nach
 `/srv/scanview/state/backups/berichte/` (ein Stand; gelöschte Berichte verschwinden mit dem nächsten
@@ -935,6 +974,9 @@ Sicherung als `scanview.db` einsetzen (Eigentümer `scanview`, 0600), Dienst sta
 - **Projekt entfernen:** Paketordner unter `/srv/scanview/data/` löschen und
   `systemctl reload scanview-server`. Metadaten, Merkpunkte und Messungen des Projekts bleiben in
   der Datenbank, bis die Installation entfernt wird.
+  Dokumente der Dokumentablage liegen unter `/srv/scanview/state/dokumente/<projekt>/`; sie
+  einzeln mit `sv dokument-entfernen` entfernen oder den Ordner bei gestopptem Dienst löschen
+  (die Zeilen bleiben dann als Nachweis ohne Datei, der Download antwortet 404).
 - **Daten übertragen:** Bearbeiter exportieren Merkpunkte und Messungen je Projekt als CSV oder
   JSON (Portal-Karte „Export“ bzw. `GET /api/v1/projekte/{id}/export.csv|json`). Der Export ist
   nur angemeldet und mit Recht auf das Projekt möglich und läuft über HTTPS; CSV-Zellen, die als
@@ -1125,17 +1167,21 @@ sondern an einen eigenen Ort mit Löschfrist.
   <manifest.json>` (siehe `import/README.md`), danach im Portal „freigeben (anonymisiert)“.
 - **Ohne Personen** (Altbestand, Innenräume ohne Menschen): ein Admin erklärt die Ebene als
   „personenfrei“. Die Erklärung steht mit Namen im Verlauf.
-- **Altpakete ohne Anonymisierungsblock** sind ab 0.13 gesperrt, bis sie freigegeben sind: Das
-  Update schaltet „Panoramen nur freigegeben zeigen“ für jedes Projekt ein, auch für Projekte, die
-  nie eingerichtet wurden. Die Projektleitung kann den Schalter bewusst abschalten; das steht im
-  Verlauf, und das Portal zeigt dann eine Warnung. Fotos waren schon vorher gesperrt; eine Freigabe
+- **Altpakete ohne Anonymisierungsblock** sind ab 0.12.5 gesperrt, bis sie freigegeben sind: Das
+  Update (Migration 0021) schaltet „Panoramen nur freigegeben zeigen“ für jedes Projekt ein, auch
+  für Projekte, die nie eingerichtet wurden. Die Projektleitung kann den Schalter bewusst
+  abschalten; das steht im Verlauf, und das Portal zeigt dann eine Warnung. Fotos waren schon vorher gesperrt; eine Freigabe
   über `images.json` allein gilt nicht.
-- **Betreiberhinweis zum Update auf 0.13:** Bestandsprojekte zeigen Panoramen ohne Freigabe nicht
+- **Betreiberhinweis zum Update auf 0.12.5:** Bestandsprojekte zeigen Panoramen ohne Freigabe nicht
   mehr an Betrachter und Rückmelder. Wer das nicht will, gibt die Panoramen **vor** dem Update frei
   (nach Durchsicht bzw. Anonymisierung). Gast-Links betrifft das nicht: Sie liefern nie Panoramen
   oder Fotos.
 - „Dateien prüfen“ hasht alle freigegebenen Dateien (Sekunden je GB) und zeigt, ob welche seit der
   Freigabe verändert wurden. Das Ergebnis bleibt mit Zeitpunkt gespeichert.
+- **Orthofotos der 2D-Ansichten** (experimentell, Kacheln unter `orthofotos/`) sind gesperrt wie
+  Fotos, bis sie freigegeben sind (Zeile „Orthofotos (2D-Ansichten)“). Der Import schreibt keinen
+  Anonymisierungsblock: Nach Durchsicht erklärt ein Admin sie als „personenfrei“. Ein später
+  hinzugefügtes Orthofoto braucht „zurücknehmen“ und neu „freigeben“. Pläne sind nicht gegatet.
 - **Nicht gegatet** sind Punktwolke (RGB/Intensität), Mesh-Texturen und die Draufsicht der
   Minikarte. Vor dem Teilen von Daten aus dem öffentlichen Raum diese Ebenen an den Stellen mit
   Passanten selbst ansehen (Sichtprüfung, Betreiberpflicht; Einzelheiten in `fotos.md`,
@@ -1196,6 +1242,79 @@ Zugriff sofort, löscht aber nicht automatisch alle zugehörigen Anhang-Dateien.
 Aufbewahrung und Sicherung der Ablage mit der Projektdatenbank gemeinsam; eine allgemeine
 Löschfrist für Originale im Eingang oder bereite Dateien ist nicht implementiert. Sicherungskopien
 und Dateisystemreste haben die Aufbewahrung des Betreibers.
+
+## Dokumentablage je Projekt (experimentell)
+
+Projektleitung und Admins legen Pläne und Zeichnungen (PDF, DXF, DWG, PNG, JPEG, höchstens
+**200 MB** je Datei) an einem Projekt ab; alle Projektbeteiligten laden sie herunter. Die
+API-Routen unter `/api/v1/projekte/{id}/dokumente` sind **experimentell** (OpenAPI
+`x-experimentell: true`) und können sich bis 1.0 ändern. Bedienung im Portal (Seite „Dokumente“
+je Projekt, Menüpunkt „Dokumente“ in der 3D-Ansicht) und Rechte: [Dokumentablage](dokumente.md).
+
+Die Ablage ist immer an und braucht **keinen Jobläufer** und kein `SCANVIEW_ANHAENGE`. Der
+Webdienst legt die Dateien selbst unter `/srv/scanview/state/dokumente/<projekt>/<sha256>.<endung>`
+ab (bei einer benannten Instanz unter `/srv/scanview-<name>/state/dokumente/`), Ordner 0700,
+Dateien 0600, Eigentümer `scanview`. Der Ordner entsteht beim ersten Ablegen im vorhandenen
+Zustandsordner, den die Unit schon beschreiben darf (`ReadWritePaths`); `einrichten.sh` und die
+Units ändern sich dafür nicht. Optional begrenzt `SCANVIEW_DOKUMENTE_QUOTE_MB` die Ablage je
+Projekt (Standard **5120 MB**, ganze Zahl ab 1); höchstens 500 Dokumente je Projekt; vor jedem
+Empfang müssen 200 MB plus 10 Prozent der Platte (höchstens 10 GiB) frei sein, und während des
+Schreibens prüft der Dienst je Block, dass die Reserve (10 Prozent, höchstens 10 GiB) nicht
+unterschritten wird — sonst bricht er mit 507 ab und löscht den Eingang. Je Instanz laufen
+höchstens **2 Uploads gleichzeitig**; ein dritter bekommt 429 (`zu_viele_anfragen`) und kann
+gleich wiederholt werden. Reste abgebrochener Uploads (`.eingang-*`, `.entfernt-*`, älter als eine
+Stunde) räumt der Dienst beim Start und vor jedem Upload auf.
+
+Der Webdienst prüft nur die Signatur der Kopfbytes und verändert nichts: Bilder behalten ihre
+Metadaten (EXIF, GPS), PDFs ihren Inhalt. Ausgeliefert wird jede Datei nur als Download.
+
+**Pflicht beim Update auf 0.13 für jede Instanz (Handschritt Caddy):** Die Dokumentablage ist
+immer an, deshalb betrifft der Schritt **jede** Instanz, die auf 0.13 oder neuer aktualisiert
+wird. `scanview.caddy` hat einen neuen Zweig `@dokument_upload`, der den rohen Körper von
+`POST /api/v1/projekte/<id>/dokumente` auf 201 MiB begrenzt und ihn aus der allgemeinen
+1-MB-Grenze herausnimmt. `einrichten.sh` fasst Caddy nicht an. Ohne diesen Schritt antwortet Caddy
+auf jedes Dokument über 1 MB mit einem leeren 413; das Portal meldet dann „Caddy-Grenze nicht
+ausgerollt – Betreiberhinweis“.
+
+- **Standardinstanz:** `scanview.caddy` wie in [„Aktualisieren“](#aktualisieren), Schritt 4,
+  übernehmen: alte Fassung nach `/etc/caddy/scanview.caddy.vorher` sichern, neue Fassung
+  installieren, mit der Umgebung des Caddy-Dienstes `caddy validate` und **nur bei bestandener
+  Validierung** `systemctl reload caddy`.
+- **Benannte Instanz** (z. B. `beispiel`): Das Snippet `/etc/caddy/scanview-beispiel.caddy` ist
+  eine gerenderte Fassung und muss **neu gerendert** werden, Kopieren von `scanview.caddy` genügt
+  nicht. Aus der geprüften Skriptkopie dieses Releases, mit Port und Namen der Instanz:
+
+  ```bash
+  python3 deploy/platform/instanz_rendern.py --instanz beispiel --port 8811 --render-root <vorlagen-ziel>
+  sudo cp -p /etc/caddy/scanview-beispiel.caddy /etc/caddy/scanview-beispiel.caddy.vorher
+  sudo install -m 0644 <vorlagen-ziel>/etc/caddy/scanview-beispiel.caddy /etc/caddy/scanview-beispiel.caddy
+  ```
+
+  Danach wie bei der Standardinstanz mit der Umgebung des Caddy-Dienstes `caddy validate --config
+  /etc/caddy/Caddyfile --adapter caddyfile` und nur bei bestandener Validierung
+  `systemctl reload caddy`.
+- **Rückweg:** Scheitert die Validierung, die gesicherte Fassung zurückkopieren
+  (`sudo cp -p /etc/caddy/scanview.caddy.vorher /etc/caddy/scanview.caddy` bzw.
+  `…/scanview-beispiel.caddy.vorher` → `…/scanview-beispiel.caddy`) und **nicht** neu laden; Caddy
+  läuft mit der alten, geladenen Konfiguration weiter.
+- **Abnahme:** `deploy/platform/test/caddy-pruefen.sh` mit `DOKUMENT_LEITUNG=1` und der Sitzung
+  einer Projektleitung oder eines Admins von `PROJEKT` (Prüfpunkt 9h): 1,1 MB Nullbytes müssen
+  den Dienst erreichen (415, nichts wird abgelegt); ein leeres 413 heißt, der Zweig fehlt noch.
+
+Kommandozeile für Betreiber (als Dienstnutzer, siehe `sv` oben; Kanal `cli` im Verlauf):
+
+```bash
+sv dokument-ablegen --projekt <id> --datei /pfad/zum/plan.pdf [--titel "Grundriss EG"]
+sv dokument-entfernen --projekt <id> --dokument <32-stellige-id>
+```
+
+Die Datei muss für den Dienstnutzer lesbar sein; Symlinks werden nicht gelesen.
+
+**Löschverhalten und Sicherung:** Entfernen ist weich: Die Zeile (Titel, Typ, Größe, SHA-256,
+Konto, Zeiten) bleibt als Nachweis, die Datei wird sofort gelöscht, sofern kein anderes nicht
+entferntes Dokument desselben Projekts denselben Hash nutzt. Eine Altersfrist gibt es nicht. Die
+tägliche Sicherung (`scanview-backup`) enthält **nur die Datenbank**, nicht die Dateien: den Ordner
+`state/dokumente` in die Sicherung des Hosts aufnehmen.
 
 ## E-Mail-Benachrichtigung (optional)
 

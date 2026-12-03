@@ -4,6 +4,7 @@ import numpy as np
 from PIL import Image
 from test_mesh_stages import zwei_inseln_je_quad
 
+from scanview_import.farbraum import linear_to_srgb
 from scanview_import.mesh_stages import simplify_mesh
 
 
@@ -29,7 +30,8 @@ def test_texture_priority_linear_average_and_exact_weld(tmp_path):
     mesh = replace(mesh, uv=uv, colors=np.zeros_like(mesh.positions), textures=[texture])
     preview = vertex_preview(mesh)
     copies = np.all(mesh.positions == mesh.positions[1], axis=1)
-    expected = (copies.sum() - 1) / copies.sum()
+    # Linear gemittelt, als sRGB ausgegeben (Mesh.colors ist sRGB, farbraum.py).
+    expected = linear_to_srgb((copies.sum() - 1) / copies.sum())
     ix = np.flatnonzero(np.all(preview.positions == mesh.positions[1], axis=1))[0]
     np.testing.assert_allclose(preview.colors[ix], expected)
     shifted = mesh.positions.copy()
@@ -54,7 +56,9 @@ def test_shared_vertex_across_materials_averages_both_textures(tmp_path):
         path = tmp_path / f"{name}.png"
         Image.fromarray(np.full((1, 1, 3), value, dtype=np.uint8)).save(path)
         textures.append(path)
-    np.testing.assert_allclose(vertex_preview(replace(mesh, textures=textures)).colors, 0.5)
+    np.testing.assert_allclose(
+        vertex_preview(replace(mesh, textures=textures)).colors, linear_to_srgb(0.5)
+    )
 
 
 def test_report_compares_source_copies_and_is_not_a_color_threshold(tmp_path):

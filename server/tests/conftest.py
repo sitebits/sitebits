@@ -8,7 +8,7 @@ from typing import NamedTuple
 import pytest
 from fastapi.testclient import TestClient
 
-from scanview_server import anhaenge
+from scanview_server import anhaenge, dokumente
 from scanview_server.config import Settings
 from scanview_server.web import create_app
 
@@ -81,4 +81,5 @@ class Platte:
 def platte(monkeypatch: pytest.MonkeyPatch) -> Platte:
     p = Platte()
     monkeypatch.setattr(anhaenge, "platte", p)
+    monkeypatch.setattr(dokumente, "platte", p)
     return p

@@ -58,7 +58,15 @@ def convert_points(
     hoehe: tuple[str | None, str | None] = (None, None),
     lage_: lage.Lage | None = None,
     rgb_8bit: bool = False,
+    provenienz: dict[str, Any] | None = None,
+    ohne_intensitaet: bool = False,
 ) -> dict[str, Any]:
+    """``provenienz`` ersetzt die Standardprovenienz (gemessene Punkte unbekannter Art), z. B. für
+    eine aus einem Mesh abgetastete Wolke (``wolke-aus-mesh``: interpoliert, ``derivedFrom``).
+
+    ``ohne_intensitaet`` nimmt ``intensity`` aus ``cloud.attributes``, wenn das Punktformat das Feld
+    zwar hat, die Quelle aber keine Intensität kennt (``wolke-aus-mesh``: LAS PF6/PF7 mit Nullen).
+    Sonst startete der Viewer eine farblose Wolke im Intensitätsmodus (schwarz)."""
     from .convert import CLOUD_NAME, _read_json_or_none, _sha256, carry_over_blocks, choose_mode
 
     if max_points is not None and max_points <= 0:
@@ -153,7 +161,8 @@ def convert_points(
                 "url": CLOUD_NAME,
                 "pointCount": count,
                 "boundsWorld": [lo, hi],
-                "attributes": info.attributes
+                "attributes": [a for a in info.attributes
+                               if not (ohne_intensitaet and a == "intensity")]
                 + klassen_attrs
                 + ([klassen.LETZTE_ATTRIBUT] if letzte else []),
                 "scale": SCALE,
@@ -172,12 +181,16 @@ def convert_points(
     )
     m["frame"]["unitDeclaredBy"] = source.unit_from
     cloud = cloud_of(m)
-    cloud["provenance"] = {
-        "kind": "other",
-        "interpolated": False,
-        "scaleVerified": False,
-        "scaleSource": f"unit:{source.unit_from}",
-    }
+    cloud["provenance"] = (
+        {
+            "kind": "other",
+            "interpolated": False,
+            "scaleVerified": False,
+            "scaleSource": f"unit:{source.unit_from}",
+        }
+        if provenienz is None
+        else dict(provenienz)
+    )
     source_block = {
         **identity,
         "crs": source.crs,

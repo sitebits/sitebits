@@ -95,6 +95,9 @@ def mesh_ebene(manifest: dict[str, Any], ebene: str | None) -> dict[str, Any]:
     netze = [la for la in manifest["layers"] if la.get("kind") == "mesh"]
     if ebene is not None:
         netze = [la for la in netze if la.get("id") == ebene]
+    else:
+        # Ohne Wahl nie ein Planmodell (Soll-Geometrie): gerechnet wird am Bestand.
+        netze = [la for la in netze if (la.get("provenance") or {}).get("kind") != "design"]
     if not netze:
         raise ValueError("Paket hat keine (passende) Mesh-Ebene")
     return dict(netze[0])

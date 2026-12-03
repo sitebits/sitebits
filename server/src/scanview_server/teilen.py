@@ -1,4 +1,4 @@
-"""Nur-Lese-Links (F28, ADR 0016): Gäste sehen Wolke, Meshes und Sichtschicht (Splats)
+"""Nur-Lese-Links (F28, ADR 0016): Gäste sehen Wolke, Meshes und Gaussian Splat
 eines Projekts ohne Konto.
 
 Ablauf: Die Projektleitung legt einen Link an (`/teilen#t=<Token>`, Token im Fragment, nur sein
@@ -55,7 +55,7 @@ _GLB_JSON_MAX = 16 * 1024 * 1024
 _TILESET_TIEFE_MAX = 32
 _TILESET_KNOTEN_MAX = 4096
 _TILESET_INHALTE_MAX = 8192
-# RAD-Kopfdatei der Sichtschicht (Spark-Format `RAD0`, siehe import splat_rad.py): Kopf und
+# RAD-Kopfdatei der Splat-Ebene (Spark-Format `RAD0`, siehe import splat_rad.py): Kopf und
 # JSON-Metadaten zusammen höchstens 1 MB, wie beim Import; Chunks nur flach im selben Ordner.
 _RAD_KOPF_MAX = 1_000_000
 # Höchstens so viele Chunks je RAD-Ebene (je Chunk bis 65536 Gaussians, reicht für 268 Mio.);
@@ -516,7 +516,7 @@ def _mesh(paket: Path, ebene: dict[str, Any]) -> Bau:
 
 
 def _splats(paket: Path, ebene: dict[str, Any]) -> Bau:
-    """Sichtschicht: spz/ply genau die Datei aus `url`, rad die Kopfdatei mit ihren Chunks. Ohne
+    """Gaussian Splat: spz/ply genau die Datei aus `url`, rad die Kopfdatei mit ihren Chunks. Ohne
     erklärtes Format (Platzhalter) zeigt der Viewer die Ebene nicht — dann auch nicht für Gäste."""
     fmt = ebene.get("format")
     endung = _SPLAT_ENDUNG.get(fmt) if isinstance(fmt, str) else None
@@ -526,7 +526,7 @@ def _splats(paket: Path, ebene: dict[str, Any]) -> Bau:
             and _ohne_symlink(paket, ziel)):
         teile = _rad_dateien(paket, ziel) if fmt == "rad" else {ziel}
     if teile is None:
-        log.warning("Gast-Ansicht %s: Sichtschicht %s ausgelassen "
+        log.warning("Gast-Ansicht %s: Gaussian Splat %s ausgelassen "
                     "(Format, Verweis oder RAD-Kopf unzulässig oder Datei fehlt)",
                     paket.name, ebene.get("id"))
         return None, set()
@@ -563,6 +563,10 @@ def gast_felder(ebene: dict[str, Any]) -> dict[str, Any]:
     fc = aus.get("frameCheck")
     if isinstance(fc, dict):
         aus["frameCheck"] = {k: fc[k] for k in _FRAMECHECK_FELDER if k in fc}
+    prov = aus.get("provenance")
+    if isinstance(prov, dict) and "derivedFrom" in prov:
+        # Abgeleitete Wolke (wolke-aus-mesh): Quelldateiname und Prüfsumme bleiben beim Betreiber.
+        aus["provenance"] = {k: v for k, v in prov.items() if k != "derivedFrom"}
     return aus
 
 

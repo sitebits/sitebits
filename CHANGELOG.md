@@ -10,6 +10,388 @@ Kennungen `B-…` verweisen auf das [Befundregister](docs/public/befunde.md).
 
 ## [Unreleased]
 
+## [0.13.1] – 2026-12-02
+
+Reines Doku-Release: Die Startseite des Repositorys zeigt mit Bildern, was siteBits kann. Am Programm ändert sich
+nichts, Betreiber müssen nichts tun; ein Update von 0.13.0 ist nicht nötig.
+
+```
+⢐⢐⢐⢐⣜⡽⣴⣨⡢⣊⢔⢌⢢⢑⢌⢆⢕⡝⡝⡢⡑⡌⡢⡑⣌⣆⣽⢿⣿⣾⣼⣯⢿
+⣦⣢⣶⣿⣾⣿⣿⣯⢯⣲⡱⣮⡾⢷⣵⡇⢿⡝⣸⡸⡨⣪⠺⡮⡎⡞⡟⣿⣻⣟⣿⣿⡻
+⣿⢳⢫⡫⣿⣽⡾⣟⢳⢵⡙⡦⣝⡹⣾⢺⣌⣷⢸⡢⡯⡇⣗⡵⣹⣸⡸⡾⣾⣽⣻⣗⣜
+⢇⣧⣫⡯⣷⡓⡗⡜⣮⡽⣵⣻⠽⢯⠻⢝⠞⢞⡝⠯⢟⣞⣧⣇⢯⣳⢡⡯⣛⢿⣻⣿⣮
+⣷⠟⡷⡽⣦⢻⡽⡽⡗⡫⠣⡱⢘⡐⠌⢆⢎⢎⢮⢌⢢⢂⠵⡙⢽⢳⣽⡼⣣⢪⣝⢿⣻
+⣿⡻⣶⢮⣟⡯⢋⢅⢪⠸⡨⢌⢅⠣⡫⡊⡪⡹⢜⢢⢑⢕⠱⡈⠎⢜⢸⠹⣷⡕⡥⣮⣟
+⡳⣟⣯⡿⢑⢨⠢⢣⡒⡫⢪⠘⡌⡕⣑⡨⡐⣌⡂⣃⠱⡈⡊⡎⡪⢠⠁⡊⡌⢿⣽⢾⣻
+⣿⢯⡟⠰⡈⡢⡪⡂⣕⡜⢄⠇⢅⠅⣒⢐⠅⡢⠈⠢⡑⡐⠌⠪⡎⡆⠄⢂⠈⢆⡻⣟⣿
+⣟⡏⡂⡣⡪⡎⡮⡪⡪⡊⣞⢈⣂⣢⢄⣔⢤⣌⡤⣑⣨⢀⠡⡓⠍⢊⠆⡐⡈⠄⢪⢹⣿
+⣟⠢⡱⢜⢪⢪⢮⢮⣫⡣⢃⢸⠀⠀⠠⠀⠀⠄⠠⠀⠈⡆⢂⡊⡌⡺⠀⠨⡨⠐⡀⢇⢿
+⡏⢎⢎⢎⢎⣫⣫⡳⡵⡨⠀⢾⠀⠨⡊⡎⢎⢎⡒⡄⠀⡇⡂⡅⡎⡜⡔⡔⣆⠐⢄⢱⢹
+⡏⡎⡲⢑⡑⢜⢎⣯⢣⠃⠄⢯⠀⠨⡊⡮⡐⢕⢪⠂⠀⡕⡠⡂⡪⠊⢎⢎⡆⢈⠜⢄⢽
+⣗⠕⢌⢆⢌⢪⢪⢺⢜⢜⢀⢻⠀⠈⠎⡆⡣⡣⢪⠅⠀⡕⡐⡌⢄⠁⢊⠢⡣⡐⢌⢆⢽
+⣷⡡⡑⡕⠔⠜⡺⡹⡵⡪⡢⢸⠄⠀⠂⠄⠠⠠⠠⠀⡀⡇⠠⢅⠃⢔⢔⢈⢳⢐⠅⢖⣿
+⣟⣧⠒⢌⠳⡑⡘⡌⡜⡌⣣⠨⡩⠉⠍⢙⢘⢑⠩⢉⠪⡐⡑⡨⢨⢂⠣⠢⢨⢐⠅⣷⣿
+⣿⣯⣯⡂⡕⢜⠡⢢⢱⠱⡨⡃⠢⡁⢍⠢⢂⢆⠠⠑⠅⡀⡢⣊⠊⠄⢊⢨⢂⢕⣼⣿⣿
+⡷⣿⢾⡷⣌⢊⠾⡤⡡⢊⠪⢐⠡⡐⢐⢈⠀⡢⠨⠰⡁⡢⡁⢄⠡⢊⡐⠡⣰⣾⣿⣿⢿
+⡯⣿⣟⣿⣻⣷⣔⡘⢜⣦⡱⣂⠢⡡⢨⢠⢁⠤⠨⢒⣨⠰⠜⡐⡈⢂⢬⣾⣿⣿⣿⣻⣿
+⣟⣷⣻⣻⣽⣷⣿⣿⣶⣔⡍⡕⡙⠮⡳⡙⢕⢘⠜⠰⠡⢑⢐⣠⣦⣿⣿⣿⣿⣿⣿⣿⣿
+⣷⢽⡻⣷⣯⢿⡽⣷⡿⣿⣽⡿⣾⣶⣶⣮⣶⣵⣾⣷⣿⣿⣿⣿⣿⣿⣿⣿⣿⢿⣯⣷⣿
+⣿⣷⣽⣼⣪⣧⣯⢮⣾⣧⣧⣧⣧⣳⣵⢧⣷⣧⣷⣧⣷⣵⣷⣷⣽⣮⣾⣮⣮⣿⣼⡾⣾
+⣿⣿⣾⣷⣷⣷⣷⣿⣾⢾⣽⣾⡾⣷⣯⣿⣾⣷⢿⡾⣷⢿⡾⣾⡾⣷⢷⡿⣞⣷⣗⣿⣿
+⣿⣿⣽⣿⣯⣿⣽⣿⣾⣿⣽⣾⣿⣯⣿⣯⣿⣾⣿⣿⣿⢿⣟⣯⣿⣽⣿⣽⣯⣷⣯⡷⣿
+```
+
+Bild der Version: `vision-mercure-klein` · © 2026 André Stiebitz · CC BY 4.0
+
+### Geändert
+
+- **README mit Bildschirmfotos:** `README.md` und `README.de.md` beginnen mit einem Kurztext, einem großen Bild
+  und acht Funktionsbildern (Mesh im Detail, Planmodell, Messen, 2D-Ansicht, große Punktwolke, Panorama, Portal,
+  Dokumentablage); die Funktionsliste nennt jetzt auch Meshes, Gaussian Splats, Planmodell, 2D-Ansicht,
+  Dokumentablage, Gast-Links und den Import. Die Bilder liegen als WebP unter `docs/public/bilder/readme/`
+  (zusammen knapp 1 MB) und stehen mit Prüfsumme in `veroeffentlichung/freigaben.txt`.
+- **Upgrade-Prüfung deckt 0.13.0 ab:** `nachweise/upgrade-ausgang.toml` führt den Tag v0.13.0 (Schema-Stand 0023) als
+  Ausgangsstand; die Kontrollmatrix (K-UPGRADE-PFAD) nennt ihn mit.
+
+### Sicherheit
+
+- Keine behobenen Schwachstellen.
+
+## [0.13.0] – 2026-12-02
+
+Das Release bringt die Ablage für Pläne und Zeichnungen je Projekt, eine 2D-Ansicht für Orthofotos und Pläne, mehrere
+Mesh-Ebenen je Paket und das Planmodell als eigene, nicht messbare Ebene. Gaussian Splats laden schneller (ausgeblendete
+Ebenen laden nichts mehr) und heißen überall so; gekachelte Meshes haben dieselben Darstellungsoptionen wie Meshes. Im
+Import-Werkzeug sind eine aus dem Mesh abgeleitete Punktwolke (`wolke-aus-mesh`) und die Wahl der Splat-Datenmenge
+(`--splat-qualitaet`) dazugekommen. Neue Funktionen sind als experimentell gekennzeichnet und können sich bis 1.0
+ändern.
+
+**Betreiber, Pflicht für jede Instanz:** `scanview.caddy` hat zwei neue Zweige: `@dokument_upload` (Dokumente bis
+201 MiB) und `handle /plan` (2D-Ansicht mit eigener CSP). `einrichten.sh` fasst Caddy nicht an. Die Datei beim Update
+von Hand übernehmen, bei einer benannten Instanz das Snippet mit `instanz_rendern.py` neu rendern, dann validieren und
+neu laden (Betriebsanleitung „Aktualisieren“, Schritt 4). Ohne das scheitern Dokumente über 1 MB mit einem leeren 413,
+und `/plan` zeigt das Portal statt der 2D-Ansicht.
+
+**Betreiber, weiter:** Zwei Migrationen (0022 Dokumentablage, 0023 Freigabe der Orthofotos) laufen beim ersten Start;
+vorher sichern. Das Manifest trägt Schema `/4`: Der Prüfer auf dem Host muss es kennen, das leistet 0.12.6. Die
+Dokumente unter `<state>/dokumente/` stehen nicht in der täglichen Datenbanksicherung, sie gehören in die Sicherung
+des Hosts.
+
+```
+⡵⡵⣕⢵⡱⣣⡳⣕⢧⡳⡵⣝⡮⣳⣝⡮⣯⣺⢝⣮⡳⣝⢮⡳⣝⣮⡳⣕⣗⢽⣾⣽⣽⢾⢽⣹⣽⣻⢟⣟⡽⡹⡝⡎⡗⡝⡮⡺⡜⢦⢱⢸⢐⢕⢜⢌⢎⢜⢜⢜⢜⢜⢜⡜⡼⡸⡜⣜⢜⣜⢜⣜
+⣝⣞⣮⣷⣯⢷⢯⢯⣳⢯⡯⣷⣻⢷⣯⣿⣗⣯⣟⣮⢟⡮⡷⣝⢮⡺⣮⡳⣷⣿⣻⡿⣞⡿⣽⣳⢯⣾⣻⡺⡮⡯⣺⢜⡮⣺⡪⣗⢯⣗⣗⢧⡳⣕⡧⡳⣳⡳⣳⢕⡯⣮⡳⡵⣝⢮⣫⢮⡳⣕⣗⢵
+⣷⣿⣽⣾⣯⣿⣻⣯⣿⣿⣻⣿⣽⣿⣿⣿⣿⣿⣿⣻⣿⣽⣟⣾⣯⣿⣾⣾⣽⣽⣿⣿⡳⢝⢗⣯⣿⣾⢳⢟⣽⣽⣳⣻⣺⣵⣻⣞⣷⣧⣯⣷⢿⣳⣟⣯⣷⣿⣻⣽⣽⢮⣯⢿⣺⣽⢾⣯⢿⣞⣮⢿
+⣿⣾⣿⣾⣿⠿⠛⠛⡙⢝⢿⢿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣷⣿⣿⣿⡷⡿⡗⢜⢘⢩⠪⡙⢖⢺⢿⢿⠿⣿⣿⢿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠿⢿⣿⣿⠿⡿⢿⣿⢿⣿⣿⣿⣿
+⠿⠿⠿⠟⠩⠀⠂⠐⡀⠁⠂⠅⢩⠩⡫⡻⣻⢟⡟⣟⠟⣋⢋⢍⣉⣉⢡⢩⢹⢸⢸⢀⢑⠅⡇⠅⢑⢕⡳⡑⢈⡆⡳⡈⡃⣀⢘⣋⡋⡿⣟⢽⣿⡟⢉⢋⠋⠋⠣⠃⠁⠌⠊⠁⠑⠑⠂⠂⠝⢛⠟⠿
+⠔⣀⢀⢀⠠⠀⠀⠁⠀⡀⠅⠐⠀⢕⢘⠜⡕⢕⠱⠱⡥⣰⣐⠔⡤⢄⢔⡄⣔⣁⣘⢀⡘⠌⡈⡂⡜⢄⢃⠇⡢⣃⣀⣂⣔⣄⣆⡴⣜⢎⡦⡱⡽⡑⢖⡵⢄⠀⠄⡀⡀⡄⠀⠁⠀⠂⠁⡀⢀⢀⠠⡐
+⠳⢱⣓⣓⢿⣺⣔⣅⣆⡦⠲⠑⠕⡕⡜⡬⣸⢰⢱⡰⣹⢸⢩⠇⡟⢭⢬⡒⣔⢤⠪⠑⠙⠙⠙⢉⠋⠛⠛⠛⠫⠧⣽⣼⣘⣮⡫⡝⡯⡿⣗⢧⠦⡆⠷⢵⢳⡻⣻⢺⣙⠺⢮⢶⣸⣴⣳⡝⡣⡓⡕⠇
+⢀⠑⠔⠂⠅⠑⠭⢑⢐⢐⠅⡇⢕⢔⠱⡨⡂⢆⠅⡢⡂⡆⡆⡎⡲⡱⣕⢭⡚⡔⢀⠀⡀⠄⠐⠀⠁⠀⠂⠁⠀⠠⢐⠕⣝⢔⣞⢼⢱⢱⢑⢌⢎⢔⢱⢡⢒⢌⠪⡓⣗⢯⣓⠢⡱⠕⠁⠐⠐⠐⠀⠂
+⠀⠀⠰⡐⡄⣄⢔⢑⢅⢢⢱⢸⢨⠢⡣⡣⡃⡇⢕⢐⠅⡇⡝⡜⡎⡦⡣⡣⣓⢝⡲⢤⣀⡀⠄⠂⠄⠁⢀⡠⠠⡂⢦⢺⢸⡑⡣⢱⢸⢸⢨⠢⡣⡂⡇⢧⢣⠱⡑⡌⡪⡙⠮⡲⣸⢱⢤⢔⢢⠆
+⠀⠀⠀⠘⡮⡪⡗⡕⢕⠕⡕⢅⠕⡕⡕⡜⢌⠪⡊⢆⢇⠇⡇⡎⢜⢸⢘⢌⢂⢳⡹⣑⠎⠀⠀⠀⢀⠠⠀⠹⣄⢝⡇⠓⡘⠬⡘⡌⡎⢎⢪⢊⠢⡂⡎⡪⢊⢎⢪⢸⢰⢑⠕⢌⢂⠣⠣⣳⠋
+⠀⢀⠀⠀⠈⠲⣌⡊⡢⣃⢎⠮⡪⠮⠢⠎⠦⠱⠸⠔⠵⡱⣕⢕⣝⢜⢜⢜⡜⣜⡼⠊⠀⡀⠂⠠⠀⠄⠂⠄⢈⠳⣤⡂⡂⠕⡨⣐⢬⢬⠦⠦⠓⠎⠖⠎⠖⠖⠮⠦⠵⢌⢎⣌⣂⡦⠟⢀⠀⢁⠈
+⠀⠄⡀⠂⠠⠀⢈⠘⠈⠀⢀⠀⡀⢀⠠⠀⠠⠀⠄⠂⠠⠠⠐⢈⠈⡉⠙⡓⠏⠁⠄⡀⢂⠠⠈⡀⠂⡐⠈⡀⠡⠐⠈⡘⠳⠙⠨⠁⡁⠄⢀⠂⡈⠄⠂⡐⠀⡂⠠⠀⠄⠄⡀⠂⠡⢁⠈⡀⠄⠂⡀⠁
+```
+
+Bild der Version: `orangerie-2` · © 2026 André Stiebitz · CC BY 4.0
+
+### Geändert
+
+- **„Gaussian Splat“ statt „Sichtschicht“:** Viewer (Art im Ebenen-Panel, Hinweis „Gaussian Splat –
+  Messen und Fangen auf Punktwolke oder Mesh“, Ladeanzeigen), Portal-Teilen-Hinweise, Server- und
+  MCP-Texte sowie die Doku nennen die Splat-Ebene jetzt so. `add-splats` und `neu-ohne-wolke --art
+  splats` geben ihr den Standardtitel „Gaussian Splat“; `add-splats --titel T` setzt einen eigenen.
+  Bestehende Pakete behalten ihren gespeicherten Titel, es gibt keine Migration.
+- **Gaussian Splat (RAD) lädt schneller und zeigt ehrlich, wie weit er ist:** Starke Geräte holen 6 statt
+  3 Chunks gleichzeitig (Sparks `numLodFetchers`, je Qualitätsstufe in `qualitaet.ts`; schwache
+  Geräte bleiben bei 3). Der Splat startet gleichzeitig mit Mesh-Vorschauen und Tileset statt
+  danach. Nach dem ersten Bild zeigt die Statuszeile „Details des Gaussian Splat … % (k von n
+  Abschnitten)“ für die aktuelle Ansicht und meldet einmal „vollständig“. Gemessen (Chromium mit
+  Grafikkarte, lokaler Server über HTTP/1.1, Median aus drei Läufen, 6,2 Mio. Gaussians in 127 Chunks):
+  Stufe Hoch mit allen Ebenen 12,4 s → 7,5 s bis alle angeforderten Chunks geladen sind, erstes Bild
+  3,1 s → 2,7 s; bei 100 Mbit/s begrenzt die Leitung (Maximal, nur Splat: 42 s → 37 s, ein Lauf);
+  siehe `docs/public/qualitaetsstufe.md`.
+
+- **KTX2-Texturvertrag prüft die sRGB-Kennung:** Der Import liest Übertragungsfunktion und Primärfarben
+  aus dem Data Format Descriptor (`transfer`, `primaries` im Texturbericht) und bricht ab, wenn eine
+  Farbtextur nicht als sRGB/BT.709 gekennzeichnet ist; linear gekennzeichnet dekodieren Verbraucher,
+  die der DFD folgen, sie doppelt gammakodiert (zu hell). Bisherige Ausgaben waren bereits sRGB, und
+  der Viewer erzwingt für baseColor ohnehin sRGB; Tests sichern den Rundlauf (Farbfelder ±6) und die
+  sRGB-Kennzeichnung der baseColor-Textur im Viewer für beide DFD-Varianten.
+
+- **Splat-frameCheck misst Oberflächen statt Schwebe- und Großsplats:** `add-splats` belegt die Lage nur
+  noch mit deckenden **und** kleinen Gaussians (größte Achse ≤ 0,02 m, `--rahmen-splatgroesse M`).
+  Große, unscharfe Splats im Grundriss ließen echte, gut passende Splats scheitern (p95 über 1 m bei
+  Millimeterlage der Oberfläche). Der Bericht zählt `totalSplats`, `belowOpacity`,
+  `excludedLargeSplats`, `eligibleSplats`; unter 1.000 Oberflächen-Splats bricht der Import mit diesen
+  Zahlen ab. Die Wolke wird nicht mehr als 2 Mio global gezogene Punkte gelesen, sondern lokal dicht in
+  den Nachbarzellen der Stichprobe (`cloudSampling: "lokal"`, Budget 20 Mio Punkte mit geseedeter
+  Ausdünnung je Zelle); eine global ausgedünnte, sehr dichte Wolke blähte p50 künstlich auf.
+  Ausreißer bleiben in p50/p95 und stehen zusätzlich als `fractionBelow1cm`/`fractionBelow5cm` im Bericht.
+  Geprüft wird nur, wo die Referenz existiert: Oberflächen-Splats außerhalb des belegten Grundrisses der
+  Wolke (0,5-m-Zellen) zählen als `outsideReference` (ohne Höhenfilter; Splats außerhalb der Höhenspanne
+  gehen mit und stehen zusätzlich in `outsideHeight`)
+  (`coveredFraction`, `within: "referenceFootprint0.5m"`); ein Splat mit mehr Umgebung als die Wolke zog
+  p95 sonst auf über 1 m. Unter 25 % Abdeckung lehnt der Import ab („Splat und Referenz überlappen zu
+  wenig“). Negativkontrollen an einer nicht-ebenen Szene: 5 cm seitlich und 1° Drehung scheitern, 2 cm
+  bestehen die Standardgrenzen (Grenze in import/README.md).
+  Vorhandene Pakete und Berichte bleiben gültig; Grenzen und `ok`-Regel sind unverändert.
+- **Freigegebenes build-lod neu gebaut:** Der Splat-Import mit RAD nimmt jetzt das aus demselben Spark-Commit
+  (v2.3.0, `cce78e2`) mit Rust 1.100.0 neu gebaute Werkzeug an (SHA-256 `ed9b9de4…898d`, vollständig in
+  docs/THIRD_PARTY.md). Das bisher freigegebene Binary wird abgewiesen. Betreiber, die RAD importieren, müssen
+  das neue Binary bereitstellen; Viewer und vorhandene Pakete sind nicht betroffen.
+- Mesh-Import: binäre PLY-Flächen werden in einem Zug gelesen statt je Fläche (5 Mio Dreiecke in
+  Sekunden); abgeschnittene Flächendaten werden mit Meldung abgelehnt statt mit einem Absturz.
+
+### Hinzugefügt
+
+- **Gaussian Splat (RAD) wahlweise kleiner:** `add-splats --splat-qualitaet maximal|ausgewogen|sparsam`
+  begrenzt den gelieferten SH-Grad auf 3 (Standard, bisheriges Verhalten), 2 oder 1 (build-lod
+  `--max-sh`). Gemessen an 6,19 Mio. Gaussians: SH2 −29 % Bytes (SSIM 0,98 gegen SH3, Ladezeit bei
+  100 Mbit/s −23 bis −27 %), SH1 −49 % mit sichtbarem Glanzverlust. Positionsnachweis und frameCheck
+  bleiben unverändert. Das Manifest vermerkt `sourceOptions.splatQualitaet`, den gelieferten Grad und
+  bei Kürzung `shPolicy: "rotate-and-truncate"`, `buildLod.args` die Werkzeugoptionen. SPZ/PLY lehnen
+  andere Stufen als `maximal` mit Meldung ab.
+
+- **Gekachelte Meshes: Fläche, Schattierung und Drahtgitter wie bei Mesh-Ebenen.** Das Ebenen-Panel zeigt
+  für 3D-Tiles-Ebenen dieselben Schalter (Fläche Textur/Grau/Normalen/Aus, Drahtgitter, Schattierung); sie
+  wirken auf alle geladenen und nachgeladenen Kacheln, „Textur“ kehrt zum Original zurück und gibt die
+  abgeleiteten Materialien frei. Das Drahtgitter (24 Byte je Dreieck) entsteht nur für Kacheln, die gerade
+  gezeigt werden (nicht für solche, die nur im Speicher liegen), und senkt die Speichergrenze der Kacheln um
+  seinen Bedarf; eine Meldung kommt nur, wenn Kacheln in Gebrauch und Drahtgitter auch nach dem Räumen über
+  dem Grafikbudget liegen (kein Fehlalarm mehr beim Einschalten). Kacheln ohne Normalen schattieren Grau
+  und Schattierung flach (facettiert); Normalen werden für Kacheln nicht nachgerechnet. Fläche „Aus“ ist
+  wie bei Meshes weder messbar noch verdeckend; sonst misst der Blattabruf unverändert. Die Zeige-Leiste „Grau“ wirkt jetzt auch auf gekachelte Ebenen und erscheint
+  auch in Projekten, die nur gekachelte Ebenen (und ggf. Gaussian Splats) haben.
+
+- **2D-Ansichten: Orthofotos und Pläne als Kachelbilder (experimentell, Teil 1: Import und Server).**
+  `scanview-import ansicht2d-hinzufuegen BILD PAKET --titel … --art orthofoto|plan [--px-pro-m X |
+  --massstab 1:N --dpi D] [--id ID] [--format webp|jpg]` zerlegt ein PNG-, JPEG- oder TIFF-Bild in eine
+  Kachelpyramide (256 px, XYZ im Pixelraum, von OpenLayers ohne Zusatzbibliothek lesbar) unter
+  `ansichten2d/<id>/` (Pläne) bzw. `orthofotos/<id>/` (Orthofotos) und beschreibt sie in `ansichten2d.json`; `project.json` bekommt nur den Hinweis
+  `views2d` (keine neue Ebene, `revision` unverändert). Schreiben ist atomar, eine vorhandene Kennung wird
+  nie überschrieben; `ansicht2d-pruefen` prüft Kachelzahl, Pfade, Größen und Zähler. Gemessen: 8192 × 8192
+  RGB in 5,7 s mit 379 MiB Spitze. `paket_lesen` (API und MCP) listet die Blätter im experimentellen Feld
+  `ansichten2d` (Titel, Art, Größe, Maßstab, Stufen, Kachelzahl; ohne Pfade und Bilddaten). PDF rastert der
+  Import nicht.
+
+- **2D-Ansichten im Browser (experimentell, Teil 2: Anzeige).** Eigene Seite `/plan?p=<projekt>` mit
+  OpenLayers in einer Pixelprojektion (`ol/source/XYZ`, keine Quellen mit Workern): Blattauswahl als Liste,
+  Zoomknöpfe mit Beschriftung, Karte per Tab erreichbar (Pfeiltasten verschieben, `+`/`-` zoomen),
+  Maßstabsleiste aus px/m bzw. Planmaßstab und dpi mit der Kennzeichnung „Modellmaß, vorläufig“ (keine
+  Georeferenz). Blatt, Bildmitte und Zoom stehen im Hash (`#b=…&x=…&y=…&z=…`) und lassen sich als Link
+  weitergeben. Links „2D-Ansichten“ auf der Projektkarte und im Menü „Fenster“ des 3D-Viewers erscheinen nach
+  derselben Regel: Hinweis `views2d` in `project.json` und gültiges `ansichten2d.json` mit mindestens einem Blatt
+  (gleiche Blattprüfung in Server und Browser); dafür tragen Projektliste und `GET /projekte/{pid}` das experimentelle
+  Feld `ansichten2d` (auch in `projekte_auflisten`/`projekt_lesen`). Nicht freigegebene Orthofotos stehen in der
+  Blattliste als „noch nicht freigegeben“, ohne Karte und ohne Kachelabruf. OpenLayers liegt in eigenen Bundle-Teilen
+  (`ol`, `ol-gemeinsam`): `/plan` lädt weder three noch Giro3D, das Portal kein OpenLayers. Anleitung:
+  `docs/public/ansichten-2d.md`.
+
+- **Planmodell als Mesh-Ebene** ([ADR 0019](docs/entscheidungen/0019-planmodell-als-ebene.md)): Eine Mesh-Ebene mit
+  `provenance.kind: "design"` ist Soll-Geometrie (BIM/IFC) neben dem gemessenen Bestand. Ihre Lage ist erklärt
+  (`frameCheck: {declared: true, reason}`), nicht geprüft.
+  - Das Ebenen-Register zeigt „Planmodell – keine Messung“ statt „Modellmaß“ und keine Genauigkeitszeilen. Der
+    Deckkraft-Regler bleibt.
+  - Messen, Fang, die Rückfrage vorn/hinten und die Fototiefe gehen durch das Planmodell auf den Bestand dahinter.
+  - Server, Exporte und Agenten weisen einen Eckpunkt darauf nie als gemessen aus: Grundlage `angegeben`, kein
+    belegter Maßstab, Hinweis an der Messung. `paket_lesen` nennt je Ebene die `herkunft`, beim Planmodell
+    `messbar: false`.
+  - `design` ist nur bei `kind: mesh` erlaubt. Ältere Viewer lehnen ein solches Paket ganz ab (fail-closed).
+- Mesh-Ebenen übernehmen die Durchsichtigkeit aus dem GLB-Material (`alphaMode: BLEND`) und verrechnen sie mit dem
+  Deckkraft-Regler, statt sie zu verwerfen. Durchsichtige Flächen liegen über der Punktwolke, statt sie zu verdecken.
+
+- **Qualitätsstufe im Viewer** (Sparsam, Standard, Hoch, Maximal): Budgets für Punkte, 3D Tiles, Mesh,
+  Panoramen, Schattenkarte, Splat-Pager und Pixelverhältnis je Stufe; Standard bleibt die bisherige
+  Einstellung je Gerät. Auswahl im Panel „Ansicht“ (wirksam nach „Qualität anwenden“, die Seite lädt neu),
+  gemerkt im Browser, für Vorführungen per Link `?q=…` nur für diesen Aufruf. Maximal richtet sich nach dem
+  gemeldeten Speicher und den WebGL-Grenzen, deckelt die Gesamtsumme und warnt auf schwachen oder
+  unbekannten Geräten. Anleitung: `docs/public/qualitaetsstufe.md`.
+
+- **Upgrade-Prüfung in jedem Release** (Release-Stufe `upgrade`, Kontrolle K-UPGRADE-PFAD): Je
+  Schema-Stand ab 0.7.0 (derzeit v0.7.0, v0.9.0, v0.9.2, v0.10.3, v0.11.0, v0.12.2, v0.12.3, v0.12.4, v0.12.5) legt der
+  Server des alten Tags Konten, ein Projekt und eine Messung an; danach muss der neue Server auf genau
+  diesem Zustand alle Migrationen einspielen, die alten Anmeldungen, Projekte, Messungen und das Paket
+  unverändert führen und Panoramen im Bestand sperren (ein Stand, der die Sperre schon kennt,
+  behält die Einstellung seines Projekts). Eine Kontrollprobe belegt, dass die Prüfung
+  rot werden kann. Das Release-Manifest trägt dafür Schema `scanview-release-manifest/4`. Der Prüfer
+  auf dem Zielhost muss `/4` kennen, bevor ein `/4`-Release eingespielt wird: das leistet 0.12.6
+  (Prüfer-Vorlauf).
+- **Dokumentablage je Projekt (experimentell)**: Projektleitung und Admins legen Pläne und
+  Zeichnungen (PDF, DXF, DWG, PNG, JPEG, höchstens 200 MB) am Projekt ab, alle Projektbeteiligten
+  laden sie herunter. API `GET/POST /api/v1/projekte/{id}/dokumente`, `GET/DELETE …/{did}`
+  (OpenAPI `x-experimentell: true`, nicht Teil des eingefrorenen v1-Vertrags), Client-Funktionen
+  `dokumente`, `dokumentHochladen`, `dokumentLaden`, `dokumentEntfernen`, MCP-Werkzeuge
+  `dokumente_lesen` und `dokument_hochladen`, Kommandozeile `scanview-server dokument-ablegen` und
+  `dokument-entfernen`. Ohne Jobläufer; Ablage unter `<state>/dokumente/`, Migration 0022, neue
+  optionale Variable `SCANVIEW_DOKUMENTE_QUOTE_MB` (Standard 5120). Verlaufsereignisse
+  `dokument.abgelegt`/`dokument.entfernt` (Projektleitung, Admin), Lesezugriffe im
+  Lesezugriffsprotokoll. Negativtests `NT-DOKUMENT`.
+- **Portal-Seite „Dokumente“** (`/dokumente?p=<id>`, experimentell): Link auf jeder Projektkarte und
+  Menüpunkt „Dokumente“ im Menü „Fenster“ der 3D-Ansicht (nur angemeldet). Liste mit Titel, Name,
+  Art, Größe, Datum und wer abgelegt hat; jede Datei nur als Download, ohne Vorschau. Ablegen
+  (roher Körper, ohne Zeitgrenze) und Entfernen nur für Projektleitung und Admins. Verlauf zeigt
+  „Dokument abgelegt“/„Dokument entfernt“ mit Titel. Anleitung `docs/public/dokumente.md`.
+
+- **Quellrahmen beim Import** (`scanview-import --quellrahmen DATEI.json` bei `add`,
+  `neu-ohne-wolke`, `add-splats --same-frame` und `kacheln`): Meshes und Splats in einem anderen
+  Achsen- oder Maßrahmen (y oben, 180° gekippt, lokal, anderer Maßstab) kommen über eine
+  Ähnlichkeitstransformation `s · R · (A · p) + t` ins Paket, angewandt vor Höhe und Lage. Drehungen
+  müssen orthonormal mit Determinante +1 sein, die Herkunft ist Pflicht. Splats drehen Quaternionen
+  und SH mit. Die Ebene vermerkt die Transformation samt SHA-256 der Datei in
+  `sourceOptions.quellrahmen`, `verify` wendet sie bei Meshes und bei Splats aus `neu-ohne-wolke`
+  beim Nachprüfen identisch an (bei `kacheln` nur Stimmigkeit des Vermerks, kein erneutes
+  Nachmessen; Splats aus `add-splats` belegt nur der frameCheck beim Import). Ein Maßstab
+  ungleich 1 (zulässig 1e-6 bis 1e6) gilt bei Meshes als Modellmaß (`scaleVerified: false`).
+  Der Quellrahmen wirkt auch bei `add --planmodell`, bei `add --ebene-id` und im Auslagerungsweg
+  von `kacheln` (je Lesestück, gleiche Reihenfolge). Ohne die Option bleibt alles wie bisher.
+
+- **Punktwolke aus einem Mesh** (`scanview-import wolke-aus-mesh QUELLE PKG --dichte N | --nur-vertices
+  [--seed N]`): neues Paket mit lokalem Rahmen, dessen Wolke die Vertices übernimmt oder die
+  Oberfläche flächengleich abtastet (Farben interpoliert, reproduzierbar per Seed), damit reine
+  Mesh-Quellen `add` und `add-splats` annehmen. Die Provenienz kennzeichnet die Wolke als
+  interpoliert und nennt ihre Quelle (`derivedFrom`); ergänzt `add` später dasselbe Mesh, trägt der
+  `frameCheck` `selfReference: true` statt eines scheinbaren Deckungsbelegs (auch nach `verify`).
+  Gast-Links geben `derivedFrom` nicht weiter; Bericht und Viewer zeigen an der Wolke „aus Mesh
+  abgeleitet (interpoliert)“ (Viewer dazu „Modellmaß“), der Genauigkeitsbericht am Mesh den
+  Selbstbezug. Die Wolke meldet keine Intensität (farblos startet sie im Höhenmodus). Binäres PLY läuft im Streaming (Memory-Map, blockweise LAZ): gemessen
+  unter 0,5 GiB anonymem Speicher unabhängig von der Dateigröße (bis 80 Mio Faces; Lesen bis
+  Zwischen-LAZ, COPC-Schritt siehe `import/README.md`), ausgelegt für
+  Meshes mit Hunderten Millionen Faces.
+- **Mehrere Mesh-Ebenen je Paket** (Import): `add --ebene-id ID --titel T` legt weitere Mesh-Ebenen
+  unter `layers/<ID>/` an (Standard weiter `mesh`); die Bestandsprüfung geht über die ID.
+  `verify --ebene ID` und `mobilstufe --ebene ID` wählen die Ebene; ohne Angabe nimmt `verify` die
+  Ebene, deren Quell-SHA-256 passt, und bricht nur ab, wenn das mehrdeutig bleibt.
+- **Kacheln ohne Koordinatensystem** (`kacheln --packen --lokal`): Paketrahmen ohne CRS, Ebene und
+  `tileset.extras` mit dem festen Etikett `LOKAL`; die Paketprüfung gleicht jetzt auch
+  `tileset.extras` mit der Ebene ab (wie der Viewer).
+- **`add-kacheln`**: hängt eine gepackte Kachelebene atomar in ein vorhandenes Paket (Etikettenabgleich,
+  räumliches Tor: Kachelhülle vollständig in der Vereinigung der Hüllen belegter Anker, also Wolke
+  und Ebenen mit bestandenem `frameCheck`, Toleranz 0,5 m bzw. 5 %, auch in der Höhe; sonst nur mit
+  `--rahmen-erklaert "<Begründung>"`, vermerkt in `frameCheck`; Prüfung am neuen Ort, `revision` + 1).
+  `--titel` benennt die Ebene. `LOKAL` als Wert von `--crs`/`--hoehe` bricht vorab ab (nur `--lokal`).
+- **Kacheln sehr großer Meshes mit begrenztem Speicher** (`kacheln`, Import): Binäres PLY mit mehr
+  als `--auslagern-ab` Dreiecken (Standard 4 Mio.) wird ausgelagert. Positionen liegen als Float64
+  im Arbeitsordner (`--arbeitsordner`, Standard Ausgabe), Knoten sind Indexdateien, der Medianschnitt
+  kommt aus einer Histogrammsuche in Stücken; Blöcke bis zur Grenze laufen durch den unveränderten
+  Kachler. Die Ausgabe gleicht bitgenau dem Speicherweg (ohne Lagematrix; mit ihr deterministisch).
+  Begrenzt ist der anonyme Speicher; abgebildete Seiten der Positionsdatei kommen hinzu (höchstens
+  rund 2 GiB). `kacheln` nimmt jetzt auch PLY an. OBJ bleibt im Speicher. Die Fehlerschranke rechnet in bis zu acht
+  Threads (gleiches Ergebnis, etwa doppelt so schnell, mehr Speicher). Großes ASCII-PLY
+  (langsamer Speicherweg) oder binäres PLY mit angehängten Daten erzeugt eine Warnzeile; Zwischenstände eines hart
+  abgebrochenen Laufs meldet der nächste Start, statt sie stillschweigend liegen zu lassen.
+- **Planmodell-Import** (`add --planmodell --rahmen-erklaert "<Begründung>"`): Soll-Geometrie als
+  Mesh-Ebene mit `provenance.kind: "design"`, `frameCheck: {declared, reason}` statt
+  Deckungsprüfung, grobes Hüllentor gegen falschen Rahmen oder falsche Einheit. Durchsichtige
+  glTF-Materialien (`alphaMode: BLEND`) bleiben erhalten; Quellen ohne Farbe werden kühl blaugrau
+  `#7FA7C9` (bzw. `--planfarbe`) mit Deckkraft 0,35 (bzw. `--deckkraft`) ausgeliefert; das zuerst
+  gewählte Hellgrau `#D0D0D0` mit 0,6 wirkte über dem Bestand fast deckend weiß. Schon gebaute Pakete
+  behalten ihre vermerkte Farbe (`sourceOptions.planmodell`), `verify` prüft sie damit weiter. Unter
+  der Live-Sonne empfängt ein Planmodell Schatten, wirft aber keinen auf den Bestand. `verify` prüft Identität,
+  Stufen und Deckkraft, keine Deckung. Scan-Meshes mit BLEND-Materialien unter Deckkraft 1
+  (`baseColorFactor.a`; Texturalpha wird nicht gelesen) lehnt der Import weiter ab, `OPAQUE` mit
+  Faktor unter 1 gilt jetzt wie in glTF 2.0 als deckend; die Sonnenrechnung wählt ohne `--ebene` nie ein Planmodell. Braucht den Viewer-Teil (ADR 0019).
+- **Float32-Wächter für Mesh-PLY und binäres STL** (Import): Beträge ab 16 384 m in einfacher
+  Genauigkeit brechen wie bei E57 ab (`convert`, `add`, `neu-ohne-wolke`, `kacheln`);
+  `--float32-zulassen` lässt sie mit Warnung zu, vermerkt als `sourceOptions.float32Zulassen`.
+
+### Behoben
+
+- **Ebenen-Panel: gemessene Punktwolke ohne Maßstabsbeleg nennt „Modellmaß – Maßstab nicht belegt“**
+  wie Meshes und wie der Messhinweis. Bisher stand der Hinweis bei Wolken nur, wenn sie aus einem Mesh
+  abgeleitet waren; eine Photogrammetrie-Wolke in lokalem Rahmen (ohne GPS) wirkte im Panel wie belegt.
+
+- **Ausgeblendete gekachelte Ebene lädt keine Kacheln mehr:** Eine Kachelebene, die per `ly=` oder
+  Startebenen ausgeblendet ist, lädt nur noch `tileset.json` für die Vertragsprüfung und meldet sich erst
+  beim ersten Einblenden bei Giro3D an; vorher startete sie sichtbar,
+  und die Warteschlange des Kachel-Renderers lud nach dem Ausblenden weiter. Beim Ausblenden bricht sie
+  wartende und laufende Kachelabrufe ab, beim Einblenden lädt sie weiter. Gemessen (Chromium mit
+  Grafikkarte, lokaler Server, Gaussian Splat mit 6,2 Mio. Gaussians, `#ly=` nur der Splat):
+  185 Kacheln mit 422 MB → keine; erstes Bild des Splat ungedrosselt 2,1 s → 1,5 s (Median aus
+  acht bzw. sieben Läufen), bei 100 Mbit/s und 30 ms 7,5 s → 4,3 s (Median aus drei Läufen).
+
+- **Ausgeblendete Mesh-Ebene startet ausgeblendet:** Bisher war sie bis zum Anwenden der Startebenen
+  sichtbar; kam die Kamera in dieser Zeit nah genug, begann schon die volle Auflösung zu laden. Jetzt
+  lädt sie bis zum Einblenden nur die Vorschau. Im gemessenen Paket trat das nicht auf (Vorschauen
+  2 MB vorher wie nachher). Die Punktwolke lädt ausgeblendet weiter nur Kopf, Hierarchie und
+  Wurzelknoten (2,2 MB; Giro3D liest den Wurzelknoten beim Anmelden).
+
+- **`wolke-aus-mesh` prüft Float32-Koordinaten:** Binäres PLY ging im Streaming-Weg ohne den
+  Float32-Wächter durch, den `add` und `kacheln` haben; eine Float32-Quelle mit Koordinaten ab
+  16 384 m (Raster ab rund 2 mm, bei UTM-Größen 0,5 m) wurde still zur Wolke. Jetzt bricht der Befehl vor
+  dem Anlegen des Ziels ab. Die neue Option `--float32-zulassen` gibt solche Quellen mit Warnung frei
+  und vermerkt das in `provenance.derivedFrom.float32Zulassen`; sie gilt auch für binäres STL und
+  ASCII-PLY, die der Befehl vorher ohne Ausweg ablehnte.
+- **`add --planmodell --same-frame` wird abgelehnt:** Die Kombination wurde still angenommen und
+  `--same-frame` ignoriert; jetzt endet sie mit „--same-frame nicht mit --planmodell (keine
+  Deckungsprüfung)“, ohne etwas zu schreiben.
+- **Mesh-Vertexfarben zu hell:** Die glTF-2.0-Spezifikation legt `COLOR_0` als lineare Farbe fest,
+  three.js liest es so und kodiert beim Zeichnen nach sRGB. Der Import schrieb die sRGB-Werte aus
+  PLY/OBJ aber unverändert als `COLOR_0` in Voll- und Mobilstufe (und als Gleitkomma in die Kacheln):
+  Vertexfarben-Meshes erschienen deutlich heller und ausgewaschener als Punktwolke und Splat. Jetzt wird
+  an der glTF-Grenze mit der genauen sRGB-Kurve umgerechnet (Schreiben sRGB → linear, Lesen linear →
+  sRGB). `COLOR_0` ist dafür normalisiertes UInt16 (RGBA): linear in 8 Bit fielen die dunklen Stufen
+  zusammen (nur 183 von 256 sRGB-Stufen unterscheidbar, Fehler bis 6 Stufen); 16 Bit sind auf 8-Bit-sRGB
+  verlustfrei, kosten nach meshopt aber rund doppelt so viel Farbspeicher (gemessen ≈ 2,9 → 5,7 Byte je
+  Vertex). Die Vorschau war schon linear und sieht unverändert aus. `verify` weist für untexturierte
+  Vertexfarben-Stufen jetzt die mittlere sRGB-Abweichung einer Stichprobe aus (`colors`, kein Tor).
+  Glb- oder glTF-Quellen liefern ihre Farben nun als sRGB an die aus dem Mesh abgeleitete Punktwolke
+  (vorher zu dunkel). **Bestehende Pakete mit Vertexfarben-Mesh zeigen erst nach einem Neuimport die
+  richtigen Farben;** sie bleiben gültig, ihre Stichprobe weist die Abweichung aus.
+- **Scan-Meshes im Viewer immer doppelseitig:** Der Viewer zeichnet Scan-Meshes unabhängig vom
+  glTF-Material doppelseitig (Planmodelle wie im glTF erklärt), damit durch Öffnungen einseitig
+  rekonstruierter Flächen die Rückseite gegenüber zu sehen ist; auch die Vorschau auf Geräten ohne
+  komprimierte Texturen, deren Materialien der Viewer ersetzt, verlor diese Angabe bisher. Vom Import
+  erzeugte Pakete erklären ihre Materialien schon doppelseitig; die Vollstufe war darin bereits
+  doppelseitig.
+- Import: `verify` eines Mesh-Pakets prüfte die Kachelebene, sobald das Paket irgendeine
+  `mesh-tiles`-Ebene trug; `add` eines Meshes in ein solches Paket brach deshalb ab („Paketpfad
+  fehlt oder verlässt das Paket“). Geprüft wird jetzt die gewählte bzw. neue Ebene.
+- Import: `verify` ohne `--ebene` bei Mesh und Kachelebene aus derselben Quelle meldet jetzt beide
+  Ebenen mit Art und den Hinweis auf `--ebene`, statt nur „Mehrere Mesh-Ebenen“.
+
+### Sicherheit
+
+- Dokumentablage (neu, experimentell): Typ nur aus der Signatur der Kopfbytes, Auslieferung immer
+  als Download mit `nosniff`, CSP `sandbox; default-src 'none'`, `private, no-store` und CORP
+  `same-origin`; Ablegen und Entfernen nur Projektleitung und Admin, nie per Lese-Token oder Token
+  für KI-Agenten; Gäste eines Nur-Lese-Links erreichen die Routen nicht. Dateien werden
+  **unverändert** gespeichert: Bilder behalten EXIF/GPS, PDFs ihren Inhalt. Keine behobene
+  Schwachstelle.
+- **Betreiberhinweis 0.13 (Pflicht für jede Instanz):** `scanview.caddy` hat einen neuen Zweig
+  `@dokument_upload` (Körper bis 201 MiB für `POST /api/v1/projekte/<id>/dokumente`). `einrichten.sh`
+  fasst Caddy nicht an: die Datei beim Update von Hand übernehmen (benannte Instanz: Snippet mit
+  `instanz_rendern.py` neu rendern), validieren und neu laden (Betriebsanleitung, „Aktualisieren“
+  Schritt 4, und „Dokumentablage“); ohne das scheitern Dokumente über 1 MB mit einem leeren 413,
+  das Portal meldet „Caddy-Grenze nicht ausgerollt – Betreiberhinweis“. Abnahme mit
+  `caddy-pruefen.sh` und `DOKUMENT_LEITUNG=1` (Prüfpunkt 9h). Je Instanz höchstens zwei Uploads
+  gleichzeitig (sonst 429); Titel ohne Angabe neutral „Dokument <id8>“, nie der Dateiname.
+  Die Dateien unter `<state>/dokumente/` stehen nicht in der täglichen Datenbanksicherung — in die
+  Sicherung des Hosts aufnehmen.
+- 2D-Ansichten (neu, experimentell): Kacheln und `ansichten2d.json` laufen über `/data` mit der
+  unveränderten Zugriffsprüfung (ohne Sitzung 401, ohne Projektrolle 404) und sind für Gäste eines
+  Nur-Lese-Links gesperrt. Der Import begrenzt die Pixelzahl vor dem Dekodieren, prüft den Arbeitsspeicher
+  und kodiert jede Kachel neu ohne Bildmetadaten. **Orthofotos liegen hinter der Freigabe wie Fotos (F20):**
+  neue Freigabe-Ebene `orthofotos` (Kacheln unter `orthofotos/<id>/`, Tor immer an, fail closed bei kaputtem
+  Deskriptor); Betrachter und Rückmelder sehen sie erst nach der Freigabe, heute nur als „personenfrei“ durch einen
+  Admin (der Import schreibt keinen Anonymisierungsblock). Pläne bleiben für jede Projektrolle sichtbar.
+  `paket_lesen` lässt nicht freigegebene Orthofotos weg, `GET /projekte/{pid}` meldet `orthofotos_sichtbar`.
+  Restrisiken in `docs/public/sicherheitsarchitektur.md`. Keine Änderung an Rollen oder Anmeldung. Neue Content-Security-Policy nur für die neue Seite `/plan` (eigener Caddy-Zweig): strenger als
+  die des Viewers, `worker-src 'none'`, kein `wasm-unsafe-eval`, kein Inline-Style. Die Seite übernimmt aus
+  `ansichten2d.json` keine Kachel-Adressen, sondern baut sie aus geprüfter Kennung und Format.
+  **Betreiberhinweis:** Migration 0023 (läuft beim Start des Dienstes) baut die Freigabe-Tabellen mit der neuen
+  Ebene `orthofotos` neu auf; bestehende Freigaben bleiben unverändert. **Pflicht:** nach dem Update das Caddy-Snippet von Hand erneuern, validieren und
+  Caddy neu laden: Standardinstanz `scanview.caddy` nach `/etc/caddy/scanview.caddy` (Betriebsanleitung, Update
+  Schritt 4), benannte Instanz mit `instanz_rendern.py --instanz <name> --port <port> --render-root …` neu rendern
+  und `/etc/caddy/scanview-<name>.caddy` ersetzen. Das Snippet ist vom Betreiber installiert und kommt nicht mit
+  dem Release-Update. Ohne den neuen Zweig `handle /plan` fällt `/plan` auf das Portal zurück und zeigt einen
+  Betreiberhinweis mit diesen Schritten statt der Karte. Prüfen: `caddy-pruefen.sh` Punkt 6e. 2D-Ansichten kommen nur mit einem neu
+  bereitgestellten oder per `paket-bereitstellen.sh --ersetzen` getauschten Paket auf den Host; Orthofotos vor der
+  Freigabe sichten, ein später hinzugefügtes Orthofoto erst nach Zurücknehmen und neuem Freigeben sichtbar.
+- MCP-Server: opentelemetry-api 1.45.1 → 1.45.2 (transitiv über mcp, ohne SDK) behebt CVE-2026-126360 /
+  GHSA-mf5v-w3w3-f6cg (mittel): quadratische Laufzeit beim Parsen eines langen `traceparent`, den mcp aus `_meta`
+  jeder Anfrage liest (Denial of Service). Betroffen: MCP-Server bis 0.12.6. Betreiber: keine Maßnahme außer dem
+  Update.
+
 ## [0.12.6] – 2026-11-18
 
 Kleines Vorbereitungs-Release: Der Prüfer auf dem Zielhost kennt jetzt das kommende Release-Manifest `/4`, mit dem

@@ -6,9 +6,11 @@ import copy
 import json
 import os
 import resource
+import shutil
 import sys
+import tempfile
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -21,6 +23,8 @@ from scipy.spatial import cKDTree
 
 from ..mesh_source import Mesh, read_mesh
 from ..mesh_stages import compact
+from ..quellrahmen import Quellrahmen, lies_optional
+from .auslagern import Knoten, Quelle, ply_auslagerbar
 from .backen import backen
 from .glb import rundung, schreiben
 from .parallel import Auftraege, Nachvereinfachung, texturauftrag
@@ -28,6 +32,8 @@ from .projektion import _ObereDistanz
 from .texturen import BildCache, Insel, packplan, vorbereiten, zuschneiden
 
 _SLOPPY = -1  # Kennung der Clustering-Stufe, keine meshoptimizer-Option
+# Binäres PLY darüber wird ausgelagert; zugleich die größte Blockgröße im Speicher.
+AUSLAGERN_AB = 4_000_000
 
 
 def _komponenten(mesh: Mesh) -> tuple[np.ndarray, np.ndarray]:
@@ -414,6 +420,21 @@ def _blattplan(
     return inner, leaf_plan, texture_overflow
 
 
+def _kinder(part: Mesh | Knoten, blockgrenze: int) -> Iterator[Mesh | Knoten]:
+    """Räumliche Hälften nacheinander: Median der Schwerpunkte, stabile Reihenfolge.
+
+    Ausgelagerte Knoten teilen in Stücken und liefern dieselben Hälften (``auslagern``)."""
+    if isinstance(part, Knoten):
+        yield from part.teilen(blockgrenze)
+        return
+    centers = part.positions[part.triangles].mean(axis=1)
+    axis = int(np.argmax(np.ptp(centers, axis=0)))
+    # Median und stabiler Tie-Break: auch identische Schwerpunkte terminieren.
+    order = np.argsort(centers[:, axis], kind="stable")
+    for selected in np.array_split(order, 2):
+        yield compact(part, part.triangles[selected], part.materials[selected])
+
+
 def _knoten(
     low: np.ndarray, high: np.ndarray, origin: np.ndarray, parent_origin: np.ndarray,
     root: bool, error: float, uri: str, children: list[dict[str, Any]],
@@ -442,35 +463,35 @@ def _hierarchie(
     ausgabe: Path, cache: BildCache, auftraege: Auftraege, jobs: int,
     max_dreiecke: int, blatt_dreiecke: int, blatt_texel: int, packen: bool,
     pending: list[tuple[dict[str, Any], Any]], pack_plan: list[tuple[str, np.ndarray, bool]],
-    tile_points: list[dict[str, Any]],
+    tile_points: list[dict[str, Any]], blockgrenze: int = 0,
 ) -> Callable[..., tuple[dict[str, Any], Mesh, float]]:
     """Rekursiven Aufbau mit eigener stabiler Kachelnummerierung erzeugen."""
     serial = 0
 
     def bauen(
-        part: Mesh, parent_origin: np.ndarray, root: bool = False
+        part: Mesh | Knoten, parent_origin: np.ndarray, root: bool = False
     ) -> tuple[dict[str, Any], Mesh, float]:
         nonlocal serial
         number = serial
         serial += 1
-        low, high = part.positions.min(axis=0), part.positions.max(axis=0)
+        if isinstance(part, Knoten):
+            # Ausgelagert: stets innerer Knoten (mehr Dreiecke als Blockgrenze ≥ Blattbudget).
+            low, high = part.low, part.high
+            inner, leaf_plan, texture_overflow = True, None, False
+        else:
+            low, high = part.positions.min(axis=0), part.positions.max(axis=0)
+            inner, leaf_plan, texture_overflow = _blattplan(
+                part, cache, blatt_dreiecke, blatt_texel, max_dreiecke,
+            )
+            if inner and len(part.triangles) < 2:
+                raise ValueError("Einzelnes Dreieck überschreitet das Blattbudget")
         origin = (low + high) / 2
         children = []
         child_error = 0.0
-        inner, leaf_plan, texture_overflow = _blattplan(
-            part, cache, blatt_dreiecke, blatt_texel, max_dreiecke,
-        )
         bound_stats: dict[str, Any] = {}
-        if inner and len(part.triangles) < 2:
-            raise ValueError("Einzelnes Dreieck überschreitet das Blattbudget")
         if inner:
-            centers = part.positions[part.triangles].mean(axis=1)
-            axis = int(np.argmax(np.ptp(centers, axis=0)))
-            # Median und stabiler Tie-Break: auch identische Schwerpunkte terminieren.
-            order = np.argsort(centers[:, axis], kind="stable")
             representations = []
-            for selected in np.array_split(order, 2):
-                child = compact(part, part.triangles[selected], part.materials[selected])
+            for child in _kinder(part, blockgrenze):
                 child_node, representation, err = bauen(child, np.zeros(3) if root else origin)
                 children.append(child_node)
                 representations.append(representation)
@@ -483,6 +504,7 @@ def _hierarchie(
             )
             bound, surface_distance, reverse = _lod_fehler(combined, reduced, bound_stats)
         else:
+            assert isinstance(part, Mesh)  # Ausgelagerte Knoten sind nie Blätter.
             reduced, measured = part, 0.0
             bound, surface_distance, reverse = 0.0, 0.0, 0.0
         uri = f"kachel-{number:06d}.glb"
@@ -577,6 +599,14 @@ def _budgets(max_dreiecke: int, blatt_dreiecke: int, blatt_texel: int,
         raise ValueError("Texturcache muss mindestens 0 Bytes haben")
 
 
+def _eingabe_pruefen(eingabe: Path, auslagern_ab: int, blatt_dreiecke: int) -> None:
+    if eingabe.suffix.lower() not in (".obj", ".ply"):
+        raise ValueError("Kacheln unterstützt nur OBJ und PLY in metrischen Projektkoordinaten")
+    # Ausgelagerte Knoten müssen sicher innere Knoten sein (mehr Dreiecke als das Blattbudget).
+    if auslagern_ab < blatt_dreiecke:
+        raise ValueError("auslagern-ab muss mindestens blatt-dreiecke sein")
+
+
 # Billiges Tor gegen die Wolke (--lage-von): Höhenüberlappung und Abstand der Mesh-Mitte (Lage)
 # zur Wolkenhülle. Fängt ein falsches Höhensystem (Quasigeoid rund 40 m) und ein falsches CRS; eine
 # fehlende Lageanpassung im Meterbereich misst erst frameCheck (mesh_frame), der für Kacheln noch
@@ -594,12 +624,16 @@ class Rahmen:
     hoehe: str | None
     cloud: dict[str, Any] | None = None
     matrix: np.ndarray | None = None
+    quellrahmen: Quellrahmen | None = None
 
     def quelloptionen(self) -> dict[str, Any]:
-        """``sourceOptions`` der Ebene wie bei ``add``: Blöcke ``hoehe`` und ``lage``."""
+        """``sourceOptions`` der Ebene wie bei ``add``: Blöcke ``quellrahmen``, ``hoehe``,
+        ``lage``."""
         from .. import hoehen
 
         optionen: dict[str, Any] = {}
+        if self.quellrahmen is not None:
+            optionen["quellrahmen"] = self.quellrahmen.block()
         if self.quelle is not None and self.ziel is not None:
             optionen["hoehe"] = hoehen.quellblock(self.quelle, self.ziel)
         if self.matrix is not None and self.cloud is not None:
@@ -651,6 +685,33 @@ def _rahmen_festlegen(
     if matrix is not None and ohne_lage:
         raise ValueError("--ohne-lage widerspricht dem Paket: die Wolke trägt eine Lagematrix")
     return Rahmen(quelle, ziel, wkt, datum, cloud, matrix)
+
+
+def _rahmen_waehlen(
+    crs: str | None, hoehe: str | None, umrechnen: tuple[str | None, str | None],
+    lage_von: Path | None, ohne_lage: bool, lokal: bool, packen: bool,
+) -> Rahmen:
+    """Rahmenoptionen vor dem Lesen prüfen: ``lokal`` (Etikett ``LOKAL``) oder ein echter Rahmen.
+
+    ``LOKAL`` als Wert (``--crs LOKAL``) bricht hier ab, nicht erst beim Packen nach Stunden.
+    """
+    from .paket import LOKAL, etikett_lokal
+
+    if any(etikett_lokal(w) for w in (crs, hoehe, *umrechnen)):
+        raise ValueError(
+            "LOKAL ist kein Koordinaten- oder Höhensystem; ohne Koordinatensystem: --lokal"
+        )
+    if lokal:
+        if crs or hoehe or umrechnen[0] or umrechnen[1] or lage_von or ohne_lage:
+            raise ValueError(
+                "--lokal schließt --crs, --hoehe, --quell-/--ziel-hoehensystem und --lage-von aus"
+            )
+        return Rahmen(None, None, LOKAL, LOKAL)
+    if packen and (not crs or not (hoehe or umrechnen[0])):
+        raise ValueError(
+            "--packen benötigt --crs und --hoehe oder --quell-hoehensystem (ohne CRS: --lokal)"
+        )
+    return _rahmen_festlegen(crs, hoehe, umrechnen, lage_von, ohne_lage)
 
 
 def _paketrahmen(lage_von: Path, crs: str | None) -> tuple[str, str, dict[str, Any]]:
@@ -709,23 +770,100 @@ def _huellentor(positions: np.ndarray, bounds_world: list[list[float]]) -> None:
         )
 
 
-def _rahmen_angleichen(mesh: Mesh, rahmen: Rahmen) -> Mesh:
-    """Wie ``add_mesh``: erst die Höhe an der Originallage, dann die Lagematrix der Wolke."""
-    from .. import lage
-    from ..mesh_convert import _mesh_hoehe
+def _rahmen_positionen(positions: np.ndarray, crs: str | None, rahmen: Rahmen) -> np.ndarray:
+    """Wie ``add_mesh``: erst Quellrahmen, dann die Höhe an der Originallage, dann die
+    Lagematrix der Wolke.
 
-    mesh = _mesh_hoehe(mesh, rahmen.quelle, rahmen.ziel)
+    Punktweise; der Auslagerungsweg wendet dieselbe Funktion je Lesestück an."""
+    from .. import lage
+    from ..mesh_convert import positions_hoehe
+
+    if rahmen.quellrahmen is not None:
+        positions = rahmen.quellrahmen.anwenden(positions)
+    positions = positions_hoehe(positions, crs, rahmen.quelle, rahmen.ziel)
     if rahmen.matrix is not None:
-        mesh = replace(mesh, positions=lage.wende_an(mesh.positions, rahmen.matrix))
+        positions = lage.wende_an(positions, rahmen.matrix)
+    return positions
+
+
+def _rahmen_angleichen(mesh: Mesh, rahmen: Rahmen) -> Mesh:
+    mesh = replace(mesh, positions=_rahmen_positionen(mesh.positions, mesh.source.crs, rahmen))
     if rahmen.cloud is not None:
         _huellentor(mesh.positions, rahmen.cloud["boundsWorld"])
     return mesh
 
 
+@dataclass(frozen=True)
+class _Eingang:
+    """Was nach dem Lesen gebraucht wird: Wurzel (Mesh oder ausgelagerter Knoten) und Quelle."""
+
+    wurzel: Mesh | Knoten
+    pfad: Path
+    dreiecke: int
+    vertices: int
+
+
+def _lesen(
+    eingabe: Path, crs: str | None, rahmen: Rahmen, auslagern_ab: int, arbeit: Callable[[], Path],
+    protokoll: Callable[..., None], float32_zulassen: bool = False,
+) -> _Eingang:
+    """Kleine Eingaben ganz in den Speicher, große binäre PLY über die Auslagerung."""
+    from ..mesh_source import ply_kopf, resolve_mesh_source
+
+    if eingabe.suffix.lower() == ".obj" and eingabe.stat().st_size > auslagern_ab * 60:
+        protokoll("warnung", warning="Großes OBJ wird vollständig im Speicher gelesen; "
+                  "binäres PLY nutzt die Auslagerung mit begrenztem Speicher")
+    kopf = ply_auslagerbar(eingabe)
+    if kopf is None and eingabe.suffix.lower() == ".ply":
+        # ASCII (Python-Schleife je Zeile, langsam) oder binär ohne feste Dreiecksdatensätze
+        # (angehängte Daten; in einem Zug gelesen): nur der Speicherweg, ganzes Mesh im Speicher.
+        voll = ply_kopf(eingabe)
+        if voll.face_count > auslagern_ab:
+            art, wie = (("ASCII-PLY", "langsam und vollständig") if voll.encoding == "ascii"
+                        else ("PLY ohne feste Dreiecksdatensätze", "vollständig"))
+            protokoll("warnung", warning=f"{art} mit {voll.face_count} Flächen wird {wie} im "
+                      "Speicher gelesen; binäres, trianguliertes PLY nutzt die Auslagerung mit "
+                      "begrenztem Speicher")
+    if kopf is None or kopf.face_count <= auslagern_ab:
+        mesh = _rahmen_angleichen(read_mesh(eingabe, crs=crs, unit="m", up="z",
+                                            float32_zulassen=float32_zulassen), rahmen)
+        return _Eingang(mesh, mesh.source.path, len(mesh.triangles), len(mesh.positions))
+    source = resolve_mesh_source(eingabe, crs, "m", "z")
+    quelle = Quelle(source.path, kopf, source, arbeit(), protokoll, float32_zulassen)
+    huelle = quelle.vorbereiten(lambda p: _rahmen_positionen(p, source.crs, rahmen))
+    if rahmen.cloud is not None:
+        _huellentor(huelle, rahmen.cloud["boundsWorld"])
+    return _Eingang(Knoten.wurzel(quelle, huelle), source.path, kopf.face_count, kopf.vertex_count)
+
+
+AUSLAGERUNG_PRAEFIX = ".kacheln-auslagerung-"
+
+
+def _reste_melden(ort: Path, *, im_ausgabeordner: bool) -> None:
+    """Zwischenstände eines hart abgebrochenen Laufs (SIGKILL, OOM) erkennen und melden.
+
+    Nicht selbst löschen: Unter einem gemeinsamen ``--arbeitsordner`` kann ein zweiter Lauf
+    gerade daran arbeiten, und ob ein Prozess noch lebt, lässt sich am Ordner nicht ablesen.
+    Im Ausgabeordner ist es ein Abbruch (der Ordner wäre ohnehin nicht leer, so mit Grund),
+    in einem eigenen Arbeitsordner eine Warnung (der Lauf kann trotzdem starten)."""
+    if not ort.is_dir():
+        return
+    reste = sorted(p.name for p in ort.glob(f"{AUSLAGERUNG_PRAEFIX}*") if p.is_dir())
+    if not reste:
+        return
+    meldung = (
+        f"Zwischenstände eines abgebrochenen Laufs in {ort}: {', '.join(reste)}; "
+        "löschen (rm -r), sobald kein anderer kacheln-Lauf diesen Ordner nutzt"
+    )
+    if im_ausgabeordner:
+        raise ValueError(meldung)
+    print(f"WARNUNG {meldung}", file=sys.stderr, flush=True)
+
+
 def _packen(
     basis: Path, ausgabe: Path, rahmen: Rahmen,
     auftraege: Auftraege, jobs: int, pack_plan: list[tuple[str, np.ndarray, bool]],
-    tileset: dict[str, Any], mesh: Mesh,
+    tileset: dict[str, Any], eingang: _Eingang,
 ) -> None:
     """Nach der vollständigen Prüffassung packen und einmalig abschließen."""
     from .paket import Packschritt
@@ -751,7 +889,7 @@ def _packen(
             packer.kachel(reference, uri, origin, is_root)
     for future in packed:
         packer.uebernehmen(*future.result())
-    packer.abschliessen(tileset, mesh)
+    packer.abschliessen(tileset, eingang.pfad, eingang.dreiecke)
 
 
 def kacheln(
@@ -769,22 +907,37 @@ def kacheln(
     umrechnen: tuple[str | None, str | None] = (None, None),
     lage_von: Path | None = None,
     ohne_lage: bool = False,
+    quellrahmen: Path | None = None,
+    lokal: bool = False,
+    auslagern_ab: int = AUSLAGERN_AB,
+    arbeitsordner: Path | None = None,
+    float32_zulassen: bool = False,
 ) -> dict[str, Any]:
-    """OBJ räumlich halbieren, dann die Anzeigehierarchie von unten aufbauen.
+    """OBJ oder PLY räumlich halbieren, dann die Anzeigehierarchie von unten aufbauen.
+
+    Binäres PLY mit mehr als ``auslagern_ab`` Dreiecken wird ausgelagert (``auslagern``): Teilen in
+    Stücken, Zwischenstände in einem temporären Ordner unter ``arbeitsordner`` (Standard: Ausgabe),
+    Blöcke bis ``auslagern_ab`` Dreiecke im Speicher. Das Ergebnis gleicht dem Speicherweg.
 
     Nichtleere Ausgabeordner werden abgelehnt. Messpunkte enthalten Wanduhr und
     Prozess-Höchststand (Linux ru_maxrss), keine isolierte Speicherzuweisung.
     ``umrechnen`` (Quell-, Zielhöhensystem) und ``lage_von`` (Paket mit Wolke) bringen das Mesh
     wie ``add`` in den Paketrahmen; ``hoehe`` ist nur das Etikett bereits umgerechneter Quellen.
+    ``quellrahmen`` (JSON, siehe ``quellrahmen``) wirkt davor auf die gelesenen Positionen.
+    ``lokal`` kachelt ohne Koordinatensystem: Paketrahmen ``crs: null``, Ebene und Tileset tragen
+    das feste Etikett ``LOKAL`` (``paket.LOKAL``) als CRS und Höhensystem.
+    ``float32_zulassen``: Float32-PLY mit großen Koordinaten nur mit Warnung statt Abbruch
+    (``mesh_source.pruefe_float32``).
     """
     _budgets(max_dreiecke, blatt_dreiecke, blatt_texel, jobs, textur_cache_bytes)
-    if eingabe.suffix.lower() != ".obj":
-        raise ValueError("Kacheln unterstützt nur OBJ in metrischen Projektkoordinaten")
+    _eingabe_pruefen(eingabe, auslagern_ab, blatt_dreiecke)
+    _reste_melden(arbeitsordner if arbeitsordner is not None else ausgabe,
+                  im_ausgabeordner=arbeitsordner is None)
     if ausgabe.exists() and any(ausgabe.iterdir()):
         raise ValueError("Ausgabeordner muss leer sein")
-    if packen and (not crs or not (hoehe or umrechnen[0])):
-        raise ValueError("--packen benötigt --crs und --hoehe oder --quell-hoehensystem")
-    rahmen = _rahmen_festlegen(crs, hoehe, umrechnen, lage_von, ohne_lage)
+    rahmen = _rahmen_waehlen(crs, hoehe, umrechnen, lage_von, ohne_lage, lokal, packen)
+    if quellrahmen is not None:
+        rahmen = replace(rahmen, quellrahmen=lies_optional(quellrahmen))
     cache = BildCache(textur_cache_bytes if jobs == 1 else 0)
     start = time.monotonic()
     points: list[dict[str, Any]] = []
@@ -801,9 +954,19 @@ def kacheln(
         print(json.dumps(entry, allow_nan=False), file=sys.stderr, flush=True)
 
     auftraege = Auftraege(jobs, textur_cache_bytes // jobs)
+    arbeit: list[Path] = []
+
+    def arbeitsordner_anlegen() -> Path:
+        ort = arbeitsordner if arbeitsordner is not None else ausgabe
+        ort.mkdir(parents=True, exist_ok=True)
+        arbeit.append(Path(tempfile.mkdtemp(prefix=AUSLAGERUNG_PRAEFIX, dir=ort)))
+        return arbeit[-1]
+
     try:
-        mesh = _rahmen_angleichen(read_mesh(eingabe, crs=crs, unit="m", up="z"), rahmen)
-        messen("lesen", triangles=len(mesh.triangles), vertices=len(mesh.positions))
+        eingang = _lesen(eingabe, crs, rahmen, auslagern_ab, arbeitsordner_anlegen, messen,
+                         float32_zulassen)
+        messen("lesen", triangles=eingang.dreiecke, vertices=eingang.vertices,
+               ausgelagert=isinstance(eingang.wurzel, Knoten))
         ausgabe.mkdir(parents=True, exist_ok=True)
         basis = ausgabe
         if packen:
@@ -815,11 +978,11 @@ def kacheln(
 
         bauen = _hierarchie(
             ausgabe, cache, auftraege, jobs, max_dreiecke, blatt_dreiecke, blatt_texel,
-            packen, pending, pack_plan, tile_points,
+            packen, pending, pack_plan, tile_points, auslagern_ab,
         )
 
         try:
-            root, _, error = bauen(mesh, np.zeros(3), root=True)
+            root, _, error = bauen(eingang.wurzel, np.zeros(3), root=True)
             for stats, done in pending:
                 stats.update(done.result())
         except Nachvereinfachung as exc:
@@ -841,9 +1004,9 @@ def kacheln(
             cache = BildCache(textur_cache_bytes)
             bauen = _hierarchie(
                 ausgabe, cache, auftraege, jobs, max_dreiecke, blatt_dreiecke, blatt_texel,
-                packen, pending, pack_plan, tile_points,
+                packen, pending, pack_plan, tile_points, auslagern_ab,
             )
-            root, _, error = bauen(mesh, np.zeros(3), root=True)
+            root, _, error = bauen(eingang.wurzel, np.zeros(3), root=True)
         for entry in tile_points:
             texture_stats = entry.pop("textureResult")
             completed = texture_stats.pop("completedMonotonic")
@@ -867,11 +1030,11 @@ def kacheln(
         }
         (ausgabe / "tileset.json").write_text(json.dumps(tileset, indent=2, allow_nan=False))
         if packen:
-            _packen(basis, ausgabe, rahmen, auftraege, jobs, pack_plan, tileset, mesh)
+            _packen(basis, ausgabe, rahmen, auftraege, jobs, pack_plan, tileset, eingang)
         auftraege.schliessen()
-        messen("fertig", triangles=len(mesh.triangles), tiles=len(tile_points))
+        messen("fertig", triangles=eingang.dreiecke, tiles=len(tile_points))
         report = {
-            "measurements": points, "sourceTriangles": len(mesh.triangles),
+            "measurements": points, "sourceTriangles": eingang.dreiecke,
             "tiles": len(tile_points), "sourceOptions": rahmen.quelloptionen(),
         }
         (ausgabe / "kacheln-log.json").write_text(json.dumps(report, indent=2, allow_nan=False))
@@ -879,3 +1042,5 @@ def kacheln(
     finally:
         auftraege.schliessen()
         cache.schliessen()
+        for ordner in arbeit:
+            shutil.rmtree(ordner, ignore_errors=True)

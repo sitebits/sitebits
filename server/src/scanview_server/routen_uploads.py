@@ -61,7 +61,8 @@ NICHT_MEHR_OFFEN = "Der Import ist schon beendet."
 DEFEKT = "Die Upload-Ablage ist beschädigt – den Upload löschen und neu beginnen."  # noqa: RUF001
 EINE_DATEI = "Für ein neues Projekt aus {art} genau eine Datei hochladen ({endungen})."
 EINE_DATEI_NOCH_NICHT = " Texturierte Meshes und Ordner nimmt der Import noch nicht an."
-IMPORT_ART = {"neu_wolke": "einer Punktwolke", "neu_mesh": "Mesh", "neu_splats": "Splats"}
+IMPORT_ART = {"neu_wolke": "einer Punktwolke", "neu_mesh": "Mesh",
+              "neu_splats": "einem Gaussian Splat"}
 
 
 class DateiIn(BaseModel):

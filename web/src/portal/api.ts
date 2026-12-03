@@ -18,6 +18,8 @@ export type Projekt = {
   draufsicht: boolean;
   /** Vorschaubild `vorschau.webp` im Paket (beliebige Ansicht); sonst zeigt die Karte die Draufsicht. */
   vorschau?: boolean;
+  /** Paket hat 2D-Ansichten (ansichten2d.json; experimentell); fehlt bei älteren Servern (dann keine). */
+  ansichten2d?: boolean;
   rolle: PortalRolle;
   /** Optimistische Sperre der Metadaten: beim PATCH mitschicken, 0 = nie geändert. */
   version: number;

@@ -399,17 +399,21 @@ def bau_umgebung(ordner: Path) -> dict[str, str]:
 
 def ausfuehren(
     befehl: list[str], regel: str, *, cwd: Path | None = None,
-    umgebung: dict[str, str] | None = None,
+    umgebung: dict[str, str] | None = None, timeout: float | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Befehl ohne Shell ausführen; Exit ≠ 0 oder fehlendes Programm → `NachweisFehler(regel)`
     mit dem Ende von stderr. `cwd` setzt das Arbeitsverzeichnis (z. B. für `npm` in einem
     Worktree), Standard ist das Arbeitsverzeichnis des Aufrufers. `umgebung` ersetzt die
     Umgebung vollständig; Standard ist `gefilterte_umgebung()`. Ausgaben werden als UTF-8
-    gelesen (unabhängig von der Locale)."""
+    gelesen (unabhängig von der Locale). `timeout` (Sekunden, Standard: keine Frist) beendet
+    einen hängenden Befehl → `NachweisFehler(regel)`."""
     try:
         ergebnis = subprocess.run(befehl, capture_output=True, text=True, encoding="utf-8",
                                   errors="replace", check=False, cwd=cwd,
-                                  env=gefilterte_umgebung() if umgebung is None else umgebung)
+                                  env=gefilterte_umgebung() if umgebung is None else umgebung,
+                                  timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise NachweisFehler(regel, f"{befehl[0]} nach {timeout} s abgebrochen (Frist)") from None
     except OSError as e:
         raise NachweisFehler(regel, f"{befehl[0]} nicht ausführbar: {e.strerror}") from None
     if ergebnis.returncode != 0:

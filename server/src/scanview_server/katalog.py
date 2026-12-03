@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import genauigkeit, koordinaten
+from . import ansichten2d, genauigkeit, koordinaten
 
 log = logging.getLogger("scanview.katalog")
 PROJECT_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
@@ -45,6 +45,10 @@ class Karte:
     # Vorschaubild der Projektkarte (`vorschau.webp` neben project.json, beliebige Ansicht); fehlt
     # es, zeigt das Portal die Draufsicht. Bewusst nicht topview.png: das ist die Minikarte.
     vorschau: bool = False
+    # 2D-Ansichten (experimentell): Link „2D-Ansichten“ der Projektkarte nach derselben Regel wie
+    # das Viewer-Menü (ansichten2d.link_zeigen: Hinweis in project.json und gültiger Deskriptor mit
+    # mindestens einem Blatt). Den Inhalt liest paket.ansichten2d.
+    ansichten2d: bool = False
 
 
 class PaketFehler(Exception):
@@ -122,6 +126,7 @@ def _karte(d: Path) -> Karte:
         groesse_bytes=_groesse_ohne_links(d),
         draufsicht=bool(topview) and (d / "topview.png").is_file(),
         vorschau=(d / VORSCHAU).is_file(),
+        ansichten2d=ansichten2d.link_zeigen(d, m),
         revision=revision,
         genauigkeit=genauigkeit.ebenen(layers),
     )

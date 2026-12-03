@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import re
 import resource
 import shutil
 import sys
@@ -28,14 +29,55 @@ from .mesh_stages import degenerate_mask, remove_degenerate, simplify_with_repor
 from .mesh_textures import encode_texture
 from .mesh_verify import verify_mesh
 from .point_source import _same_crs
+from .quellrahmen import Quellrahmen, lies_optional, up_ausschliessen
 
 # Mobilstufe für Handys: Safari auf dem iPhone beendet den Tab an einer Vollstufe mit
 # 4096-px-UASTC-Texturen. Gleiches Format wie model.glb, aber ETC1S und höchstens 2048 px.
 MOBIL_MAX_PX = 2048
 MOBIL_KODIERUNG = "etc1s"
 MOBIL_WARNGRENZE_BYTES = 100 * 1024 * 1024
-MOBIL_URL = "layers/mesh/mobile.glb"
 MOBIL_DREIECKE = 400000
+
+# Ebenen-ID wie im Viewer (web/src/manifest.ts, LAYER_ID_RE); alle Pfade der Ebene leiten sich
+# aus ihr ab, nie aus Zeichenketten im Manifest. Standard "mesh": bestehende Aufrufe bleiben gleich.
+EBENEN_ID_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
+STANDARD_EBENE = "mesh"
+
+
+def ebenen_id(ebene: str) -> str:
+    """Ebenen-ID prüfen (Viewer-Regel), bevor ein Pfad daraus wird."""
+    if not isinstance(ebene, str) or EBENEN_ID_RE.fullmatch(ebene) is None:
+        raise ValueError(
+            f"Ungültige Ebenen-ID {ebene!r}: Kleinbuchstaben, Ziffern und Bindestrich, "
+            "höchstens 32 Zeichen, beginnt mit Buchstabe oder Ziffer"
+        )
+    return ebene
+
+
+def ebenen_ordner(ebene: str) -> str:
+    """Paketrelativer Ordner einer Mesh-Ebene: ``layers/<id>``."""
+    return f"layers/{ebenen_id(ebene)}"
+
+
+def ebenen_titel(titel: str | None) -> str | None:
+    """Anzeigename der Ebene: 1 bis 120 druckbare Zeichen (wie ``convert --titel``)."""
+    if titel is None:
+        return None
+    t = titel.strip()
+    if not 0 < len(t) <= 120 or not t.isprintable():
+        raise ValueError("Titel muss 1 bis 120 druckbare Zeichen haben")
+    return t
+
+
+def mobil_url(ebene: str = STANDARD_EBENE) -> str:
+    return f"{ebenen_ordner(ebene)}/mobile.glb"
+
+
+def bericht_url(ebene: str = STANDARD_EBENE) -> str:
+    return f"{ebenen_ordner(ebene)}/conversion-report.json"
+
+
+MOBIL_URL = mobil_url()
 
 
 def stage_mesh(
@@ -100,7 +142,7 @@ def mobil_felder(
     size: int,
 ) -> None:
     """Datenvertrag der Mobilstufe in die Mesh-Ebene schreiben (der Viewer lädt sie auf Touch)."""
-    layer["mobileUrl"] = MOBIL_URL
+    layer["mobileUrl"] = mobil_url(layer["id"])
     layer["mobileSizeBytes"] = size
     layer["mobileTriangleCount"] = info["erreicht"]
     layer.setdefault("stufen", {})["mobile"] = info
@@ -123,9 +165,13 @@ def prepare_layer(
     vorschau_dreiecke: int,
     toleranz_m: float,
     mobil_dreiecke: int = 0,
+    *,
+    ebene: str = STANDARD_EBENE,
+    titel: str | None = None,
 ) -> dict[str, Any]:
     t0 = time.monotonic()
-    dest = work / "layers/mesh"
+    ordner = ebenen_ordner(ebene)
+    dest = work / ordner
     dest.mkdir(parents=True)
     clean_source, source_removal = remove_degenerate(source)
 
@@ -174,12 +220,12 @@ def prepare_layer(
     lo, hi = full.positions.min(axis=0).tolist(), full.positions.max(axis=0).tolist()
     flat_stats = [r for stage in texture_stats.values() for r in stage]
     layer: dict[str, Any] = {
-        "id": "mesh",
+        "id": ebene,
         "kind": "mesh",
-        "title": src.path.stem,
+        "title": src.path.stem if titel is None else titel,
         "format": "gltf",
-        "url": "layers/mesh/model.glb",
-        "previewUrl": "layers/mesh/preview.glb",
+        "url": f"{ordner}/model.glb",
+        "previewUrl": f"{ordner}/preview.glb",
         "previewColor": "vertex",
         "triangleCount": full_info["erreicht"],
         "degenerateRemoval": removals,
@@ -222,7 +268,7 @@ def prepare_layer(
             "scaleSource": f"unit:{src.unit_from}",
         },
         "frameCheck": None,
-        "verify": {"ok": False, "report": "layers/mesh/conversion-report.json"},
+        "verify": {"ok": False, "report": bericht_url(ebene)},
         "conversion": {
             "seconds": time.monotonic() - t0,
             "containerPeakRssMb": max((r["peakRssMb"] for r in flat_stats), default=0),
@@ -245,6 +291,17 @@ def prepare_layer(
 
 # Ausdehnungstoleranz höchstens 0,5 m: Ein fehlender Gebäudeteil verändert die Ausdehnung um Meter.
 AUSDEHNUNG_MAX_MM = 500.0
+
+
+def nur_deckend(mesh: Mesh) -> None:
+    """Scan-Meshes bleiben deckend: Durchsichtigkeit auf einer gemessenen Oberfläche ließe sie wie
+    ein Planmodell wirken und verdeckte nichts mehr (ADR 0019). Nur ``add --planmodell``
+    übernimmt ``alphaMode: BLEND``."""
+    if mesh.alphas is not None and any(a < 1 for a in mesh.alphas):
+        raise ValueError(
+            "glTF: transparente Materialien (alphaMode BLEND) nur für Planmodelle "
+            "(add --planmodell); Scan-Meshes deckend exportieren"
+        )
 
 
 def _options(
@@ -270,6 +327,35 @@ def _mesh_hoehe(source: Mesh, quelle: str | None, ziel: str | None) -> Mesh:
                                                     quelle, ziel))
 
 
+def _mesh_quellrahmen(source: Mesh, rahmen: Quellrahmen | None) -> Mesh:
+    """Quellrahmen auf die gelesenen Positionen, vor Höhe und Lage (``quellrahmen``)."""
+    if rahmen is None:
+        return source
+    return replace(source, positions=rahmen.anwenden(source.positions))
+
+
+def quellrahmen_vermerken(layer: dict[str, Any], rahmen: Quellrahmen | None) -> None:
+    """Block in ``sourceOptions``; ein Maßstab ungleich 1 ist eine Annahme: Modellmaß."""
+    if rahmen is None:
+        return
+    layer["sourceOptions"]["quellrahmen"] = rahmen.block()
+    if not rahmen.massstab_belegt:
+        layer["provenance"]["scaleVerified"] = False
+        layer["provenance"]["scaleSource"] = "quellrahmen"
+def _quellvermerke(
+    layer: dict[str, Any], hoehe: tuple[str | None, str | None],
+    cloud_mit_lage: dict[str, Any] | None, float32_zulassen: bool,
+) -> None:
+    """Was vor der Umwandlung auf die Quelle wirkte, vermerken; verify wendet es erneut an."""
+    quelle, ziel = hoehe
+    if quelle is not None and ziel is not None:
+        layer["sourceOptions"]["hoehe"] = hoehen.quellblock(quelle, ziel)
+    if cloud_mit_lage is not None:
+        layer["sourceOptions"]["lage"] = copy.deepcopy(cloud_mit_lage["sourceOptions"]["lage"])
+    if float32_zulassen:
+        layer["sourceOptions"]["float32Zulassen"] = True
+
+
 def convert_mesh(
     path: Path,
     pkg: Path,
@@ -281,12 +367,20 @@ def convert_mesh(
     toleranz: float = 10,
     hoehe: tuple[str | None, str | None] = (None, None),
     mobil_dreiecke: int = MOBIL_DREIECKE,
+    quellrahmen: Path | None = None,
+    float32_zulassen: bool = False,
 ) -> dict[str, Any]:
     _options(dreiecke, vorschau_dreiecke, toleranz, mobil_dreiecke)
+    up_ausschliessen(up, quellrahmen)
     if pkg.exists():
         raise FileExistsError(f"Paket existiert bereits: {pkg}")
     quelle, ziel = hoehen.festlegen(*hoehe)
-    source = _mesh_hoehe(read_mesh(path, crs, unit, up), quelle, ziel)
+    rahmen = lies_optional(quellrahmen)
+    source = _mesh_quellrahmen(
+        read_mesh(path, crs, unit, up, float32_zulassen=float32_zulassen), rahmen
+    )
+    source = _mesh_hoehe(source, quelle, ziel)
+    nur_deckend(source)
     lo, hi = source.positions.min(axis=0), source.positions.max(axis=0)
     origin = np.asarray(compute_origin(lo.tolist(), hi.tolist()), dtype=np.float64)
     pkg.parent.mkdir(parents=True, exist_ok=True)
@@ -294,8 +388,8 @@ def convert_mesh(
     try:
         layer = prepare_layer(source, work, origin, dreiecke, vorschau_dreiecke,
                               toleranz / 1000, mobil_dreiecke)
-        if quelle is not None and ziel is not None:
-            layer["sourceOptions"]["hoehe"] = hoehen.quellblock(quelle, ziel)
+        _quellvermerke(layer, (quelle, ziel), None, float32_zulassen)
+        quellrahmen_vermerken(layer, rahmen)
         manifest = {
             "schemaVersion": 2,
             "projectId": pkg.name,
@@ -317,7 +411,7 @@ def convert_mesh(
                 "distance": float(np.linalg.norm(hi - lo)),
             },
         }
-        report = verify_mesh(path, work, source, manifest)
+        report = verify_mesh(path, work, source, manifest, ebene=STANDARD_EBENE)
         if not report["ok"]:
             raise ValueError(f"Mesh-verify fehlgeschlagen: {json.dumps(report)}")
         layer["verify"]["ok"] = True
@@ -377,10 +471,22 @@ def add_mesh(
     rahmen_ohne_klassen: tuple[int, ...] = (),
     ausdehnung_toleranz: float | None = None,
     mobil_dreiecke: int = MOBIL_DREIECKE,
+    quellrahmen: Path | None = None,
+    ebene: str = STANDARD_EBENE,
+    titel: str | None = None,
+    float32_zulassen: bool = False,
 ) -> dict[str, Any]:
-    from .mesh_frame import frame_check, grenzen_pruefen
+    from .mesh_frame import (
+        frame_check,
+        grenzen_pruefen,
+        selbstbezug_kennzeichnen,
+        wolken_einheit,
+    )
 
+    ordner = ebenen_ordner(ebene)
+    titel = ebenen_titel(titel)
     _options(dreiecke, vorschau_dreiecke, toleranz, mobil_dreiecke)
+    up_ausschliessen(up, quellrahmen)
     grenzen_pruefen(rahmen_grenzen)
     if ausdehnung_toleranz is not None and not 0 < ausdehnung_toleranz <= AUSDEHNUNG_MAX_MM:
         raise ValueError(f"--ausdehnung-toleranz muss in (0, {AUSDEHNUNG_MAX_MM:g}] mm liegen")
@@ -390,14 +496,22 @@ def add_mesh(
     original = read_manifest(pkg)
     if original.get("schemaVersion") != 2:
         raise ValueError("add benötigt Schema 2; Paket zuerst explizit migrieren")
-    if any(lay.get("kind") == "mesh" or lay.get("id") == "mesh" for lay in original["layers"]):
-        raise ValueError("Mesh-Ebene existiert bereits")
-    if (pkg / "layers/mesh").exists():
-        raise FileExistsError("layers/mesh existiert bereits")
+    # Bestand über die ID: weitere Mesh-Ebenen sind erlaubt, eine belegte ID oder ein belegter
+    # Ordner nicht (gleich welcher Art die vorhandene Ebene ist).
+    if any(lay.get("id") == ebene for lay in original["layers"]):
+        raise ValueError(f"Ebene {ebene} existiert bereits")
+    if (pkg / ordner).exists() or (pkg / ordner).is_symlink():
+        raise FileExistsError(f"{ordner} existiert bereits")
     cloud = cloud_of(original)
     quelle, ziel = _add_hoehe(hoehe, original["frame"]["crs"].get("verticalDatum"))
-    source = _mesh_hoehe(read_mesh(path, crs, unit, up), quelle, ziel)
-    # Wie bei Fotos und Panoramen: erst Höhe, dann die Lagematrix der Wolke (frameCheck belegt es).
+    quell_rahmen = lies_optional(quellrahmen)
+    source = _mesh_quellrahmen(
+        read_mesh(path, crs, unit, up, float32_zulassen=float32_zulassen), quell_rahmen
+    )
+    source = _mesh_hoehe(source, quelle, ziel)
+    nur_deckend(source)
+    # Wie bei Fotos und Panoramen: erst Quellrahmen und Höhe, dann die Lagematrix der Wolke
+    # (frameCheck belegt es).
     lagematrix = lage.aus_paket(cloud)
     if lagematrix is not None:
         source = replace(source, positions=lage.wende_an(source.positions, lagematrix))
@@ -405,18 +519,17 @@ def add_mesh(
         raise ValueError("Mesh-CRS widerspricht dem Paketrahmen")
     if original["frame"]["unit"] != "m":
         raise ValueError("Paketeinheit muss metrisch sein")
-    declared_unit = cloud.get("sourceOptions", {}).get("unit", "m")
-    if declared_unit != source.source.unit:
+    # Aus einem Mesh abgeleitete Wolke (wolke-aus-mesh): die Einheit steht bei ihrer Quelle.
+    if wolken_einheit(cloud) != source.source.unit:
         raise ValueError("Quelleneinheiten von Mesh und Punktwolke widersprechen sich")
     origin = np.array(origin_of(original), dtype=np.float64)
     work = Path(tempfile.mkdtemp(prefix=".mesh-", dir=pkg))
     try:
         layer = prepare_layer(source, work, origin, dreiecke, vorschau_dreiecke,
-                              toleranz / 1000, mobil_dreiecke)
-        if quelle is not None and ziel is not None:
-            layer["sourceOptions"]["hoehe"] = hoehen.quellblock(quelle, ziel)
-        if lagematrix is not None:
-            layer["sourceOptions"]["lage"] = copy.deepcopy(cloud["sourceOptions"]["lage"])
+                              toleranz / 1000, mobil_dreiecke, ebene=ebene, titel=titel)
+        _quellvermerke(layer, (quelle, ziel), cloud if lagematrix is not None else None,
+                       float32_zulassen)
+        quellrahmen_vermerken(layer, quell_rahmen)
         if ausdehnung_toleranz is not None:
             # Eigene, ausdrücklich gesetzte Ausdehnungsgrenze; vermerkt, verify liest sie.
             layer["sourceOptions"]["ausdehnungToleranzM"] = ausdehnung_toleranz / 1000
@@ -427,9 +540,12 @@ def add_mesh(
         )
         # Beide Tore rechnen, dann einmal mit beiden Berichten abbrechen (ein Lauf, alle Zahlen).
         # verify ohne frameCheck in der Ebene: die Wolke nicht ein zweites Mal lesen.
-        report = verify_mesh(path, work, source, manifest, point_pkg=pkg)
+        # Ebene ausdrücklich: das Paket kann schon andere Mesh- oder Kachelebenen tragen.
+        report = verify_mesh(path, work, source, manifest, point_pkg=pkg, ebene=ebene)
+        # Wolke aus genau diesem Mesh abgetastet: Werte bleiben sichtbar, als Selbstbezug markiert.
+        selbstbezug_kennzeichnen(rahmen, cloud, layer["source"]["sha256"])
         layer["frameCheck"] = report["frameCheck"] = rahmen
-        bericht = work / "layers/mesh/conversion-report.json"
+        bericht = work / bericht_url(ebene)
         bericht.write_text(json.dumps(report, indent=2, ensure_ascii=False, allow_nan=False))
         fehler = [
             f"frameCheck fehlgeschlagen: {rahmen}" if not rahmen["ok"] else "",
@@ -449,7 +565,7 @@ def add_mesh(
         (pkg / "layers").mkdir(exist_ok=True)
         manifest_tmp = work / "project.json"
         manifest_tmp.write_text(json.dumps(manifest, indent=2, ensure_ascii=False, allow_nan=False))
-        os.rename(work / "layers/mesh", pkg / "layers/mesh")
+        os.rename(work / ordner, pkg / ordner)
         os.replace(manifest_tmp, pkg / "project.json")
         return manifest
     finally:

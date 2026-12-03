@@ -13,7 +13,7 @@ import type { LayerEntry, LayerRegistry } from './layers';
 import { MESH_FLAECHEN } from './meshMath';
 import type { MeshFlaeche } from './meshMath';
 
-const KIND_LABEL: Record<string, string> = { pointcloud: 'Punktwolke', panoramas: 'Standpunkte', mesh: 'Mesh', 'mesh-tiles': 'Mesh (gekachelt)', splats: 'Sichtschicht', images: 'Fotos' };
+const KIND_LABEL: Record<string, string> = { pointcloud: 'Punktwolke', panoramas: 'Standpunkte', mesh: 'Mesh', 'mesh-tiles': 'Mesh (gekachelt)', splats: 'Gaussian Splat', images: 'Fotos' };
 const artLabel = (kind: string): string => KIND_LABEL[kind] ?? 'nicht unterstützt';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string): HTMLElementTagNameMap[K] => {
@@ -62,8 +62,8 @@ function buildRow(reg: LayerRegistry, e: LayerEntry, keyNumber: number | null): 
   let shade: HTMLInputElement | null = null;
   let flaeche: HTMLSelectElement | null = null;
   let draht: HTMLInputElement | null = null;
-  if (e.kind === 'mesh' && e.supported) {
-    // Darstellung wie Sketchfab: Fläche (Textur/Grau/Normalen/Aus) und Drahtgitter darüber.
+  if ((e.kind === 'mesh' || e.kind === 'mesh-tiles') && e.supported) {
+    // Darstellung wie Sketchfab: Fläche (Textur/Grau/Normalen/Aus) und Drahtgitter darüber — gekachelt dieselben Schalter.
     const zeile = el('span'); zeile.className = 'sv-ebene-schalter';
     const fl = el('label', 'Fläche ');
     flaeche = el('select');

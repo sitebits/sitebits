@@ -30,6 +30,14 @@ status_code_conformance = "Bis C1 (7cfc6c9) beschrieb die OpenAPI je Operation n
 positive_data_acceptance = "Der Dienst prüft Eingaben strenger als das Schema (E-Mail-Form, Namenslänge, Projekt-ID-Muster) und antwortet dann mit 422; schemakonforme, aber fachlich ungültige Daten abzulehnen ist gewollt — Dokumentationslücke, erfasst als Befund B-FUZZ-3"
 allow_header_conformance = "405-Antworten tragen keinen Allow-Kopf (Starlette-Fehlerpfad des Dienstes); kein Sicherheitsbezug, erfasst als Befund B-FUZZ-3"
 
+# Dokumentablage je Projekt (experimentell, 0.13): die vier Operationen unter
+# /api/v1/projekte/{pid}/dokumente laufen ohne Ausschluss mit. Sie hängen nicht vom Jobläufer ab
+# (die Wegwerf-Instanz kennt sie), Ablegen und Entfernen beenden keine Anmeldung, und der Upload
+# nimmt einen rohen Körper ohne Schema an: zufällige oder leere Körper enden in 415 bzw. 422
+# (Signatur), nicht in 5xx. Gültige Dateien baut Schemathesis ohne Körperschema nicht; Ablage,
+# Grenzen und Rechte prüfen die Negativtests NT-DOKUMENT (server/tests/test_dokumente_api.py).
+# Nicht lokal gelaufen (braucht Wegwerf-Instanz hinter Caddy): Nachweis in der Release-Stufe.
+
 # Operationen, die die eigene Anmeldung des Laufs beenden würden (Ergebnis danach ungültig):
 # ermittelt aus der OpenAPI des Admins (Probe 29.09.: `abmelden-ueberall` auf die eigene uid
 # beendete die Admin-Sitzung mitten im Lauf).

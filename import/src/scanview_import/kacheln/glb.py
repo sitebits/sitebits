@@ -5,6 +5,7 @@ from pathlib import Path
 import numpy as np
 import pygltflib as g
 
+from ..farbraum import srgb_to_linear
 from ..mesh_gltf import save_glb_document
 from ..mesh_source import Mesh
 
@@ -62,8 +63,12 @@ def schreiben(
             np.asarray(mesh.uv, dtype="<f4"), "VEC2", g.FLOAT, g.ARRAY_BUFFER
         )
     if mesh.colors is not None and not all(int(m) in textures for m in np.unique(mesh.materials)):
+        # COLOR_0 ist linear (glTF 2.0), Mesh.colors sRGB; Float braucht keine 16-Bit-Abwägung.
         attrs.COLOR_0 = attribute(
-            np.asarray(mesh.colors, dtype="<f4"), "VEC3", g.FLOAT, g.ARRAY_BUFFER
+            np.asarray(srgb_to_linear(np.clip(mesh.colors[:, :3], 0, 1)), dtype="<f4"),
+            "VEC3",
+            g.FLOAT,
+            g.ARRAY_BUFFER,
         )
     images, texs, mats, primitives = [], [], [], []
     for material in np.unique(mesh.materials):

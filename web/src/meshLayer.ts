@@ -1,24 +1,24 @@
 // Meshes liegen unter threeObjects und brauchen deshalb ein eigenes Budget und Ressourcen-Lebenszyklus.
 import {
-  AmbientLight, Box3, BufferAttribute, BufferGeometry, CompressedTexture, DirectionalLight, Group,
+  AmbientLight, Box3, BufferAttribute, BufferGeometry, CompressedTexture, DirectionalLight, DoubleSide, Group,
   LineBasicMaterial, LineSegments, Material, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshNormalMaterial,
   Object3D, Texture,
 } from 'three';
 import { ktx2EingebettetPlugin } from './ktx2Eingebettet';
 import { vormerkenMeshFeatureEdges } from './meshPickMath';
-import type { Plane } from 'three';
+import type { Plane, Side } from 'three';
 import type Instance from '@giro3d/giro3d/core/Instance.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { MeshHandle } from './layers';
 import type { MeshLayer, Vec3 } from './manifest';
-import { resolveUrl } from './manifest';
+import { istPlanmodell, resolveUrl } from './manifest';
 import { GRENZEN } from './geraet';
 import { sonnenMaterial } from './sonneSchatten';
 import type { SchattenUniform } from './sonneSchatten';
-import { drahtBytes, drahtIndex, leseBegrenzt, MeshDateiZuGross, meshRootTransform, mipsVerwerfen, shouldLoadFull, stageBytes } from './meshMath';
-import type { MeshFlaeche, MeshSicht } from './meshMath';
+import { DRAHT_DECKKRAFT, DRAHT_FARBE, drahtBytes, drahtIndex, GRAU, leseBegrenzt, materialDeckkraft, materialWahl, MeshDateiZuGross, meshRootTransform, mipsVerwerfen, quellAlpha, shouldLoadFull, stageBytes } from './meshMath';
+import type { MeshFlaeche, MeshSicht, QuellAlpha } from './meshMath';
 
 /** 'mobil' = Mobilstufe statt Vollstufe (Touch-Geräte): gezeichnet und verdeckend, aber kein Messfang — vereinfacht. */
 export type MeshStage = 'none' | 'preview' | 'mobil' | 'full';
@@ -29,9 +29,6 @@ export type MeshFailure = 'not-ktx2' | 'no-compressed-texture-support' | 'budget
  *  („Schattierung“) wirkt auf die Textur; Grau ist immer beleuchtet (sonst eine flache Silhouette). Ohne Normalen im
  *  Paket schattieren Grau/Normalen flach im Shader — kein Zusatzspeicher, auch bei 4 Mio. Dreiecken. */
 export type { MeshFlaeche };
-const GRAU = 0xb8bcc0;
-const DRAHT_FARBE = 0x8fa3b3;
-const DRAHT_DECKKRAFT = 0.35;
 
 const dreieckeVon = (g: BufferGeometry): number => Math.floor((g.index?.count ?? g.attributes.position?.count ?? 0) / 3);
 export interface MeshLayerHandle extends MeshHandle {
@@ -45,6 +42,8 @@ export interface MeshLayerHandle extends MeshHandle {
   readonly shading: boolean;
   readonly flaeche: MeshFlaeche;
   readonly draht: boolean;
+  /** Planmodell (provenance.kind 'design', ADR 0019): gezeichnet, aber nie gemessen, gefangen oder als Tiefe genutzt. */
+  readonly planmodell: boolean;
   readonly pickMeshes: readonly Mesh[];
   /** Was gerade sichtbar gezeichnet wird (Vorschau oder Vollstufe) — verdeckt, misst aber nie. */
   readonly occluderMeshes: readonly Mesh[];
@@ -76,6 +75,15 @@ interface GltfJson {
 const isMesh = (o: Object3D): o is Mesh<BufferGeometry, Material | Material[]> => o instanceof Mesh;
 class MeshTextureError extends Error {}
 class MeshBudgetError extends Error {}
+
+/**
+ * Seite des Ersatzmaterials. Scan-Meshes sind oft nur einseitig rekonstruiert (dünne Gitter, Laub, Wände von einer
+ * Seite gescannt): durch Öffnungen sieht man die Rückseite der gegenüberliegenden Fläche, die mit Rückseitenausschluss
+ * fehlte (Hintergrund statt Fläche). Deshalb immer doppelseitig — auch wenn das glTF (fremde Datei, Vorschau ohne
+ * GPU-Kompression, deren Materialien glbOhneTexturen ersetzt) es nicht erklärt. Planmodelle sind konstruiert und
+ * geschlossen: dort gilt, was das glTF sagt. Strahltest (meshStrahl) liest dieselbe Seite, trifft also, was zu sehen ist.
+ */
+export const meshSeite = (planmodell: boolean, quelle: Side): Side => (planmodell ? quelle : DoubleSide);
 
 /** Vor GLTFLoader prüfen: PNG/JPEG benötigen blob:-Bilder, die die CSP bewusst nicht erlaubt. */
 export function prepareMeshGlb(buffer: ArrayBuffer, withoutTextures = false): ArrayBuffer {
@@ -149,6 +157,22 @@ function lightsFor(instance: Instance, position: Vec3, rotationX: number): Licht
   }
   return l;
 }
+/** Anteil einer weiteren Ebene (Kacheln, tilesLayer.ts) an derselben Lichtgruppe: Grau/Schattierung brauchen Licht,
+ *  eine zweite Gruppe hieße doppeltes Licht. Mit Live-Sonne bleibt die feste Gruppe aus (wie bei Meshes). */
+export interface LichtAnteil { schattiert(on: boolean): void; sonne(on: boolean): void; abmelden(): void }
+export function lichtAnmelden(instance: Instance, position: Vec3, rotationX = Math.PI / 2): LichtAnteil {
+  const l = lightsFor(instance, position, rotationX); const ich = {};
+  l.users.add(ich);
+  const update = (): void => { l.group.visible = l.shaded.size > 0 && !l.sonne; instance.notifyChange(); };
+  return {
+    schattiert(on) { if (on) l.shaded.add(ich); else l.shaded.delete(ich); update(); },
+    sonne(on) { l.sonne = on; update(); },
+    abmelden() {
+      l.shaded.delete(ich); l.users.delete(ich); update();
+      if (l.users.size === 0) { l.group.removeFromParent(); sharedLights.delete(instance); }
+    },
+  };
+}
 type Stage = { scene: Group; geometry: Set<BufferGeometry>; textures: Set<Texture>; materials: Set<Material>; bytes: number; textur?: MeshTextur;
   /** Drahtgitter je Mesh: LineSegments als Kind, teilt die Positionen, eigener Linienindex. */
   draht?: Map<Mesh, LineSegments> };
@@ -198,6 +222,9 @@ function discard(s: Stage): void {
 export async function createMeshLayer(o: {
   instance: Instance; layer: MeshLayer; originWorld: Vec3; pkgBase: string; wasmBase: string;
   notify: (text: string) => void;
+  /** Startsichtbarkeit (ly= bzw. Startebenen): ausgeblendet lädt die Ebene nur die Vorschau, die volle Auflösung erst
+   *  nach dem Einblenden (requestFull fragt root.visible). */
+  sichtbar?: boolean;
 }): Promise<MeshLayerHandle> {
   const { instance, layer, notify } = o;
   const ktx2 = new KTX2Loader().setTranscoderPath(`${o.wasmBase}basis/`).detectSupport(instance.renderer);
@@ -222,7 +249,8 @@ export async function createMeshLayer(o: {
   let failure: MeshFailure | null = compressed ? null : 'no-compressed-texture-support';
   let textur: MeshTextur = 'keine';
   let loading = false; let disposed = false; let measuring = false;
-  let desiredVisible = true; let overlay = 0;
+  let desiredVisible = o.sichtbar ?? true; let overlay = 0;
+  root.visible = desiredVisible;
   let opacity = 1; let planes: Plane[] = []; let shaded = false;
   let flaeche: MeshFlaeche = 'textur'; let draht = false;
   let sonne: SchattenUniform | null = null;
@@ -230,6 +258,9 @@ export async function createMeshLayer(o: {
   let flachZwang = false;
   const drahtMaterial = new LineBasicMaterial({ color: DRAHT_FARBE, transparent: true, depthWrite: false });
   const original = new Map<Mesh, MeshBasicMaterial[]>();
+  /** Alpha aus dem glTF-Material (BLEND) je Originalmaterial; apply() verrechnet es mit dem Deckkraft-Regler. */
+  const alphaVon = new WeakMap<MeshBasicMaterial, QuellAlpha>();
+  const planmodell = istPlanmodell(layer);
   /** Abgeleitete Materialien je Originalmaterial und Variante; landen in s.materials, discard entsorgt sie. */
   const varianten = new Map<MeshBasicMaterial, Map<string, Material>>();
   const changed = (): void => { root.updateMatrixWorld(true); instance.notifyChange(); listeners.forEach((cb) => cb()); };
@@ -248,12 +279,9 @@ export async function createMeshLayer(o: {
     return n;
   };
   const variante = (s: Stage, m: MeshBasicMaterial, flach: boolean): Material => {
-    const art = flaeche === 'grau' ? 'grau' : flaeche === 'normalen' ? 'normalen'
-      : (shaded || sonne) && flaeche === 'textur' ? 'licht' : 'basis';
+    const { art, sonne: mitSonne, schluessel: key } = materialWahl({ flaeche, schattiert: shaded, sonne: sonne !== null, flach });
     if (art === 'basis') return m;
     // Unter der Sonne eigene Varianten (gepatchter Shader); die ohne Sonne bleiben für das Ausschalten liegen.
-    const mitSonne = sonne !== null && art !== 'normalen';
-    const key = `${art}${flach ? '-flach' : ''}${mitSonne ? '-sonne' : ''}`;
     let je = varianten.get(m);
     if (!je) { je = new Map(); varianten.set(m, je); }
     let v = je.get(key);
@@ -286,7 +314,8 @@ export async function createMeshLayer(o: {
       const basic = original.get(obj)!;
       const materials = basic.map((m) => {
         const mat = variante(s, m, !obj.geometry.attributes.normal);
-        mat.opacity = opacity; mat.transparent = opacity < 1; mat.depthWrite = opacity >= 1;
+        const d = materialDeckkraft(alphaVon.get(m) ?? { opacity: 1, blend: false }, opacity);
+        mat.opacity = d.opacity; mat.transparent = d.transparent; mat.depthWrite = d.depthWrite;
         mat.visible = flaeche !== 'aus';
         // Drahtgitter liegt sonst in derselben Tiefe wie die Fläche und flimmert (Z-Fighting).
         mat.polygonOffset = draht; mat.polygonOffsetFactor = 1; mat.polygonOffsetUnits = 1;
@@ -297,7 +326,8 @@ export async function createMeshLayer(o: {
       // geometry.groups zeichnet und raycastet in three.js kein einziges Dreieck.
       obj.material = materials.length === 1 && (obj.geometry as BufferGeometry).groups.length === 0 ? materials[0]! : materials;
       // In apply() statt beim Laden: die Vollstufe kommt später und muss ebenso werfen.
-      obj.castShadow = obj.receiveShadow = sonne !== null;
+      // Ein Planmodell ist geplant, nicht gebaut: es empfängt Schatten, wirft aber keinen auf den Bestand.
+      obj.castShadow = sonne !== null && !planmodell; obj.receiveShadow = sonne !== null;
       if (draht && !s.draht?.has(obj)) {
         const g = new BufferGeometry();
         g.setAttribute('position', obj.geometry.attributes.position!);
@@ -327,7 +357,8 @@ export async function createMeshLayer(o: {
     try {
       const response = await fetch(absolute, { signal: limit.signal });
       if (!response.ok) { void response.body?.cancel().catch(() => undefined); throw new Error(`HTTP ${response.status}`); }
-      // Vollstufe auf Touch-Geräten nur bis GRENZEN.meshDateiBytes: sonst läuft der Speicher schon beim Laden über.
+      // Vollstufe nur bis GRENZEN.meshDateiBytes (Touch-Geräte, Qualitätsstufe Maximal): sonst läuft der Speicher schon
+      // beim Laden über bzw. die Datei passte entpackt nicht ins Grafikbudget.
       const laenge = Number(response.headers.get('content-length'));
       buffer = preview || !Number.isFinite(GRENZEN.meshDateiBytes) ? await response.arrayBuffer()
         : await leseBegrenzt(response.body, laenge > 0 && !response.headers.get('content-encoding') ? laenge : null,
@@ -370,7 +401,9 @@ export async function createMeshLayer(o: {
           // Texturfarben (Vorschau-Ersatz); glTF würde beide multiplizieren und doppelt abdunkeln.
           // Pakete ab 0.8.2 lassen COLOR_0 in texturierten Vollstufen weg, ältere nicht.
           const basic = new MeshBasicMaterial({ map: source.map, vertexColors: source.vertexColors && !source.map,
-            color: source.color, side: source.side, alphaTest: source.alphaTest });
+            color: source.color, side: meshSeite(planmodell, source.side), alphaTest: source.alphaTest });
+          // alphaMode BLEND (z. B. Glas im Planmodell) übernehmen statt verwerfen; OPAQUE/MASK bleiben deckend.
+          alphaVon.set(basic, quellAlpha(source));
           s.materials.add(basic); return basic;
         }));
       });
@@ -413,7 +446,8 @@ export async function createMeshLayer(o: {
       root.updateMatrixWorld(true);
       const pickMeshes: Mesh[] = []; s.scene.traverse((obj) => { if (isMesh(obj)) pickMeshes.push(obj); });
       // Kanten für den Messfang erst bei Bedarf (Messwerkzeug wärmt vor), nicht hier: blockierte sonst den Tab.
-      if (!mobil) vormerkenMeshFeatureEdges(pickMeshes, root.matrixWorld);
+      // Planmodelle werden nie gefangen: keine Merkmalskanten vorrechnen.
+      if (!mobil && !planmodell) vormerkenMeshFeatureEdges(pickMeshes, root.matrixWorld);
       stage = mobil ? 'mobil' : 'full'; texturMelden(s); changed();
     } catch (e) { report(e); }
     finally { loading = false; }
@@ -431,7 +465,7 @@ export async function createMeshLayer(o: {
     id: layer.id,
     get stage() { return stage; }, get failure() { return failure; }, get textur() { return textur; }, get bytes() { return current?.bytes ?? 0; },
     get disabled() { return stage === 'none' && failure !== null; },
-    get shading() { return shaded; }, get flaeche() { return flaeche; }, get draht() { return draht; },
+    get shading() { return shaded; }, get flaeche() { return flaeche; }, get draht() { return draht; }, planmodell,
     // Deckkraft 0 oder Fläche „aus“ (nur Drahtgitter): unsichtbar, also weder messbar noch verdeckend
     // (three.js prüft beim Raycast material.visible nicht).
     get pickMeshes() {
@@ -445,7 +479,8 @@ export async function createMeshLayer(o: {
       return meshes;
     },
     requestFull,
-    setMeasuring(on) { measuring = on; if (on) requestFull(); },
+    // Planmodell: das Messwerkzeug lädt hier nichts nach, gemessen wird es ohnehin nie.
+    setMeasuring(on) { measuring = on && !planmodell; if (measuring) requestFull(); },
     get visible() { return root.visible; }, get shadingMs() { return shadingMs; },
     get worldBox(): [Vec3, Vec3] | null {
       if (!current) return null;

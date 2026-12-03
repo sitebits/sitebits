@@ -1,4 +1,4 @@
-"""Nur-Lese-Links (F28): Anlegen nur Projektleitung, Gast sieht nur Wolke, Meshes und Sichtschicht
+"""Nur-Lese-Links (F28): Anlegen nur Projektleitung, Gast sieht nur Wolke, Meshes und Gaussian Splat
 seines Projekts, Widerruf/Ablauf/Schalter wirken sofort, Link-Passwort mit Sperre (ADR 0016)."""
 
 from __future__ import annotations
@@ -153,8 +153,12 @@ def test_gast_sieht_nur_wolke_und_mesh(welt: dict[str, Konto]) -> None:
                                         "X-Forwarded-Method": "POST"}).status_code == 404
     # Kein Weg in die Projekt-API: der Gast ist keine Rolle.
     for pfad in ("/api/v1/projekte", f"{OST}", f"{OST}/pois", f"{OST}/messungen",
-                 f"{OST}/befunde", "/api/v1/sitzung", "/api/projekte", TEILEN):
+                 f"{OST}/befunde", "/api/v1/sitzung", "/api/projekte", TEILEN,
+                 f"{OST}/dokumente", f"{OST}/dokumente/{'0' * 32}"):
         assert g.get(pfad).status_code == 401, pfad
+    # Dokumentablage (experimentell): auch schreibend kein Weg für Gäste.
+    assert g.post(f"{OST}/dokumente", content=b"%PDF-1.7\n", headers={
+        **csrf(), "Content-Type": "application/pdf"}).status_code == 401
 
 
 def test_gast_manifest_bereinigt(welt: dict[str, Konto]) -> None:
@@ -169,6 +173,34 @@ def test_gast_manifest_bereinigt(welt: dict[str, Konto]) -> None:
     assert [x["kind"] for x in m["layers"]] == ["pointcloud", "mesh"]
     assert "conversion" not in m and m["topview"]["url"] == "topview.png"
     assert m["projectId"] == "ost" and m["schemaVersion"] == 2
+
+
+def test_gast_ansichten2d_nie(welt: dict[str, Konto]) -> None:
+    """2D-Ansichten (Orthofotos, Pläne) gehen nie an Gäste: weder Deskriptor noch Kacheln, und
+    der Hinweis `views2d` aus project.json fehlt im Gast-Manifest (fail closed, NT-FREIGABE)."""
+    d = Path(welt["leitung"].c.app.state.settings.data_dir) / "ost"  # type: ignore[attr-defined]
+    (d / "ansichten2d/eg/0/0").mkdir(parents=True)
+    (d / "ansichten2d/eg/0/0/0.webp").write_bytes(b"RIFF")
+    (d / "orthofotos/luft/0/0").mkdir(parents=True)
+    (d / "orthofotos/luft/0/0/0.webp").write_bytes(b"RIFF")
+    (d / "ansichten2d.json").write_text('{"formatVersion": 1, "views": []}')
+    m = json.loads((d / "project.json").read_text())
+    m["views2d"] = {"url": "ansichten2d.json", "count": 1}
+    (d / "project.json").write_text(json.dumps(m))
+    st = (d / "project.json").stat()
+    os.utime(d / "project.json", ns=(st.st_atime_ns, st.st_mtime_ns + 2_000_000_000))
+    _erlauben(welt["leitung"])
+    _, token = _anlegen(welt["leitung"])
+    g = _gast(welt["leitung"].c)
+    assert _austausch(g, token) == 200
+    assert _authz(g, "/data/ost/cloud.copc.laz") == 200  # Gegenprobe: Gast ist gültig
+    for pfad in ("ansichten2d.json", "ansichten2d/eg/0/0/0.webp", "orthofotos/luft/0/0/0.webp"):
+        assert _authz(g, f"/data/ost/{pfad}") == 404, pfad
+    gm = g.get("/api/teilen/manifest").json()
+    assert "views2d" not in gm and "ansichten2d" not in json.dumps(gm)
+    gp = teilen.gast_paket(d)
+    assert gp is not None and not any(p.startswith(("ansichten2d", "orthofotos"))
+                                      for p in gp.dateien)
 
 
 @pytest.mark.parametrize(("ebenen", "erwartet"), [
@@ -601,7 +633,7 @@ def test_gast_ohne_zeigbare_ebene_keine_ansicht(
     assert _authz(g, "/data/ost/topview.png") == 404
 
 
-# --- Sichtschicht (Splats) für Gäste -------------------------------------------------------------
+# --- Gaussian Splat für Gäste -------------------------------------------------------------
 
 
 def _rad(meta: object, *, magic: bytes = b"RAD0", laenge: int | None = None) -> bytes:
@@ -700,7 +732,7 @@ def test_gast_splats_rad_kaputt_faellt_raus(
     welt: dict[str, Konto], caplog: pytest.LogCaptureFixture, fall: str, meta: object | None,
     kopf: dict[str, object],
 ) -> None:
-    """Fail closed: jeder Formfehler nimmt die ganze Sichtschicht aus der Gast-Ansicht, Wolke und
+    """Fail closed: jeder Formfehler nimmt den ganzen Gaussian Splat aus der Gast-Ansicht, Wolke und
     Mesh bleiben."""
     _rad_paket(welt["leitung"].c, meta, **kopf)
     g, arten = _splatgast(welt)
@@ -708,7 +740,7 @@ def test_gast_splats_rad_kaputt_faellt_raus(
     for name in ("model-lod.rad", "model-lod-0.radc"):
         assert _authz(g, f"/data/ost/layers/splats/{name}") == 404, (fall, name)
     assert _authz(g, "/data/ost/cloud.copc.laz") == 200
-    assert "Sichtschicht splats ausgelassen" in caplog.text
+    assert "Gaussian Splat splats ausgelassen" in caplog.text
 
 
 def test_gast_splats_rad_symlink_chunk_und_zu_gross(welt: dict[str, Konto], tmp_path: Path) -> None:
@@ -804,6 +836,20 @@ def test_gast_felder_fixture_aktuell() -> None:
     assert set(teilen.GAST_DRAUFSICHT) < set(daten["voll"]["topview"])
 
 
+def test_gast_felder_ohne_abgeleitete_quelle() -> None:
+    """Eine aus einem Mesh abgeleitete Wolke trägt `provenance.derivedFrom` (Dateiname, SHA-256):
+    das bleibt beim Betreiber, der Rest der Provenienz geht mit."""
+    prov = {"kind": "other", "interpolated": True, "scaleVerified": False,
+            "scaleSource": "unit:cli"}
+    ebene = {"id": "w", "kind": "pointcloud", "url": "cloud.copc.laz",
+             "provenance": {**prov, "derivedFrom": {"filename": "modell.ply", "sha256": "ab"}}}
+    assert teilen.gast_felder(ebene)["provenance"] == prov
+    assert "derivedFrom" in ebene["provenance"]  # das Paket selbst bleibt unverändert
+    # Gegenprobe: ohne derivedFrom geht die Provenienz unverändert hinaus.
+    ohne = {"id": "w", "kind": "pointcloud", "url": "cloud.copc.laz", "provenance": dict(prov)}
+    assert teilen.gast_felder(ohne)["provenance"] == prov
+
+
 def test_gast_draufsicht_nur_viewer_felder(welt: dict[str, Konto]) -> None:
     """Die Draufsicht geht wie die Ebenen nur mit den Feldern hinaus, die der Viewer liest."""
     d = Path(cast(FastAPI, welt["leitung"].c.app).state.settings.data_dir) / "ost"
@@ -894,7 +940,7 @@ def test_migration_0020_alte_links_und_projekte_bekommen_ansehen(tmp_path: Path)
     conn.execute("INSERT INTO teilen_links (project_id, name, token_hash, erstellt_am, ablauf)"
                  " VALUES ('ost', 'Messe', ?, 1, 2)", ("a" * 64,))
     conn.commit()
-    assert db.migrate(conn) == 21
+    assert db.migrate(conn) == 23
     assert conn.execute("SELECT profil FROM teilen_links").fetchone()[0] == "ansehen"
     assert conn.execute("SELECT ansichtsprofil FROM projekte").fetchone()[0] == "ansehen"
     # Rücksprung auf 0.12.x: deren INSERT nennt die neue Spalte nicht, der DEFAULT füllt sie.

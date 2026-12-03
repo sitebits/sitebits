@@ -91,3 +91,40 @@ export const drahtBytes = (dreiecke: number): number => dreiecke * 6 * 4;
 /** Darstellung der Mesh-Fläche (meshLayer.ts); hier, damit das Ebenen-Panel ohne three.js auskommt. */
 export type MeshFlaeche = 'textur' | 'grau' | 'normalen' | 'aus';
 export const MESH_FLAECHEN: readonly MeshFlaeche[] = ['textur', 'grau', 'normalen', 'aus'];
+/** Farben der abgeleiteten Darstellung, gemeinsam für Mesh- und Kachel-Ebenen. */
+export const GRAU = 0xb8bcc0;
+export const DRAHT_FARBE = 0x8fa3b3;
+export const DRAHT_DECKKRAFT = 0.35;
+
+/** Materialart je Darstellung: unbeleuchtetes Original (`basis`), beleuchtete Textur, Grau oder Normalen. */
+export type MaterialArt = 'basis' | 'licht' | 'grau' | 'normalen';
+export interface MaterialWahl { art: MaterialArt; sonne: boolean; schluessel: string }
+/**
+ * Welche Materialvariante eine Fläche bekommt (meshLayer.ts und kachelMaterial.ts). Grau ist immer beleuchtet,
+ * Normalen nie; die Textur nur mit Schattierung oder Sonne. „Aus“ behält das Original und blendet es aus.
+ * `flach` = Geometrie ohne Normalen (Schattierung im Shader). Der Schlüssel benennt die Variante im Zwischenspeicher;
+ * `basis` hängt weder von `flach` noch von der Sonne ab.
+ */
+export function materialWahl(o: { flaeche: MeshFlaeche; schattiert: boolean; sonne: boolean; flach: boolean }): MaterialWahl {
+  const art: MaterialArt = o.flaeche === 'grau' ? 'grau' : o.flaeche === 'normalen' ? 'normalen'
+    : (o.schattiert || o.sonne) && o.flaeche === 'textur' ? 'licht' : 'basis';
+  if (art === 'basis') return { art, sonne: false, schluessel: 'basis' };
+  const sonne = o.sonne && art !== 'normalen';
+  return { art, sonne, schluessel: `${art}${o.flach ? '-flach' : ''}${sonne ? '-sonne' : ''}` };
+}
+
+/** Deckkraft aus dem glTF-Material: alphaMode BLEND (GLTFLoader: transparent) trägt baseColorFactor.a, sonst 1. */
+export interface QuellAlpha { opacity: number; blend: boolean }
+export const quellAlpha = (m: { transparent: boolean; opacity: number }): QuellAlpha =>
+  m.transparent ? { opacity: Math.max(0, Math.min(1, m.opacity)), blend: true } : { opacity: 1, blend: false };
+
+/**
+ * Wirksame Materialwerte aus Material-Alpha und Deckkraft-Regler. BLEND bleibt durchsichtig, auch bei Regler 1:
+ * dann zeichnet Giro3D die Fläche im TRANSPARENT-Eimer NACH der Punktwolke (EDL, RenderPipeline OPAQUE →
+ * POINT_CLOUD → TRANSPARENT) und ohne Tiefenschreiben — sie legt sich über die Wolke, statt sie zu verschlucken.
+ */
+export function materialDeckkraft(q: QuellAlpha, regler: number): { opacity: number; transparent: boolean; depthWrite: boolean } {
+  const opacity = q.opacity * Math.max(0, Math.min(1, regler));
+  const transparent = q.blend || opacity < 1;
+  return { opacity, transparent, depthWrite: !transparent };
+}

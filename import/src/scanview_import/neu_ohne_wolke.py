@@ -26,6 +26,7 @@ import numpy as np
 from . import hoehen
 from .convert import _sha256
 from .geometry import compute_origin
+from .quellrahmen import aus_optionen, lies_optional
 
 #: declaredBy des Rahmens ohne Koordinatensystem.
 LOKAL = "keine Angabe (lokal, Modellmaß)"
@@ -81,6 +82,8 @@ def glb_ohne_verweise(quelle: Path) -> None:
 def neu_mesh(
     quelle: Path, paket: Path, *, titel: str | None = None, crs: str | None = None,
     unit: str | None = None, hoehe: tuple[str | None, str | None] = (None, None),
+    quellrahmen: Path | None = None,
+    float32_zulassen: bool = False,
 ) -> dict[str, Any]:
     from .manifest_io import read_manifest, write_manifest
     from .mesh_convert import convert_mesh
@@ -91,6 +94,7 @@ def neu_mesh(
         raise ValueError("Mesh nur als .glb oder .ply")
     t = _titel(titel, quelle)
     _ziel_frei(paket)
+    lies_optional(quellrahmen)  # Datei prüfen, bevor das Mesh gelesen wird.
     if endung == ".glb":
         glb_ohne_verweise(quelle)
     else:
@@ -99,9 +103,11 @@ def neu_mesh(
         # PLY erklärt keine Einheit; ohne Angabe gilt Meter (vermerkt als unit:cli).
         unit = unit or "m"
     # Erst lesen und auf Texturen prüfen, bevor irgendein Kodierschritt läuft.
-    if any(tex is not None for tex in read_mesh(quelle, crs, unit).textures):
+    gelesen = read_mesh(quelle, crs, unit, float32_zulassen=float32_zulassen)
+    if any(tex is not None for tex in gelesen.textures):
         raise ValueError(TEXTUR_ABSAGE)
-    convert_mesh(quelle, paket, crs=crs, unit=unit, hoehe=hoehe)
+    convert_mesh(quelle, paket, crs=crs, unit=unit, hoehe=hoehe, quellrahmen=quellrahmen,
+                 float32_zulassen=float32_zulassen)
     m = read_manifest(paket)
     m["title"] = t
     if m["frame"]["crs"]["wkt"] is None:
@@ -112,12 +118,13 @@ def neu_mesh(
 
 def neu_splats(
     quelle: Path, paket: Path, *, titel: str | None = None, crs: str | None = None,
-    hoehe: tuple[str | None, str | None] = (None, None),
+    hoehe: tuple[str | None, str | None] = (None, None), quellrahmen: Path | None = None,
 ) -> dict[str, Any]:
     from .manifest_io import write_manifest
     from .mesh_convert import positions_hoehe
     from .splat_convert import _deliver
-    from .splat_source import read_gaussians
+    from .splat_frame import transform_gaussians
+    from .splat_source import SPLAT_TITEL, read_gaussians
     from .splat_spz import FRACTIONAL_BITS
 
     if quelle.suffix.lower() not in SPLAT_ENDUNGEN:
@@ -127,11 +134,15 @@ def neu_splats(
     quell_h, ziel_h = hoehen.festlegen(*hoehe)
     if quell_h is not None and crs is None:
         raise ValueError("Höhensystem nur zusammen mit einem Koordinatensystem (--crs)")
+    rahmen = lies_optional(quellrahmen)
     g = read_gaussians(quelle)
     if len(g.centers) > MAX_SPLATS_OHNE_LOD:
         raise ValueError(f"Höchstens {MAX_SPLATS_OHNE_LOD:,} Gaussians ".replace(",", ".")
-                         + "(größere Sichtschichten brauchen das LOD-Werkzeug, hier nicht "
+                         + "(größere Gaussian Splats brauchen das LOD-Werkzeug, hier nicht "
                          "eingerichtet)")
+    if rahmen is not None:
+        # Mittelpunkte, Größen, Quaternionen und SH zusammen, vor Höhe (wie add-splats).
+        g = transform_gaussians(g, rahmen.similarity())
     g = replace(g, centers=positions_hoehe(g.centers, crs, quell_h, ziel_h))
     lo, hi = g.centers.min(0), g.centers.max(0)
     origin = np.asarray(compute_origin(lo.tolist(), hi.tolist()), dtype=np.float64)
@@ -142,6 +153,8 @@ def neu_splats(
     }
     if quell_h is not None and ziel_h is not None:
         options["hoehe"] = hoehen.quellblock(quell_h, ziel_h)
+    if rahmen is not None:
+        options["quellrahmen"] = rahmen.block()
     paket.parent.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix=".splats-", dir=paket.parent))
     try:
@@ -150,7 +163,7 @@ def neu_splats(
         output = dest / "model.spz"
         delivered, error, tolerance = _deliver(output, g, origin, "spz")
         layer: dict[str, Any] = {
-            "id": "splats", "kind": "splats", "title": "Sichtschicht", "format": "spz",
+            "id": "splats", "kind": "splats", "title": SPLAT_TITEL, "format": "spz",
             "url": "layers/splats/model.spz", "splatCount": len(g.centers),
             "sizeBytes": output.stat().st_size, "shDegree": delivered.sh_degree,
             "chunkCount": 1,
@@ -195,6 +208,7 @@ def verify_splats(quelle: Path, paket: Path) -> dict[str, Any]:
     setzt ``verify.ok`` der Ebene."""
     from .manifest_io import read_manifest, write_manifest
     from .mesh_convert import positions_hoehe
+    from .splat_frame import transform_gaussians
     from .splat_source import read_gaussians
     from .splat_spz import POSITION_TOLERANCE_M
     from .verweise import pruefe_paket
@@ -210,6 +224,10 @@ def verify_splats(quelle: Path, paket: Path) -> dict[str, Any]:
         raise ValueError("Splat-Datei außerhalb des Pakets")
     sha = _sha256(quelle)
     src = read_gaussians(quelle)
+    # Dieselbe Kette wie beim Import: erst der vermerkte Quellrahmen, dann die Höhe.
+    rahmen = aus_optionen(opts)
+    if rahmen is not None:
+        src = transform_gaussians(src, rahmen.similarity())
     hoehe = opts.get("hoehe")
     quell_h = hoehe.get("quelle") if isinstance(hoehe, dict) else None
     ziel_h = hoehe.get("ziel") if isinstance(hoehe, dict) else None

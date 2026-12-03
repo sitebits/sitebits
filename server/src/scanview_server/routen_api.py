@@ -56,6 +56,7 @@ def karte_json(
         # Koordinaten- und Höhensystem wie im CSV-Kopf (F23), für Agenten (KI-Parität).
         "einheit": k.einheit,
         "draufsicht": k.draufsicht, "vorschau": k.vorschau, "rolle": rolle,
+        "ansichten2d": k.ansichten2d,
         "genauigkeit": [g.als_json() for g in k.genauigkeit],
         "version": int(meta["version"]) if meta else 0,
         "einstellungen": einst.als_json(),
@@ -150,9 +151,9 @@ def authz(request: Request, conn: sqlite3.Connection = Depends(db)) -> Response:
     """`forward_auth`-Ziel für Caddy: Header `X-Forwarded-Uri`/`X-Forwarded-Method`.
 
     Leistung: kein argon2 — die Sitzungs- und die Rollenabfrage (je ein indizierter SELECT) plus
-    ein gedrosseltes last_seen-UPDATE (`konten.sitzung_nutzer`); nur für Panorama- und Fotopfade
-    unter Bearbeiter zusätzlich Einstellung und Freigabe (je ein indizierter SELECT) und der
-    Datei-Hash aus dem Zwischenspeicher (`freigabe.datei_sha256`).
+    ein gedrosseltes last_seen-UPDATE (`konten.sitzung_nutzer`); nur für Panorama-, Foto- und
+    Orthofotopfade unter Bearbeiter zusätzlich Einstellung und Freigabe (je ein indizierter
+    SELECT) und der Datei-Hash aus dem Zwischenspeicher (`freigabe.datei_sha256`).
     Bei SCANVIEW_LOG_LEVEL=DEBUG genau eine Protokollzeile je Aufruf: Status, projectId
     (oder „-“) und Dauer — nie IP, Cookie, Token, E-Mail oder die volle angefragte URI.
     """
@@ -186,8 +187,9 @@ def authz(request: Request, conn: sqlite3.Connection = Depends(db)) -> Response:
     if request.app.state.katalog.get(pid) is None or rolle is None:
         _log_authz(begonnen, 404, pid)
         return fehler(404, "nicht gefunden")
-    # Panoramen und Fotos (Personen): unter Bearbeiter nur Dateien einer aktiven Freigabe, deren
-    # Hash noch passt (freigabe.py). Die Einstellung wird nur für solche Pfade gelesen.
+    # Panoramen, Fotos und Orthofotos (Personen): unter Bearbeiter nur Dateien einer aktiven
+    # Freigabe, deren Hash noch passt (freigabe.py). Die Einstellung wird nur für solche Pfade
+    # gelesen.
     if freigabe.ebene_von(rest) is not None and freigabe.gesperrt(
         conn, request.app.state.katalog.data_dir / pid, pid, rest, rolle,
         projektverwaltung.einstellungen(conn, pid).panoramen_nur_freigegeben,

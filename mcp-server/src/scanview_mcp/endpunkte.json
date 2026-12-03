@@ -4,6 +4,8 @@
   {"werkzeug": "freigaben_lesen", "methode": "GET", "pfad": "/api/v1/projekte/{pid}/freigaben"},
   {"werkzeug": "anhang_hochladen", "methode": "POST", "pfad": "/api/v1/projekte/{pid}/pois/{eid}/faden/anhaenge"},
   {"werkzeug": "anhang_stand", "methode": "GET", "pfad": "/api/v1/projekte/{pid}/pois/{eid}/faden/anhaenge/{aid}/stand"},
+  {"werkzeug": "dokumente_lesen", "methode": "GET", "pfad": "/api/v1/projekte/{pid}/dokumente"},
+  {"werkzeug": "dokument_hochladen", "methode": "POST", "pfad": "/api/v1/projekte/{pid}/dokumente"},
   {"werkzeug": "benachrichtigung_lesen", "methode": "GET", "pfad": "/api/v1/projekte/{pid}/pois/{eid}/faden/benachrichtigung"},
   {"werkzeug": "benachrichtigung_setzen", "methode": "PUT", "pfad": "/api/v1/projekte/{pid}/pois/{eid}/faden/benachrichtigung"},
   {"werkzeug": "beteiligte_lesen", "methode": "GET", "pfad": "/api/v1/projekte/{pid}/beteiligte"},

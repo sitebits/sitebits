@@ -6,7 +6,8 @@
     "portal",
     "viewer",
     "portal-zurueck",
-    "verlauf"
+    "verlauf",
+    "plan"
   ],
   "anfragen": [
     {
@@ -208,6 +209,36 @@
       "url": "https://egress-kontrolle.invalid/i.png",
       "quelle": "requestfailed",
       "seite": "verlauf"
+    },
+    {
+      "url": "http://localhost:18090/plan?p=egress-test",
+      "quelle": "request",
+      "seite": "plan"
+    },
+    {
+      "url": "http://localhost:18090/data/egress-test/ansichten2d.json",
+      "quelle": "request",
+      "seite": "plan"
+    },
+    {
+      "url": "http://egress-kontrolle.invalid/f",
+      "quelle": "csp",
+      "seite": "plan"
+    },
+    {
+      "url": "https://egress-kontrolle.invalid/i.png",
+      "quelle": "csp",
+      "seite": "plan"
+    },
+    {
+      "url": "https://egress-kontrolle.invalid/i.png",
+      "quelle": "request",
+      "seite": "plan"
+    },
+    {
+      "url": "https://egress-kontrolle.invalid/i.png",
+      "quelle": "requestfailed",
+      "seite": "plan"
     },
     {
       "url": "http://localhost:18090/",

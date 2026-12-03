@@ -163,6 +163,12 @@ Prüfung nicht als solcher gemeldet werden:
   Fokus auf das Link-Feld.
 - **`F` am Fadenkreuz im Panorama** setzt einen Befund statt „Alles zeigen“; der Dialog
   „Bedienung“ nennt das.
+- **Qualitätsstufe wirkt erst nach „Qualität anwenden (lädt neu)“.** Die Auswahl „Qualität“ im Panel
+  „Ansicht“ ist eine echte Auswahlliste mit Beschriftung. Ihr Hinweistext nennt die aktive Stufe und
+  bei Maximal auf schwachen Geräten oder ohne gemeldeten Arbeitsspeicher einen Warnhinweis.
+  Eine Änderung lädt nicht von selbst neu, auch nicht
+  beim Blättern mit den Pfeiltasten (WCAG 3.2.2). Die Stufe gilt je Browser
+  ([Qualitätsstufe](qualitaetsstufe.md)).
 - **Was je Konto und was je Browser gilt.** Der Zähler der Tastenhinweise und der lokale
   Befundentwurf gelten je Konto (der Entwurf je Konto und Projekt); Tastenbelegung,
   Bedien-Einstellungen, die Aufteilung der mobilen Empfängeransicht und der Schalter „Messwerte

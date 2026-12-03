@@ -27,6 +27,12 @@ KTX_MAGIC = b"\xabKTX 20\xbb\r\n\x1a\n"
 # Pillows Standardgrenze (~179 Mpx). Eigene Grenze wie kacheln/texturen.py, unabhängig vom
 # globalen Wert.
 MAX_TEXTUR_SEITE = 16384
+# Data Format Descriptor (KHR Data Format 1.3, Basic Block): Übertragungsfunktion und Primärfarben.
+# Farbtexturen tragen sRGB-kodierte Werte und müssen so gekennzeichnet sein: Verbraucher, die der
+# DFD folgen (three.js KTX2Loader setzt colorSpace daraus), dekodieren sonst falsch. Der Viewer
+# erzwingt für baseColor ohnehin sRGB (GLTFLoader, siehe web/tests/texturFarbraum.test.ts).
+_DFD_TRANSFER = {1: "linear", 2: "srgb"}
+_DFD_PRIMAERFARBEN = {0: "unspecified", 1: "bt709"}
 
 
 def ktx_info(data: bytes) -> dict[str, Any]:
@@ -36,7 +42,7 @@ def ktx_info(data: bytes) -> dict[str, Any]:
     dfd_offset, dfd_length = struct.unpack("<2I", data[48:56])
     if dfd_length < 16 or dfd_offset + dfd_length > len(data):
         raise ValueError("KTX2 ohne vollständigen Data Format Descriptor")
-    model = data[dfd_offset + 12]
+    model, primaries, transfer = data[dfd_offset + 12 : dfd_offset + 15]
     encoding = {163: "ktx2-etc1s", 166: "ktx2-uastc"}.get(model)
     if encoding is None:
         raise ValueError(f"KTX2: nicht unterstütztes Farbmodell {model}")
@@ -46,6 +52,8 @@ def ktx_info(data: bytes) -> dict[str, Any]:
         "levels": levels,
         "encoding": encoding,
         "supercompression": compression,
+        "transfer": _DFD_TRANSFER.get(transfer, f"code-{transfer}"),
+        "primaries": _DFD_PRIMAERFARBEN.get(primaries, f"code-{primaries}"),
     }
 
 
@@ -172,6 +180,12 @@ def encode_texture(
     info = ktx_info(data)
     if max(info["width"], info["height"]) > max_px or info["encoding"] != "ktx2-" + encoding:
         raise RuntimeError("KTX2-Ausgabe verletzt Texturvertrag")
+    if (info["transfer"], info["primaries"]) != ("srgb", "bt709"):
+        # Ohne sRGB-Kennung dekodieren DFD-treue Verbraucher die sRGB-Werte als linear (zu hell).
+        raise RuntimeError(
+            f"KTX2-Ausgabe ohne sRGB-Kennung (DFD transfer={info['transfer']}, "
+            f"primaries={info['primaries']})"
+        )
     return data, {
         **info,
         **stats,

@@ -126,17 +126,9 @@ const OPEN_ID = '';
 const noPointMessage = (info: PickInfo, hiddenCloudMessage: string, folge: string, verdeckt?: boolean): string =>
   keinPunktText(keinPunktGrund(info, verdeckt ? 'verdeckt' : undefined), { folge, ausgeblendet: hiddenCloudMessage, feinGrund: info.fineReason, mesh:info.source === 'mesh' });
 
-function say(text: string): void {
-  const el = document.getElementById('msg');
-  if (!el) return;
-  el.textContent = text;
-  // Danach die Grundmeldung (z. B. den CRS-Hinweis aus main.ts, data-base) wiederherstellen.
-  window.setTimeout(() => {
-    if (el.textContent === text) el.textContent = el.dataset.base ?? '';
-  }, MSG_MS);
-}
-
 export interface MeasureToolOptions {
+  /** Vorübergehender Hinweis in der gemeinsamen Meldungszeile (meldung.ts `kurz`), danach deren Grundzeile. */
+  melde: (text: string, ms: number) => void;
   sourceLayers?: readonly SourceLayer[];
   vorschlaegeSichtbar?: () => boolean;
   v: Viewer;
@@ -216,6 +208,7 @@ export interface MeasureTool {
 }
 
 export function attachMeasureTool(o: MeasureToolOptions): MeasureTool {
+  const say = (text: string): void => o.melde(text, MSG_MS);
   const { v, store, onChange, source, inPanorama, setLookLocked, onDrawingChange, poiMode, snapEdges, hiddenCloudMessage } = o;
   const { instance } = v;
   const group = new Group();

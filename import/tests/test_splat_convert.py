@@ -7,6 +7,7 @@ import laspy
 import numpy as np
 import pytest
 
+from scanview_import.cli import main
 from scanview_import.splat_convert import add_splats
 from scanview_import.splat_source import Gaussians, write_gaussians
 
@@ -89,6 +90,28 @@ def test_add_verifies_delivered_frame_and_sets_start_layer(tmp_path):
     assert result["initialView"]["layers"] == ["splats"]
     assert (pkg / layer["url"]).is_file()
     assert result["revision"] == 2
+
+
+def test_layer_title_defaults_to_gaussian_splat_and_follows_titel(tmp_path):
+    pkg, source = fixture_package(tmp_path)
+    assert add_splats(source, pkg, same_frame=True)["layers"][-1]["title"] == "Gaussian Splat"
+    (tmp_path / "b").mkdir()
+    pkg2, source2 = fixture_package(tmp_path / "b")
+    projekttitel = json.loads((pkg2 / "project.json").read_text()).get("title")
+    assert main(["add-splats", str(source2), str(pkg2), "--same-frame",
+                 "--titel", " Fassade Süd "]) == 0
+    manifest = json.loads((pkg2 / "project.json").read_text())
+    assert manifest["layers"][-1]["title"] == "Fassade Süd"
+    assert manifest.get("title") == projekttitel
+
+
+def test_empty_titel_is_rejected_before_package_changes(tmp_path):
+    pkg, source = fixture_package(tmp_path)
+    before = (pkg / "project.json").read_bytes()
+    with pytest.raises(ValueError, match="Titel"):
+        add_splats(source, pkg, same_frame=True, titel="  ")
+    assert (pkg / "project.json").read_bytes() == before
+    assert not (pkg / "layers/splats").exists()
 
 
 def test_wrong_frame_never_publishes(tmp_path):
@@ -324,3 +347,103 @@ def test_unknown_encoder_hash_is_not_executed_or_published(tmp_path):
         add_splats(source, pkg, same_frame=True, output_format='rad', build_lod=tool)
     assert (pkg / 'project.json').read_bytes() == before
     assert not (pkg / 'layers/splats').exists()
+
+
+def _with_sh(tmp_path: Path, source: Path, degree: int) -> np.ndarray:
+    """Quelle mit SH-Grad ``degree`` neu schreiben, Weltkoordinaten weiter in Float64."""
+    from dataclasses import replace
+
+    from scanview_import.splat_source import read_gaussians
+
+    g = read_gaussians(source)
+    sh = np.random.default_rng(1).normal(0, 0.05, (len(g.centers), (degree + 1) ** 2 - 1, 3))
+    origin = np.array([500000.0, 5800000.0, 40.0])
+    f4 = tmp_path / "f4.ply"
+    write_gaussians(f4, replace(g, sh_degree=degree, sh_rest=sh), origin)
+    raw = f4.read_bytes()
+    cut = raw.index(b"end_header\n") + len(b"end_header\n")
+    rows = np.frombuffer(raw[cut:], dtype="<f4").reshape(len(g.centers), -1).astype("<f8")
+    rows[:, :3] += origin
+    source.write_bytes(raw[:cut].replace(b"property float", b"property double") + rows.tobytes())
+    return sh
+
+
+def _fake_build_rad(calls: list[int]):
+    """Ersetzt build-lod: liefert die Blätter unverändert und den Grad, den --max-sh ergibt."""
+    def fake(dest, g, origin, tool, max_sh=3):
+        calls.append(max_sh)
+        (dest / "model-lod.rad").write_bytes(b"RAD0")
+        return (g.centers - origin).astype(np.float32) + origin, {
+            "shDegree": min(g.sh_degree, max_sh), "positionMaxM": 0.0,
+            "positionToleranceM": 1e-3, "sizeBytes": 4, "chunkCount": 1,
+            "lodMethod": "bhatt-lod",
+            "buildLod": {"args": ["--quality", f"--max-sh={max_sh}", "--rad-chunked"]},
+        }
+    return fake
+
+
+@pytest.mark.parametrize(("stufe", "grad", "policy"), [
+    ("maximal", 3, "rotate-and-preserve"),
+    ("ausgewogen", 2, "rotate-and-truncate"),
+    ("sparsam", 1, "rotate-and-truncate"),
+])
+def test_splat_qualitaet_sets_max_sh_and_records_delivered_degree(tmp_path, monkeypatch, stufe,
+                                                                 grad, policy):
+    import scanview_import.splat_convert as converter
+
+    pkg, source = fixture_package(tmp_path)
+    _with_sh(tmp_path, source, 3)
+    calls: list[int] = []
+    monkeypatch.setattr(converter, "build_rad", _fake_build_rad(calls))
+    result = add_splats(source, pkg, same_frame=True, output_format="rad",
+                        build_lod=tmp_path / "tool", splat_qualitaet=stufe)
+    layer = result["layers"][-1]
+    assert calls == [grad]
+    # Viewer gleicht layer.shDegree mit maxSh im RAD-Kopf ab: es muss der gelieferte Grad sein.
+    assert layer["shDegree"] == grad
+    opts = layer["sourceOptions"]
+    assert (opts["shDegreeSource"], opts["shDegreeDelivered"], opts["shPolicy"],
+            opts["splatQualitaet"]) == (3, grad, policy, stufe)
+    assert layer["buildLod"]["args"][1] == f"--max-sh={grad}"
+    report = json.loads((pkg / "layers/splats/conversion-report.json").read_text())
+    assert (report["shDegree"], report["shPolicy"]) == (grad, policy)
+
+
+def test_splat_qualitaet_above_source_degree_keeps_source(tmp_path, monkeypatch):
+    import scanview_import.splat_convert as converter
+
+    pkg, source = fixture_package(tmp_path)
+    _with_sh(tmp_path, source, 1)
+    calls: list[int] = []
+    monkeypatch.setattr(converter, "build_rad", _fake_build_rad(calls))
+    layer = add_splats(source, pkg, same_frame=True, output_format="rad",
+                       build_lod=tmp_path / "tool", splat_qualitaet="ausgewogen")["layers"][-1]
+    assert calls == [2]
+    assert layer["shDegree"] == 1
+    assert layer["sourceOptions"]["shPolicy"] == "rotate-and-preserve"
+
+
+@pytest.mark.parametrize("fmt", ["auto", "spz", "ply"])
+def test_splat_qualitaet_below_maximal_rejected_without_rad(tmp_path, fmt):
+    pkg, source = fixture_package(tmp_path)
+    _with_sh(tmp_path, source, 3)
+    before = (pkg / "project.json").read_bytes()
+    with pytest.raises(ValueError, match="gilt nur für RAD"):
+        add_splats(source, pkg, same_frame=True, output_format=fmt, splat_qualitaet="sparsam")
+    assert (pkg / "project.json").read_bytes() == before
+    assert not (pkg / "layers/splats").exists()
+    # maximal bleibt auf jedem Weg gültig und liefert alle Bänder der Quelle.
+    layer = add_splats(source, pkg, same_frame=True, output_format=fmt,
+                       splat_qualitaet="maximal")["layers"][-1]
+    assert layer["shDegree"] == 3
+    assert "splatQualitaet" not in layer["sourceOptions"]
+
+
+def test_unknown_splat_qualitaet_and_cli_rejection(tmp_path, capsys):
+    pkg, source = fixture_package(tmp_path)
+    with pytest.raises(ValueError, match="maximal, ausgewogen oder sparsam"):
+        add_splats(source, pkg, same_frame=True, splat_qualitaet="hoch")
+    assert main(["add-splats", str(source), str(pkg), "--same-frame",
+                 "--splat-qualitaet", "ausgewogen"]) == 1
+    assert "gilt nur für RAD" in capsys.readouterr().err
+    assert not (pkg / "layers/splats").exists()

@@ -40,3 +40,8 @@ gibt es bereits Pakete im Schema 1, die weiter funktionieren müssen.
 Der genaue Vertrag und die Abweisung fehlerhafter Startebenen/Rahmenbelege stehen in
 [Gaussian-Sichtschicht](../public/splats.md). Die Sichtschicht ist nicht messbar und trägt daher
 keine Messprovenienz; stattdessen verpflichtenden Deckungsbeleg und Importbericht.
+
+## Planmodell (01.12.2026)
+
+`provenance.kind: design` kennzeichnet eine Mesh-Ebene als Planmodell. Es teilt den Rahmen durch Erklärung statt
+durch bestandene Deckungsprüfung und ist deshalb nie messbar: [0019](0019-planmodell-als-ebene.md).

@@ -28,8 +28,8 @@ describe('teilenModell', () => {
     expect(zustand({ ablauf: 100, widerrufen: null }, 100)).toBe('abgelaufen');
     expect(zustand({ ablauf: 200, widerrufen: 50 }, 100)).toBe('zurueckgezogen');
   });
-  it('Hinweis nennt Sichtschicht und dass Texturen/Sichtschicht Personen zeigen können', () => {
-    expect(EHRLICH_TEXT).toContain('Sichtschicht');
+  it('Hinweis nennt Gaussian Splat und dass Texturen/Gaussian Splat Personen zeigen können', () => {
+    expect(EHRLICH_TEXT).toContain('Gaussian Splat');
     expect(EHRLICH_TEXT).toContain('Personen');
   });
   it('Text nennt Passwort nur, wenn es eins gibt', () => {

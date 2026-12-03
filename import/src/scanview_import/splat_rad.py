@@ -20,7 +20,7 @@ import numpy as np
 from .convert import _sha256
 from .splat_source import MAX_SPLATS, Gaussians, write_gaussians
 
-BUILD_LOD_SHA256 = "a90040fa53a4830ea894905a53375501918e766b5d150dfde80440104e1c4fbe"
+BUILD_LOD_SHA256 = "ed9b9de4153ebf8f86bac9182f67445e8a47ccae7288896aef49169a1110898d"
 # 10 Mio. Gaussians brauchten 114 s; zwei Stunden fangen nur einen hängenden Lauf ab.
 BUILD_LOD_TIMEOUT_S = 7200
 BUILD_LOD_COMMIT = "cce78e2cf5505679abbaf64236e0834de385010c"
@@ -176,8 +176,12 @@ def verify_rad_positions(leaves: np.ndarray, expected: np.ndarray) -> dict[str, 
 
 
 def build_rad(
-    dest: Path, g: Gaussians, origin: np.ndarray, tool: Path
+    dest: Path, g: Gaussians, origin: np.ndarray, tool: Path, max_sh: int = 3
 ) -> tuple[np.ndarray, dict[str, Any]]:
+    """``max_sh`` begrenzt den gelieferten SH-Grad (build-lod ``--max-sh``); geliefert wird
+    ``min(g.sh_degree, max_sh)``, Positionen und Blätter bleiben davon unberührt."""
+    if max_sh not in (0, 1, 2, 3):
+        raise ValueError("build-lod: --max-sh muss 0 bis 3 sein")
     tool = tool.resolve()
     dest = dest.resolve()  # build-lod läuft mit cwd=dest; relative Pfade würden doppelt aufgelöst.
     if not tool.is_file() or not os.access(tool, os.X_OK):
@@ -190,12 +194,13 @@ def build_rad(
     # PLY keeps package axes and full Float32 positions, avoiding SPZ's RUB/fixed24 conversion.
     source = dest / "model.ply"
     write_gaussians(source, g, origin)
+    args = ["--quality", f"--max-sh={max_sh}", "--rad-chunked"]
     start = time.monotonic()
     log = dest / "build-lod.log"
     with log.open("w") as stream:
         try:
             subprocess.run(
-                [str(tool), "--quality", "--max-sh=3", "--rad-chunked", str(source)],
+                [str(tool), *args, str(source)],
                 cwd=dest,
                 stdout=stream,
                 stderr=subprocess.STDOUT,
@@ -210,8 +215,8 @@ def build_rad(
     generated = dest / "model-lod.rad"
     leaves, metadata = read_rad_leaves(generated)
     audit = verify_rad_positions(leaves, g.centers - origin)
-    if metadata["shDegree"] != g.sh_degree:
-        raise ValueError("RAD: SH-Grad widerspricht Quelle")
+    if metadata["shDegree"] != min(g.sh_degree, max_sh):
+        raise ValueError("RAD: SH-Grad widerspricht Quelle und --max-sh")
     source.unlink()  # Only our temporary intermediate; never the user's source.
     return leaves + origin, {
         **metadata,
@@ -225,5 +230,6 @@ def build_rad(
             "sha256": digest,
             "license": "MIT",
             "source": "https://github.com/sparkjsdev/spark/tree/v2.3.0/rust/build-lod",
+            "args": args,
         },
     }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { datenSparen, drahtBytes, drahtIndex, gltfToWorld, leseBegrenzt, MeshDateiZuGross, meshRootTransform, shouldLoadFull, stageBytes } from '../src/meshMath';
+import { datenSparen, drahtBytes, drahtIndex, materialWahl, gltfToWorld, leseBegrenzt, MeshDateiZuGross, meshRootTransform, shouldLoadFull, stageBytes } from '../src/meshMath';
 import type { Vec3 } from '../src/manifest';
 it('Mesh-Testfall: glTF-Bounds landen auf Weltbounds (±0,2 mm)', () => {
   const o: Vec3 = [3, 3, 1];
@@ -78,4 +78,35 @@ describe('drahtIndex', () => {
     expect([...drahtIndex(null, 6)]).toEqual([0, 1, 1, 2, 2, 0, 3, 4, 4, 5, 5, 3]);
   });
   it('Budget: 24 Byte je Dreieck', () => { expect(drahtBytes(4_000_000)).toBe(96_000_000); });
+});
+
+describe('materialWahl: Variante je Darstellung (Mesh- und Kachel-Ebenen)', () => {
+  const w = (flaeche: 'textur' | 'grau' | 'normalen' | 'aus', schattiert = false, sonne = false, flach = false) =>
+    materialWahl({ flaeche, schattiert, sonne, flach });
+  it('Textur ohne Licht bleibt das Original, unabhängig von flach', () => {
+    expect(w('textur')).toEqual({ art: 'basis', sonne: false, schluessel: 'basis' });
+    expect(w('textur', false, false, true).schluessel).toBe('basis');
+  });
+  it('Schattierung oder Sonne beleuchten die Textur; Sonne bekommt eine eigene Variante', () => {
+    expect(w('textur', true)).toEqual({ art: 'licht', sonne: false, schluessel: 'licht' });
+    expect(w('textur', false, true, true)).toEqual({ art: 'licht', sonne: true, schluessel: 'licht-flach-sonne' });
+  });
+  it('Grau ist immer beleuchtet (auch unter der Sonne), Normalen nie', () => {
+    expect(w('grau')).toEqual({ art: 'grau', sonne: false, schluessel: 'grau' });
+    expect(w('grau', false, true)).toMatchObject({ art: 'grau', sonne: true, schluessel: 'grau-sonne' });
+    expect(w('normalen', true, true, true)).toEqual({ art: 'normalen', sonne: false, schluessel: 'normalen-flach' });
+  });
+  it('Aus behält das Original (wird nur ausgeblendet), auch mit Schattierung und Sonne', () => {
+    expect(w('aus', true, true, true)).toEqual({ art: 'basis', sonne: false, schluessel: 'basis' });
+  });
+  it('verschiedene Darstellungen ergeben verschiedene Schlüssel (kein Zwischenspeicher-Treffer über Arten hinweg)', () => {
+    const schluessel = new Set<string>();
+    for (const f of ['textur', 'grau', 'normalen'] as const) for (const sch of [false, true]) for (const so of [false, true]) for (const fl of [false, true]) {
+      const r = w(f, sch, so, fl); schluessel.add(`${r.art}|${r.sonne}|${fl}`);
+      expect(r.schluessel.startsWith(r.art)).toBe(true);
+      expect(r.schluessel.includes('-flach')).toBe(r.art !== 'basis' && fl);
+      expect(r.schluessel.endsWith('-sonne')).toBe(r.sonne);
+    }
+    expect(schluessel.size).toBeGreaterThan(6);
+  });
 });

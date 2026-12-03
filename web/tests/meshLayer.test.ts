@@ -1,11 +1,14 @@
 // Lader-Lebenszyklus ohne WebGL: Decoder liefern reale three-Geometrie, Netz und GPU werden ersetzt.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { BufferAttribute, BufferGeometry, CompressedTexture, Group, LineSegments, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshNormalMaterial, Plane, Raycaster, Vector3 } from 'three';
+import { BackSide, BufferAttribute, BufferGeometry, CompressedTexture, DoubleSide, FrontSide, Group, LineSegments, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshNormalMaterial, Plane, Raycaster, Vector3 } from 'three';
 import type Instance from '@giro3d/giro3d/core/Instance.js';
 import type { MeshLayer } from '../src/manifest';
-import { createMeshLayer, PREVIEW_TIMEOUT_MS } from '../src/meshLayer';
+import { parseManifest } from '../src/manifest';
+import { createMeshLayer, meshSeite, PREVIEW_TIMEOUT_MS } from '../src/meshLayer';
+import planFixture from './fixtures/manifest-v2-planmodell.json';
 import { meshFeatureEdges } from '../src/meshPickMath';
 import { DESKTOP } from '../src/geraet';
+import { schattenUniform } from '../src/sonneSchatten';
 const MESH_BUDGET_BYTES = DESKTOP.meshBytes;
 const mock = vi.hoisted(() => ({ parse: vi.fn(), compressed: true, dispose: vi.fn() }));
 vi.mock('three/examples/jsm/loaders/GLTFLoader.js', () => ({ GLTFLoader: class {
@@ -238,4 +241,63 @@ it('Grau schaltet das Licht an; Schattierung über dem Budget wird flach statt a
   h.setShading(true); expect(h.shading).toBe(true); expect(mesh.geometry.attributes.normal).toBeUndefined();
   expect((mesh.material as MeshLambertMaterial).flatShading).toBe(true);
   expect(notify).toHaveBeenCalledWith('Schattierung flach – Normalen passen nicht ins Grafikbudget'); h.dispose();
+});
+
+it('Planmodell halbtransparent: alphaMode BLEND aus dem GLB bleibt, Regler multipliziert; Messwerkzeug lädt nichts nach', async () => {
+  // GLTFLoader setzt bei BLEND transparent = true und opacity = baseColorFactor.a.
+  const blend = (): Group => { const g = scene(); (g.children[0] as Mesh).material = new MeshBasicMaterial({ transparent: true, opacity: .5 }); return g; };
+  mock.parse.mockImplementation(async () => ({ scene: blend() }));
+  const p = parseManifest(planFixture);
+  const plan = await createMeshLayer({ instance: instance(), layer: p.meshes.find((m) => m.id === 'entwurf')!,
+    originWorld: p.originWorld, pkgBase: 'http://localhost/data/pkg/', wasmBase: '/wasm/', notify: vi.fn() });
+  expect(plan.planmodell).toBe(true);
+  const mat = (): MeshBasicMaterial => (plan.occluderMeshes[0]!.material as MeshBasicMaterial);
+  expect(mat().opacity).toBe(.5); expect(mat().transparent).toBe(true); expect(mat().depthWrite).toBe(false);
+  plan.setOpacity(.5); expect(mat().opacity).toBe(.25);
+  plan.setMeasuring(true); expect(globalThis.fetch).toHaveBeenCalledTimes(1); expect(plan.stage).toBe('preview');
+  // Sonne: das Planmodell empfängt Schatten, wirft aber keinen auf den Bestand.
+  plan.setSonne(schattenUniform(() => new Matrix4()));
+  expect(plan.occluderMeshes[0]!.castShadow).toBe(false); expect(plan.occluderMeshes[0]!.receiveShadow).toBe(true);
+  plan.dispose();
+});
+it('Scan-Mesh unter der Sonne wirft und empfängt Schatten; Sonne aus → keiner', async () => {
+  const h = await make(); const mesh = h.occluderMeshes[0]!;
+  h.setSonne(schattenUniform(() => new Matrix4()));
+  expect(mesh.castShadow).toBe(true); expect(mesh.receiveShadow).toBe(true);
+  h.setSonne(null); expect(mesh.castShadow).toBe(false); expect(mesh.receiveShadow).toBe(false);
+  h.dispose();
+});
+it('Scan-Mesh (OPAQUE) bleibt deckend und schreibt Tiefe; kein Planmodell', async () => {
+  const h = await make(); const m = h.occluderMeshes[0]!.material as MeshBasicMaterial;
+  expect(h.planmodell).toBe(false); expect(m.opacity).toBe(1); expect(m.transparent).toBe(false); expect(m.depthWrite).toBe(true);
+  h.dispose();
+});
+
+it('Seitenwahl: Scan-Meshes immer doppelseitig, Planmodelle wie im glTF', () => {
+  for (const quelle of [FrontSide, BackSide, DoubleSide]) {
+    expect(meshSeite(false, quelle)).toBe(DoubleSide);
+    expect(meshSeite(true, quelle)).toBe(quelle);
+  }
+});
+it('Scan-Mesh mit einseitigem glTF-Material: gezeichnet doppelseitig, Schattierung/Normalen auch; Strahl trifft die Rückseite', async () => {
+  const h = await make(); const mesh = h.occluderMeshes[0]!;
+  expect((mesh.material as MeshBasicMaterial).side).toBe(DoubleSide);
+  h.setShading(true); expect((mesh.material as MeshLambertMaterial).side).toBe(DoubleSide);
+  h.setFlaeche('normalen'); expect((mesh.material as MeshNormalMaterial).side).toBe(DoubleSide);
+  h.setFlaeche('grau'); expect((mesh.material as MeshLambertMaterial).side).toBe(DoubleSide);
+  // Dreieck in z = 0 mit Normale +z (glTF-lokal); der Strahl kommt von unten auf die Rückseite.
+  mesh.updateMatrixWorld(true);
+  const p = new Vector3(0.2, 0.2, 0).applyMatrix4(mesh.matrixWorld);
+  const unten = new Vector3(0.2, 0.2, -1).applyMatrix4(mesh.matrixWorld);
+  const ray = new Raycaster(unten, p.clone().sub(unten).normalize());
+  expect(ray.intersectObject(mesh).length).toBe(1);
+  h.dispose();
+});
+it('Planmodell behält die Seite aus dem glTF', async () => {
+  mock.parse.mockImplementation(async () => ({ scene: scene() }));
+  const p = parseManifest(planFixture);
+  const plan = await createMeshLayer({ instance: instance(), layer: p.meshes.find((m) => m.id === 'entwurf')!,
+    originWorld: p.originWorld, pkgBase: 'http://localhost/data/pkg/', wasmBase: '/wasm/', notify: vi.fn() });
+  expect((plan.occluderMeshes[0]!.material as MeshBasicMaterial).side).toBe(FrontSide);
+  plan.dispose();
 });

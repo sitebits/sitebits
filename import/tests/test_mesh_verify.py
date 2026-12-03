@@ -92,6 +92,61 @@ def test_verify_rechecks_frame_not_cached_manifest(tmp_path):
     assert not report["frameCheck"]["ok"]
 
 
+def _kachelebene_einhaengen(tmp_path, pkg):
+    """Lokal gepackte Kachelebene (eigene Quelle) in ein Mesh-Paket ohne CRS kopieren."""
+    import shutil
+
+    from test_kacheln import lokal_gepackt
+
+    tiles_src, tiles_pkg = lokal_gepackt(tmp_path / "kacheln")
+    shutil.copytree(tiles_pkg / "layers/kacheln", pkg / "layers/kacheln")
+    m = json.loads((pkg / "project.json").read_text())
+    tiles_layer = json.loads((tiles_pkg / "project.json").read_text())["layers"][0]
+    m["layers"].append(tiles_layer)
+    (pkg / "project.json").write_text(json.dumps(m))
+    return tiles_src
+
+
+def test_mesh_und_kacheln_pruefen_jeweils_ihre_ebene(tmp_path):
+    """Früher sprang verify in den Kachelzweig, sobald irgendeine mesh-tiles-Ebene existierte."""
+    src, pkg = setup(tmp_path)
+    tiles_src = _kachelebene_einhaengen(tmp_path, pkg)
+    # Ohne ID wählt die Quelle (SHA-256) die Ebene: das Mesh prüft das Mesh, nicht die Kacheln.
+    ohne_id = verify_mesh(src, pkg)
+    assert ohne_id["ok"] is True and ohne_id["ebene"] == "mesh" and "stages" in ohne_id
+    assert verify_mesh(tiles_src, pkg)["ebene"] == "kacheln"
+    # Passt keine Ebene zur Quelle, bleibt es mehrdeutig: Abbruch statt irgendeiner Ebene.
+    fremd = tmp_path / "fremd.obj"
+    fremd.write_text(src.read_text() + "# fremd\n")
+    with pytest.raises(ValueError, match="Mehrere Mesh-Ebenen"):
+        verify_mesh(fremd, pkg)
+    rep = verify_mesh(src, pkg, ebene="mesh")
+    assert rep["ok"] is True and rep["ebene"] == "mesh"
+    assert set(rep["stages"]) >= {"model", "preview"} and "tiles" not in rep
+    tiles = verify_mesh(tiles_src, pkg, ebene="kacheln")
+    assert tiles["ok"] is True and tiles["ebene"] == "kacheln" and tiles["tiles"] > 1
+    # Negativkontrolle: Quelle der jeweils anderen Ebene fällt in der Identität durch.
+    falsch = verify_mesh(src, pkg, ebene="kacheln")
+    assert falsch["sourceIdentityOk"] is False and falsch["ok"] is False
+    assert verify_mesh(tiles_src, pkg, ebene="mesh")["sourceIdentityOk"] is False
+    with pytest.raises(ValueError, match="Keine Mesh- oder Kachelebene"):
+        verify_mesh(src, pkg, ebene="punkte")
+
+
+def test_add_in_paket_mit_kachelebene_prueft_das_neue_mesh(tmp_path):
+    from test_mesh_frame import package
+
+    from scanview_import.mesh_convert import add_mesh
+
+    src, pkg, _ = package(tmp_path)
+    _kachelebene_einhaengen(tmp_path, pkg)
+    after = add_mesh(src, pkg, same_frame=True, unit="m", dreiecke=0, mobil_dreiecke=0)
+    assert [lay["id"] for lay in after["layers"]] == ["punkte", "kacheln", "mesh"]
+    bericht = json.loads((pkg / "layers/mesh/conversion-report.json").read_text())
+    assert bericht["ebene"] == "mesh" and bericht["ok"] is True
+    assert set(bericht["stages"]) == {"model", "preview"}
+
+
 def test_unreachable_target_only_with_declared_count(tmp_path):
     from test_mesh_stages import zwei_inseln_je_quad
 

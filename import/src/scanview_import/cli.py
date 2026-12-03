@@ -108,7 +108,8 @@ def _add_convert_args(sp: argparse.ArgumentParser) -> None:
         help="Dateiachsen beibehalten; y dreht Y-oben nach Z-oben",
     )
     sp.add_argument("--float32-zulassen", action="store_true",
-                    help="Grobe Float32-E57 ausdrücklich zulassen (Warnung im Report)")
+                    help="Grobe Float32-E57 bzw. Float32-Mesh-PLY/STL mit großen Koordinaten "
+                    "ausdrücklich zulassen (Warnung, vermerkt)")
     sp.add_argument("--columns", help="Pflicht für XYZ/TXT/CSV, z. B. x,y,z,r,g,b")
     sp.add_argument(
         "--rgb-8bit",
@@ -153,6 +154,15 @@ def _add_mesh_args(sp: argparse.ArgumentParser) -> None:
     sp.add_argument("--mobil-dreiecke", type=int, default=400000,
                     help="Mobilstufe für Handys (ETC1S, höchstens 2048 px); 0 = keine")
     sp.add_argument("--toleranz", type=float, default=10, help="Oberflächentoleranz in mm")
+
+
+def _quellrahmen_arg(sp: argparse.ArgumentParser) -> None:
+    sp.add_argument(
+        "--quellrahmen", type=Path, default=None, metavar="DATEI.json",
+        help="Ähnlichkeitstransformation der Quelle (Achstausch, Drehung, Maßstab, Versatz; "
+        "Pflichtfeld herkunft), vor Höhe und Lage; vermerkt in sourceOptions.quellrahmen",
+    )
+
 
 def _add_overview_args(sp: argparse.ArgumentParser) -> None:
     sp.add_argument(
@@ -229,6 +239,27 @@ def _lage(a: argparse.Namespace) -> lage.Lage | None:
     return None
 
 
+def _add_planmodell(a: argparse.Namespace, options: dict[str, Any]) -> dict[str, Any]:
+    """``add --planmodell``: erklärter Rahmen statt Deckungsprüfung (``planmodell.py``)."""
+    from .planmodell import PLAN_EBENE, add_planmodell
+
+    if not a.planmodell:
+        raise ValueError("--rahmen-erklaert gilt bei add nur mit --planmodell (Scan-Meshes "
+                         "werden gegen die Wolke geprüft)")
+    if a.rahmen_erklaert is None:
+        raise ValueError('--planmodell braucht --rahmen-erklaert "<Begründung>"')
+    deckung = {"--rahmen-grenze": a.rahmen_grenze, "--rahmen-ohne-klassen": a.rahmen_ohne_klassen,
+               "--ausdehnung-toleranz": a.ausdehnung_toleranz}
+    falsch = [k for k, v in deckung.items() if v is not None]
+    if a.same_frame:
+        falsch.insert(0, "--same-frame")
+    if falsch:
+        raise ValueError(f"{', '.join(falsch)} nicht mit --planmodell (keine Deckungsprüfung)")
+    return add_planmodell(a.e57, a.pkg, a.rahmen_erklaert, ebene=a.ebene_id or PLAN_EBENE,
+                          titel=a.titel, planfarbe=a.planfarbe, deckkraft=a.deckkraft,
+                          quellrahmen=a.quellrahmen, **options)
+
+
 def _build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="scanview-import", epilog=waehle_spruch(),
@@ -242,7 +273,7 @@ def _build_parser() -> argparse.ArgumentParser:
     s.add_argument("ein", type=Path)
     s.add_argument("aus", type=Path)
 
-    s = sub.add_parser("kacheln", help="OBJ → explizite 3D-Tiles-Geometriehierarchie")
+    s = sub.add_parser("kacheln", help="OBJ/PLY → explizite 3D-Tiles-Geometriehierarchie")
     s.add_argument("eingabe", type=Path)
     s.add_argument("ausgabe", type=Path)
     s.add_argument("--max-dreiecke", type=int, default=100_000)
@@ -276,6 +307,45 @@ def _build_parser() -> argparse.ArgumentParser:
         "--ohne-lage",
         action="store_true",
         help="mit --lage-von: Paket ohne Lagematrix ausdrücklich zulassen",
+    )
+    _quellrahmen_arg(s)
+    s.add_argument(
+        "--lokal",
+        action="store_true",
+        help="ohne Koordinatensystem kacheln: Paketrahmen crs null, Etikett LOKAL an Ebene und "
+        "Tileset (schließt --crs, --hoehe, Höhensysteme und --lage-von aus)",
+    )
+    from .kacheln import AUSLAGERN_AB
+
+    s.add_argument(
+        "--auslagern-ab", type=int, default=AUSLAGERN_AB, metavar="DREIECKE",
+        help="binäres PLY mit mehr Dreiecken in Stücken teilen, Zwischenstände auf Platte; "
+        f"zugleich die größte Blockgröße im Speicher (Standard {AUSLAGERN_AB}); "
+        "OBJ immer im Speicher",
+    )
+    s.add_argument("--float32-zulassen", action="store_true",
+                   help="Float32-PLY mit Koordinaten ab 16 384 m trotz grobem Raster kacheln")
+    s.add_argument(
+        "--arbeitsordner", type=Path, metavar="ORDNER",
+        help="Ort für die Zwischenstände der Auslagerung (Standard: Ausgabeordner; "
+        "Bedarf etwa 24 Byte je Vertex plus 8 Byte je Dreieck)",
+    )
+
+    s = sub.add_parser(
+        "add-kacheln",
+        help="Gepackte Kachelebene (kacheln --packen) atomar in ein Schema-2-Paket hängen",
+    )
+    s.add_argument("kachel_pkg", type=Path, metavar="PAKET_KACHELN")
+    s.add_argument("ziel_pkg", type=Path, metavar="ZIELPAKET")
+    s.add_argument("--ebene-id", default="kacheln", metavar="ID",
+                   help="ID der Ebene im Zielpaket (Standard kacheln); Dateien unter layers/<ID>/")
+    s.add_argument("--titel", help="Anzeigename der Ebene (Standard: Titel der Quelle, bei "
+                   "Gleichstand im Ziel um die Ebenen-ID ergänzt)")
+    s.add_argument(
+        "--rahmen-erklaert",
+        metavar="BEGRUENDUNG",
+        help="ohne räumlichen Beleg einhängen (Ziel ohne Ebenenhülle oder bewusst abweichend); "
+        "Begründung Pflicht, vermerkt in frameCheck {declared, reason}; nicht bei Wolke im Ziel",
     )
 
     s = sub.add_parser("inventory", help="Metadaten einer E57 als JSON auf stdout")
@@ -312,6 +382,30 @@ def _build_parser() -> argparse.ArgumentParser:
         metavar="K1,K2",
         help="frameCheck ohne diese Wolkenklassen (z. B. 5,7: Vegetation aus dem Mesh entfernt)",
     )
+    _quellrahmen_arg(s)
+    s.add_argument(
+        "--ebene-id",
+        default=None,
+        metavar="ID",
+        help="ID der neuen Mesh-Ebene (Standard mesh, mit --planmodell planmodell; a-z, 0-9, "
+        "Bindestrich, höchstens 32 Zeichen); Dateien unter layers/<ID>/",
+    )
+    s.add_argument("--titel", help="Anzeigename der Ebene (Standard: Dateiname der Quelle)")
+    s.add_argument(
+        "--planmodell", action="store_true",
+        help="Soll-Geometrie (BIM/IFC als GLB/OBJ): provenance design, nie messbar, Rahmen "
+        "erklärt statt geprüft (ADR 0019); braucht --rahmen-erklaert, kein --same-frame",
+    )
+    s.add_argument(
+        "--rahmen-erklaert", metavar="BEGRUENDUNG",
+        help="nur mit --planmodell: warum das Planmodell im Paketrahmen liegt (Pflicht, "
+        "vermerkt in frameCheck {declared, reason})",
+    )
+    s.add_argument("--planfarbe", metavar="#RRGGBB",
+                   help="nur mit --planmodell, für Quellen ohne Farbe/Material (Standard #7FA7C9)")
+    s.add_argument("--deckkraft", type=float, metavar="0..1",
+                   help="nur mit --planmodell: Deckkraft (OBJ/PLY/STL Standard 0,35; bei glTF "
+                   "Faktor auf die Materialdeckkraft)")
 
     s = sub.add_parser(
         "mobilstufe",
@@ -321,6 +415,8 @@ def _build_parser() -> argparse.ArgumentParser:
     s.add_argument("quelle", type=Path)
     s.add_argument("ziel", type=Path)
     s.add_argument("--mobil-dreiecke", type=int, default=400000)
+    s.add_argument("--ebene", metavar="ID",
+                   help="Mesh-Ebene per ID (Pflicht, wenn das Paket mehrere trägt)")
 
     s = sub.add_parser(
         "neu-ohne-wolke",
@@ -335,8 +431,34 @@ def _build_parser() -> argparse.ArgumentParser:
                    help="nur Mesh-PLY (Standard m); GLB ist immer Meter")
     s.add_argument("--quell-hoehensystem")
     s.add_argument("--ziel-hoehensystem")
+    _quellrahmen_arg(s)
+    s.add_argument("--float32-zulassen", action="store_true",
+                   help="nur Mesh: Float32-PLY mit Koordinaten ab 16 384 m zulassen (vermerkt)")
 
-    s = sub.add_parser("add-splats", help="Sichtschicht mit Rahmenbeleg ergänzen")
+    s = sub.add_parser(
+        "wolke-aus-mesh",
+        help="Neues Paket mit Punktwolke, abgeleitet aus einem Mesh (Vertices oder Abtastung; "
+        "lokaler Rahmen, interpoliert)",
+    )
+    s.add_argument("quelle", type=Path)
+    s.add_argument("pkg", type=Path)
+    weg = s.add_mutually_exclusive_group(required=True)
+    weg.add_argument("--dichte", type=float, metavar="PUNKTE_JE_M2",
+                     help="Oberfläche flächengleich abtasten (Punkte je m², Farben interpoliert)")
+    weg.add_argument("--nur-vertices", action="store_true", help="Vertices des Meshes übernehmen")
+    s.add_argument("--seed", type=int, default=0, help="Zufallsstart der Abtastung (Standard 0)")
+    s.add_argument("--unit", choices=("m", "cm", "mm", "ft"),
+                   help="Einheit von OBJ/PLY/STL (GLB ist immer Meter)")
+    s.add_argument("--up", choices=("y", "z"), help="Achse oben von OBJ/PLY/STL")
+    s.add_argument("--titel")
+    s.add_argument("--mode", choices=("auto", "direct", "staged"), default="auto",
+                   help="COPC-Weg wie convert; staged (untwine) hält den PDAL-Speicher auch "
+                   "unter 300 Mio Punkten begrenzt")
+    s.add_argument("--float32-zulassen", action="store_true",
+                   help="Float32-PLY/STL mit Koordinaten ab 16 384 m trotz grobem Raster "
+                   "zulassen (Warnung, vermerkt in derivedFrom)")
+
+    s = sub.add_parser("add-splats", help="Gaussian Splat mit Rahmenbeleg ergänzen")
     s.add_argument("source", type=Path)
     s.add_argument("pkg", type=Path)
     s.add_argument("--same-frame", action="store_true")
@@ -347,12 +469,21 @@ def _build_parser() -> argparse.ArgumentParser:
     s.add_argument("--ziel-hoehensystem")
     s.add_argument("--rahmen-grenze", type=float, nargs=2, default=(5, 25),
                    metavar=("P50_MM", "P95_MM"))
+    s.add_argument("--rahmen-splatgroesse", type=float, default=0.02, metavar="M",
+                   help="frameCheck nur mit Splats, deren größte Achse (Standardabweichung) "
+                   "höchstens M Meter misst (Standard 0,02)")
     s.add_argument("--kamera-grenze", type=float, default=25)
     s.add_argument("--startebene", action="store_true")
+    s.add_argument("--titel", help="Anzeigename der Ebene (Standard: Gaussian Splat)")
     s.add_argument("--ausgabeformat", choices=("auto", "spz", "ply", "rad"), default="auto")
     s.add_argument("--build-lod", type=Path, help="Freigegebenes Spark v2.3.0 build-lod-Binary")
+    s.add_argument("--splat-qualitaet", choices=("maximal", "ausgewogen", "sparsam"),
+                   default="maximal",
+                   help="nur RAD: höchster SH-Grad 3 (maximal, Standard), 2 (ausgewogen, rund "
+                   "30 %% kleiner) oder 1 (sparsam, rund 50 %% kleiner, weniger Glanz)")
     s.add_argument("--startkameras", type=Path,
                    help="Weltzentren CSV/XML für fehlende Startansicht")
+    _quellrahmen_arg(s)
 
     s = sub.add_parser("panos", help="Würfelpanoramen + stations.json (braucht project.json)")
     s.add_argument("e57", type=Path)
@@ -413,6 +544,25 @@ def _build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("fotos-pruefen", help="Fotos-Ebene eines Pakets prüfen (Dateien, Größen)")
     s.add_argument("pkg", type=Path)
 
+    s = sub.add_parser(
+        "ansicht2d-hinzufuegen",
+        help="Orthofoto oder Plan (PNG/JPEG/TIFF) als 2D-Kachelpyramide ins Paket (experimentell)",
+    )
+    s.add_argument("bild", type=Path)
+    s.add_argument("pkg", type=Path)
+    s.add_argument("--titel", required=True)
+    s.add_argument("--art", choices=("orthofoto", "plan"), required=True)
+    s.add_argument("--px-pro-m", type=float, default=None, help="Bildpixel je Meter in der Natur")
+    s.add_argument("--massstab", default=None, help="Planmaßstab 1:N (nur mit --dpi)")
+    s.add_argument("--dpi", type=float, default=None, help="Scan-/Exportauflösung des Plans")
+    s.add_argument("--id", dest="blatt_id", default=None, help="Kennung (Standard: aus Titel)")
+    s.add_argument("--format", dest="kachelformat", choices=("webp", "jpg"), default="webp",
+                   help="Kachelformat; jpg mit Transparenz wird PNG")
+    s.add_argument("--qualitaet", type=int, default=85)
+
+    s = sub.add_parser("ansicht2d-pruefen", help="2D-Ansichten eines Pakets prüfen (Kacheln)")
+    s.add_argument("pkg", type=Path)
+
     s = sub.add_parser("overview", help="topview.png + Bodenhöhe je Standpunkt (braucht Paket)")
     s.add_argument("pkg", type=Path)
     _add_overview_args(s)
@@ -424,6 +574,8 @@ def _build_parser() -> argparse.ArgumentParser:
     s.add_argument("pkg", type=Path)
     s.add_argument("--samples", type=int, default=10000)
     s.add_argument("--float32-zulassen", action="store_true")
+    s.add_argument("--ebene", metavar="ID",
+                   help="nur Meshes: zu prüfende Mesh-/Kachelebene (Pflicht bei mehreren)")
 
     s = sub.add_parser("build", help="convert -> panos -> overview -> verify")
     _add_convert_args(s)
@@ -524,11 +676,13 @@ def _mobilstufe(a: argparse.Namespace) -> int:
     from .mesh_mobil import mobilstufe
 
     try:
-        manifest = mobilstufe(a.quelle, a.ziel, a.mobil_dreiecke)
+        manifest = mobilstufe(a.quelle, a.ziel, a.mobil_dreiecke, a.ebene)
     except (OSError, ValueError, RuntimeError, KeyError) as exc:
         print(f"Mobilstufe abgebrochen: {exc}", file=sys.stderr)
         return 1
-    layer = next(lay for lay in manifest["layers"] if lay["kind"] == "mesh")
+    # Die Ebene, die eine Mobilstufe bekommen hat (bei mehreren Meshes per --ebene gewählt).
+    layer = next(lay for lay in manifest["layers"] if lay["kind"] == "mesh"
+                 and (a.ebene is None or lay["id"] == a.ebene))
     felder = ("mobileUrl", "mobileSizeBytes", "mobileTriangleCount")
     ergebnis = {k: layer[k] for k in felder} | {"revision": manifest["revision"],
                                                 "ziel": str(a.ziel)}
@@ -560,11 +714,13 @@ def _neu_ohne_wolke(a: argparse.Namespace) -> int:
     hoehe = (a.quell_hoehensystem, a.ziel_hoehensystem)
     try:
         if a.art == "mesh":
-            m = neu_mesh(a.quelle, a.pkg, titel=a.titel, crs=a.crs, unit=a.unit, hoehe=hoehe)
+            m = neu_mesh(a.quelle, a.pkg, titel=a.titel, crs=a.crs, unit=a.unit, hoehe=hoehe,
+                         quellrahmen=a.quellrahmen, float32_zulassen=a.float32_zulassen)
         else:
-            if a.unit is not None:
-                raise ValueError("--unit gilt nur für Meshes")
-            m = neu_splats(a.quelle, a.pkg, titel=a.titel, crs=a.crs, hoehe=hoehe)
+            if a.unit is not None or a.float32_zulassen:
+                raise ValueError("--unit und --float32-zulassen gelten nur für Meshes")
+            m = neu_splats(a.quelle, a.pkg, titel=a.titel, crs=a.crs, hoehe=hoehe,
+                           quellrahmen=a.quellrahmen)
     except (ValueError, KeyError, FileExistsError, FileNotFoundError) as exc:
         text = exc.args[0] if isinstance(exc, KeyError) and exc.args else exc
         print(f"Abgelehnt: {_ohne_pfade(str(text))}", file=sys.stderr)
@@ -573,6 +729,53 @@ def _neu_ohne_wolke(a: argparse.Namespace) -> int:
         # Abgeschnittene oder kaputte Datei (gzip/SPZ, Binär-PLY): fremde Eingabe, kein Absturz.
         print("Abgelehnt: Quelldatei beschädigt oder unvollständig", file=sys.stderr)
         return 2
+    print(json.dumps(m, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _ansicht2d(a: argparse.Namespace) -> int:
+    """Exit 0 = geschrieben/geprüft ok; 1 = Prüfung rot; 2 = abgelehnt (Meldung ohne Pfade)."""
+    from .ansicht2d import Abgelehnt, hinzufuegen, pruefe
+
+    try:
+        if a.cmd == "ansicht2d-pruefen":
+            bericht = pruefe(a.pkg)
+            print(json.dumps(bericht, ensure_ascii=False, indent=2))
+            return 0 if bericht["ok"] else 1
+        eintrag = hinzufuegen(a.bild, a.pkg, titel=a.titel, art=a.art, px_pro_m=a.px_pro_m,
+                              massstab=a.massstab, dpi=a.dpi, id_=a.blatt_id,
+                              fmt=a.kachelformat, qualitaet=a.qualitaet)
+    except (Abgelehnt, ValueError, OSError) as exc:
+        print(f"Abgelehnt: {_ohne_pfade(str(exc))}", file=sys.stderr)
+        return 2
+    print(json.dumps(eintrag, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _wolke_aus_mesh(a: argparse.Namespace) -> int:
+    """Exit 0 = Paket geschrieben; 2 = Eingabe abgelehnt; 1 = Konvertierung fehlgeschlagen."""
+    from .wolke_aus_mesh import KonvertierungsFehler, wolke_aus_mesh
+
+    try:
+        m = wolke_aus_mesh(a.quelle, a.pkg, dichte=a.dichte, nur_vertices=a.nur_vertices,
+                           seed=a.seed, unit=a.unit, up=a.up, titel=_convert_titel(a.titel),
+                           mode=a.mode, float32_zulassen=a.float32_zulassen)
+    except KonvertierungsFehler as exc:
+        # Nach dem Anlegen des Ziels (LAZ, PDAL, Draufsicht): Ziel ist aufgeräumt.
+        print(f"Wolke aus Mesh abgebrochen: {_ohne_pfade(str(exc))}", file=sys.stderr)
+        return 1
+    except (ValueError, KeyError, FileExistsError, FileNotFoundError) as exc:
+        text = exc.args[0] if isinstance(exc, KeyError) and exc.args else exc
+        print(f"Abgelehnt: {_ohne_pfade(str(text))}", file=sys.stderr)
+        return 2
+    except (EOFError, struct.error, zlib.error):
+        print("Abgelehnt: Quelldatei beschädigt oder unvollständig", file=sys.stderr)
+        return 2
+    except (OSError, RuntimeError) as exc:
+        print(f"Wolke aus Mesh abgebrochen: {_ohne_pfade(str(exc))}", file=sys.stderr)
+        return 1
+    if cloud_of(m)["provenance"]["derivedFrom"]["farbe"] == "keine":
+        print("Hinweis: Mesh ohne Vertexfarben — Wolke ohne Farbe", file=sys.stderr)
     print(json.dumps(m, ensure_ascii=False, indent=2))
     return 0
 
@@ -603,11 +806,26 @@ def main(argv: list[str] | None = None) -> int:
                                     packen=a.packen, blatt_texel=a.blatt_texel,
                                     textur_cache_bytes=int(cache_bytes), jobs=a.jobs,
                                     umrechnen=(a.quell_hoehensystem, a.ziel_hoehensystem),
-                                    lage_von=a.lage_von, ohne_lage=a.ohne_lage)
+                                    lage_von=a.lage_von, ohne_lage=a.ohne_lage,
+                                    quellrahmen=a.quellrahmen,
+                                    lokal=a.lokal, auslagern_ab=a.auslagern_ab,
+                                    arbeitsordner=a.arbeitsordner,
+                                    float32_zulassen=a.float32_zulassen)
         except (ValueError, OSError, RuntimeError) as exc:
             print(str(exc), file=sys.stderr)
             return 1
         print(json.dumps(kachel_result, ensure_ascii=False, indent=2))
+        return 0
+
+    if a.cmd == "add-kacheln":
+        from .kacheln.einhaengen import add_kacheln
+        try:
+            ergebnis = add_kacheln(a.kachel_pkg, a.ziel_pkg, a.ebene_id, titel=a.titel,
+                                   rahmen_erklaert=a.rahmen_erklaert)
+        except (ValueError, OSError, KeyError, StopIteration) as exc:
+            print(f"add-kacheln abgebrochen: {exc}", file=sys.stderr)
+            return 1
+        print(json.dumps(ergebnis, ensure_ascii=False, indent=2))
         return 0
 
     if a.cmd == "add-splats":
@@ -618,7 +836,10 @@ def main(argv: list[str] | None = None) -> int:
                                 hoehe=(a.quell_hoehensystem, a.ziel_hoehensystem),
                                 limits_mm=tuple(a.rahmen_grenze), camera_limit_mm=a.kamera_grenze,
                                 initial=a.startebene, output_format=a.ausgabeformat,
-                                start_cameras=a.startkameras, build_lod=a.build_lod)
+                                start_cameras=a.startkameras, build_lod=a.build_lod,
+                                quellrahmen=a.quellrahmen,
+                                max_scale_m=a.rahmen_splatgroesse, titel=a.titel,
+                                splat_qualitaet=a.splat_qualitaet)
             print(json.dumps(splat_result, ensure_ascii=False, indent=2))
             return 0
         except (ValueError, OSError, KeyError) as exc:
@@ -633,6 +854,12 @@ def main(argv: list[str] | None = None) -> int:
 
     if a.cmd == "neu-ohne-wolke":
         return _neu_ohne_wolke(a)
+
+    if a.cmd in ("ansicht2d-hinzufuegen", "ansicht2d-pruefen"):
+        return _ansicht2d(a)
+
+    if a.cmd == "wolke-aus-mesh":
+        return _wolke_aus_mesh(a)
 
     if a.cmd == "verify":
         from .neu_ohne_wolke import ist_splat_paket_ohne_wolke, verify_splats
@@ -652,30 +879,44 @@ def main(argv: list[str] | None = None) -> int:
             mesh_input = is_mesh(a.e57)
             if a.cmd == "add" and not mesh_input:
                 raise ValueError("add unterstützt in dieser Scheibe nur Meshes")
+            if a.cmd == "verify" and not mesh_input and a.ebene is not None:
+                raise ValueError("--ebene gilt nur für Mesh-Quellen")
             if mesh_input:
                 from .mesh_convert import add_mesh, convert_mesh
                 from .mesh_verify import verify_mesh
                 if a.cmd == "verify":
-                    report = verify_mesh(a.e57, a.pkg)
+                    report = verify_mesh(a.e57, a.pkg, ebene=a.ebene,
+                                         float32_zulassen=a.float32_zulassen)
                     manifest = read_manifest(a.pkg)
+                    # verify.ok an genau der geprüften Ebene vermerken.
                     layer = next(lay for lay in manifest["layers"]
-                                 if lay["kind"] in ("mesh", "mesh-tiles"))
+                                 if lay["kind"] in ("mesh", "mesh-tiles")
+                                 and lay["id"] == report["ebene"])
                     layer.setdefault("verify", {})["ok"] = report["ok"]
                     write_manifest(a.pkg, manifest)
                     print(json.dumps(report, ensure_ascii=False, indent=2))
                     return 0 if report["ok"] else 2
-                if any(getattr(a, k, None) is not None for k in
-                       ("max_points", "columns", "ausduennen", "mode", "verschiebung",
-                        "transformation", "titel")):
+                # --titel ist bei convert eine Punktoption, bei add der Name der Mesh-Ebene.
+                punktoptionen = ("max_points", "columns", "ausduennen", "mode", "verschiebung",
+                                 "transformation") + (() if a.cmd == "add" else ("titel",))
+                if any(getattr(a, k, None) is not None for k in punktoptionen):
                     raise ValueError("Punktoptionen sind bei Meshes nicht zulässig")
                 options = dict(crs=a.crs, unit=a.unit, up=a.up,
                                dreiecke=a.dreiecke, vorschau_dreiecke=a.vorschau_dreiecke,
                                mobil_dreiecke=a.mobil_dreiecke, toleranz=a.toleranz,
-                               hoehe=(a.quell_hoehensystem, a.ziel_hoehensystem))
+                               hoehe=(a.quell_hoehensystem, a.ziel_hoehensystem),
+                               float32_zulassen=a.float32_zulassen)
+                if a.cmd == "add" and (a.planmodell or a.rahmen_erklaert is not None):
+                    print(json.dumps(_add_planmodell(a, options), ensure_ascii=False, indent=2))
+                    return 0
+                if a.cmd == "add" and (a.planfarbe is not None or a.deckkraft is not None):
+                    raise ValueError("--planfarbe und --deckkraft nur mit --planmodell")
                 mesh_result = (add_mesh(a.e57, a.pkg, same_frame=a.same_frame,
                                         rahmen_grenzen=_rahmen_grenze(a.rahmen_grenze),
                                         rahmen_ohne_klassen=_klassen(a.rahmen_ohne_klassen),
                                         ausdehnung_toleranz=a.ausdehnung_toleranz,
+                                        quellrahmen=a.quellrahmen,
+                                        ebene=a.ebene_id or "mesh", titel=a.titel,
                                         **options)
                           if a.cmd == "add" else convert_mesh(a.e57, a.pkg, **options))
                 print(json.dumps(mesh_result, ensure_ascii=False, indent=2))

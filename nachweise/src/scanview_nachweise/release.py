@@ -1,7 +1,7 @@
 """Release-Orchestrierung (siehe ADR 0010 „Release-Kette fail-closed“): eine fail-closed Kette
 aus festen Stufen.
 
-    einfrieren → register → qualitaetstor → sast → sbom → fuzzing → egress → scan
+    einfrieren → register → qualitaetstor → sast → sbom → fuzzing → egress → upgrade → scan
     → negativkontrollen → lizenzen → matrix → export → manifest → archiv → tag → abschluss
 
 - Jede Stufe ist eine Funktion `Lauf → Bericht` (in Tests ersetzbar). Die Orchestrierung schreibt
@@ -69,6 +69,7 @@ from . import (
     sbom,
     scan,
     signaturen,
+    upgrade,
     vex,
 )
 from . import negativkontrollen as nk
@@ -85,8 +86,9 @@ from .werkzeuge import (
     lade_werkzeuge,
 )
 
-STUFEN = ("einfrieren", "register", "qualitaetstor", "sast", "sbom", "fuzzing", "egress", "scan",
-          "negativkontrollen", "lizenzen", "matrix", "export", "manifest", "archiv", "tag",
+STUFEN = ("einfrieren", "register", "qualitaetstor", "sast", "sbom", "fuzzing", "egress",
+          "upgrade", "scan", "negativkontrollen", "lizenzen", "matrix", "export", "manifest",
+          "archiv", "tag",
           "abschluss")
 #: Stufen, die ein Trockenlauf auslässt.
 NUR_ECHT = ("archiv", "tag", "abschluss")
@@ -614,6 +616,26 @@ def stufe_egress(lauf: Lauf) -> dict[str, Any]:
         raise NachweisFehler("egress-gate", f"{len(e.blockiert)} Fund/Funde: "
                                             + "; ".join(e.blockiert))
     _bestanden(lauf, "egress")
+    return e.bericht
+
+
+# --- Stufe 7b: Upgrade ---------------------------------------------------------------------------
+
+def stufe_upgrade(lauf: Lauf) -> dict[str, Any]:
+    """Upgrade von jedem Schema-Stand ab 0.7.0 (K-UPGRADE-PFAD, `upgrade.pruefen`): je Tag der
+    Ausgangsliste legt der alte Server Konten, Projekt und Messung an, dann prüft der Server des
+    Worktrees auf genau diesem Zustand (Migrationen, Anmeldung, Projektliste, Manifest, Messung,
+    Panoramen-Tor); dazu die Kontrollprobe. Server auf 127.0.0.1:18098 (alt) und :18099 (neu),
+    nie gleichzeitig. Braucht nur `einfrieren` (Server-venv), weder Bau noch Docker. Berichte je
+    Tag `berichte/upgrade-<tag>.json`, `uv sync` je Tag als Netzschritt. Keine Produktfunktion,
+    daher ohne KI-Paritätseintrag."""
+    e = upgrade.pruefen(lauf.repo, lauf.worktree, lauf.version, lauf.berichte,
+                        lauf.arbeitsordner)
+    lauf.netzschritte += e.netzschritte
+    if e.blockiert:
+        raise NachweisFehler("upgrade-gate", f"{len(e.blockiert)} Prüfpunkt(e) rot: "
+                                             + "; ".join(e.blockiert))
+    _bestanden(lauf, "upgrade")
     return e.bericht
 
 
@@ -1372,7 +1394,8 @@ def abschluss_nachholen(repo: Path, archiv: Path, schluessel: Path, export_ziel:
 STANDARD_STUFEN: dict[str, Stufe] = {
     "einfrieren": stufe_einfrieren, "register": stufe_register,
     "qualitaetstor": stufe_qualitaetstor, "sast": stufe_sast, "sbom": stufe_sbom,
-    "fuzzing": stufe_fuzzing, "egress": stufe_egress, "scan": stufe_scan,
+    "fuzzing": stufe_fuzzing, "egress": stufe_egress, "upgrade": stufe_upgrade,
+    "scan": stufe_scan,
     "negativkontrollen": stufe_negativkontrollen, "lizenzen": stufe_lizenzen,
     "export": stufe_export, "matrix": stufe_matrix, "manifest": stufe_manifest,
     "archiv": stufe_archiv, "tag": stufe_tag, "abschluss": stufe_abschluss,

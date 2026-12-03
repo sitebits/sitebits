@@ -139,6 +139,7 @@ def test_spz_ohne_wolke_und_verify(tmp_path: Path, kein_container: list[Any]) ->
     assert m["frame"]["crs"] == {"wkt": None, "verticalDatum": None, "declaredBy": LOKAL}
     [layer] = m["layers"]
     assert layer["kind"] == "splats" and layer["format"] == "spz"
+    assert layer["title"] == "Gaussian Splat"
     assert layer["frameCheck"] == KEINE_WOLKE
     assert layer["splatCount"] == 3000 and layer["chunkCount"] == 1
     assert m["initialView"]["layers"] == ["splats"]

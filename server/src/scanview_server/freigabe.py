@@ -1,4 +1,4 @@
-"""Freigabe von Panoramen und Fotos, an Dateien gebunden (F20).
+"""Freigabe von Panoramen, Fotos und Orthofotos, an Dateien gebunden (F20).
 
 Personen auf Panoramen und Baustellenfotos: Betrachter und Rückmelder bekommen eine Bilddatei
 dieser Ebenen nur, wenn sie zu einer **aktiven Freigabe** gehört — Pfad und SHA-256 stehen in
@@ -9,6 +9,12 @@ Admin sehen den Prüfstand.
 
 Wann das Tor greift:
 - Fotos (`images…`, `fotos…`): immer. Ein Status `released` in `images.json` allein reicht nicht.
+- Orthofotos der 2D-Ansichten (`ortho…`, Kacheln unter `orthofotos/<id>/`): immer, wie Fotos.
+  Luftbilder können Personen und Kennzeichen zeigen. Pläne (`ansichten2d/<id>/`, CAD-Zeichnungen)
+  und der Deskriptor `ansichten2d.json` (keine Pixel) bleiben für jede Projektrolle sichtbar. Die
+  Dateiliste kommt aus `ansichten2d.json` (nur Blätter der Art `orthophoto`); der Import schreibt
+  keinen Anonymisierungsblock, freigeben lässt sich ein Orthofoto deshalb heute nur als
+  „personenfrei“ (Admin). Ein später hinzugefügtes Blatt ist gesperrt, bis neu freigegeben wird.
 - Panoramen (`pano…`): wenn das Paket es verlangt (`stations.json` → `anonymization.required`,
   schreibt jeder Import ab dieser Version) oder der Schalter „Panoramen nur freigegeben zeigen“
   an ist. Er ist seit Migration 0021 für jedes Projekt an, auch ohne Zeile in `projekte`
@@ -40,15 +46,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import konten, protokoll
+from . import ansichten2d, konten, protokoll
 from .db import transaktion
 
-EBENEN = ("panos", "fotos")
+EBENEN = ("panos", "fotos", "orthofotos")
 ARTEN = ("anonymisiert", "personenfrei")
 MINDESTROLLE = "bearbeiter"
 STATIONS_FILE = "stations.json"
 IMAGES_FILE = "images.json"
-MANIFEST = {"panos": STATIONS_FILE, "fotos": IMAGES_FILE}
+MANIFEST = {"panos": STATIONS_FILE, "fotos": IMAGES_FILE, "orthofotos": ansichten2d.DATEI}
 MANIFEST_MAX = 64 * 1024 * 1024
 DATEIEN_MAX = 200_000
 BILD_ENDUNGEN = (".jpg", ".jpeg", ".png", ".webp", ".ktx2")
@@ -72,14 +78,17 @@ class FreigabeFehler(ValueError):
 def ebene_von(rest: str) -> str | None:
     """Ebene eines Paketpfads, breit statt genau (Groß-/Kleinschreibung egal).
 
-    Jedes erste Segment, das mit „fotos“/„images“ bzw. „pano“ beginnt, gehört zur Ebene — auch
-    Arbeits- und Sicherungskopien (fotos.neu/, panos.alt/, panos-original/, images.alt.json).
-    `stations.json` beginnt nicht mit „pano“ und bleibt außen vor (keine Pixel)."""
+    Jedes erste Segment, das mit „fotos“/„images“, „pano“ bzw. „ortho“ beginnt, gehört zur Ebene —
+    auch Arbeits- und Sicherungskopien (fotos.neu/, panos.alt/, panos-original/, images.alt.json,
+    orthofotos.alt/). `stations.json` und `ansichten2d.json` beginnen damit nicht und bleiben außen
+    vor (keine Pixel), ebenso die Pläne unter `ansichten2d/`."""
     erstes = rest.lower().split("/", 1)[0]
     if erstes.startswith(("fotos", "images")):
         return "fotos"
     if erstes.startswith("pano"):
         return "panos"
+    if erstes.startswith("ortho"):
+        return "orthofotos"
     return None
 
 
@@ -222,7 +231,41 @@ def _fotos(paket: Path, d: dict[str, Any]) -> tuple[list[str], str | None]:
     return out, None
 
 
+def _orthofotos(paket: Path) -> Manifest:
+    """Kacheln aller Orthofoto-Blätter aus `ansichten2d.json`. Kaputter Deskriptor: Ebene mit
+    Fehler (nicht freigebbar, Tor bleibt zu). Ohne Orthofoto-Blatt: Ebene nicht vorhanden."""
+    try:
+        blaetter = ansichten2d.lesen(paket)
+    except ansichten2d.DeskriptorFehler as e:
+        return Manifest(vorhanden=True, pflicht=True, fehler=str(e))
+    orthos = [b for b in blaetter or [] if b["art"] == ansichten2d.ORTHOFOTO]
+    if not orthos:
+        return _KEIN
+    out: list[str] = []
+    for b in orthos:
+        basis = paket / ansichten2d.ORDNER[ansichten2d.ORTHOFOTO] / b["id"]
+        if basis.is_symlink() or not basis.is_dir():
+            return Manifest(vorhanden=True, pflicht=True,
+                            fehler="Kachelordner eines Orthofotos fehlt")
+        for wurzel, verz, namen in os.walk(basis, followlinks=False):
+            verz.sort()
+            for n in sorted(namen):
+                voll = Path(wurzel) / n
+                if voll.suffix.lower() not in BILD_ENDUNGEN or voll.is_symlink():
+                    continue
+                rel = voll.relative_to(paket).as_posix()
+                if not _pfad_ok(rel, "orthofotos"):
+                    return Manifest(vorhanden=True, pflicht=True,
+                                    fehler="Orthofoto-Pfad unzulässig")
+                out.append(rel)
+                if len(out) > DATEIEN_MAX:
+                    return Manifest(vorhanden=True, pflicht=True, fehler="zu viele Dateien")
+    return Manifest(vorhanden=True, pflicht=True, dateien=tuple(out))
+
+
 def _lesen(paket: Path, ebene: str) -> Manifest:
+    if ebene == "orthofotos":
+        return _orthofotos(paket)
     datei = paket / MANIFEST[ebene]
     try:
         if datei.stat().st_size > MANIFEST_MAX:
@@ -270,7 +313,8 @@ def manifest(paket: Path, ebene: str) -> Manifest:
 
 
 def tor_aktiv(paket: Path, ebene: str, panoramen_nur_freigegeben: bool) -> bool:
-    if ebene == "fotos":
+    """Fotos und Orthofotos immer; nur Panoramen hängen am Schalter bzw. am Paket."""
+    if ebene != "panos":
         return True
     return panoramen_nur_freigegeben or manifest(paket, "panos").pflicht
 

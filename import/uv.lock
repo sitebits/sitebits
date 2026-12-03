@@ -551,7 +551,7 @@ wheels = [
 
 [[package]]
 name = "scanview-import"
-version = "0.12.6"
+version = "0.13.1"
 source = { editable = "." }
 dependencies = [
     { name = "laspy", extra = ["lazrs"] },

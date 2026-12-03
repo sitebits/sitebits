@@ -16,6 +16,7 @@ ihr Inhalt ohnehin öffentlich dokumentiert ist oder sie nicht ausgelieferte Tei
 |---|---|---|---|
 | **Viewer** (`web/`, `index.html`) | Punktwolken, Panoramen, Messen, Merkpunkte (POIs) im Browser | im Browser der Nutzer | ja (Web-Bundle) |
 | **Portal** (`web/`, `portal.html`) | Anmeldung, Projektkarten, Bearbeiten, Verlauf, Verwaltung, API-Zugänge | im Browser der Nutzer | ja (Web-Bundle) |
+| **2D-Ansicht** (`web/`, `plan.html`; experimentell) | Orthofotos und Pläne als Kachelbild, Blattauswahl, Maßstabsleiste | im Browser der Nutzer | ja (Web-Bundle) |
 | **Plattform-Server** (`server/`) | Konten, Anmeldung, Sitzungen, Rechte je Projekt, REST-API v1, Bearbeitungsprotokoll, Zugriffsentscheidung für Paketdateien | auf dem Host, eigener Systemnutzer, nur Loopback | ja |
 | **Caddy** mit `forward_auth` (`deploy/platform/`) | TLS, Sicherheits-Header, Weiterleitung an den Server, Auslieferung von Web-Bundle und Paketdateien nach bestandener Zugriffsprüfung | auf dem Host | Konfiguration ja, Caddy selbst vom Betreiber |
 | **MCP-Server** (`mcp-server/`) | Werkzeuge für KI-Assistenten über die API v1 mit einem persönlichen API-Token | beim Nutzer (stdio) | ja |
@@ -33,6 +34,7 @@ Browser ──HTTPS──> Caddy
                      ├─ /data/<projekt>/*      → forward_auth: Server entscheidet je Anfrage
                      │                             └─ erlaubt → Caddy liefert die Datei (Range)
                      ├─ /ansicht               → Viewer (Web-Bundle)
+                     ├─ /plan                  → 2D-Ansicht (eigenes Web-Bundle, eigene CSP; experimentell)
                      └─ /, /anmelden, …        → Portal (Web-Bundle)
 Plattform-Server ── SQLite-Datenbank (Zustand, nur Dienstnutzer)
                  └─ liest Projektpakete nur lesend
@@ -146,11 +148,14 @@ Bildanhang (F7) ── Webdienst prüft Kopfbytes ── Import-Worker dekodiert
 | IP-Adresse fehlgeschlagener Passwort-Anmeldungen | Abwehr von Passwort-Raten (fail2ban) | nur Systemjournal, nie Datenbank | nach Journal-Rotation des Hosts |
 | Zugriffslog von Caddy (IP-Adresse, Pfad, Status, Zeit je Anfrage) | Betrieb und Fehlersuche; Log des Betreibers, nicht der Anwendung | Log bzw. Journal von Caddy | nach Einstellung des Betreibers; IP-Adressen gekürzt, wenn die Härtung (Betriebsanleitung, Punkt 6) umgesetzt ist |
 | Projektpakete (Punktwolken, Panoramen) | Anzeige | Paketwurzel, nur lesend | vom Betreiber verwaltet |
+| 2D-Ansichten im Paket (Orthofotos und Pläne als Kacheln, `ansichten2d.json` mit Titel, Art, Größe, Maßstab, Format, Größe und SHA-256 des Quellbilds; experimentell) | Anzeige und Messen im Plan; Liste für Agenten (`paket_lesen`) | Paketwurzel, nur lesend; Quellbild bleibt beim Datenaufbereiter (kein Dateiname, kein Pfad, keine Bildmetadaten im Paket) | vom Betreiber verwaltet, wie das Paket. Orthofotos können Personen und Kennzeichen zeigen: für Betrachter und Rückmelder erst nach Freigabe (F20, Restrisiken) |
+| Zustand der 2D-Seite `/plan` (Blatt-Kennung, Bildmitte in Pixeln, Zoomstufe; experimentell) | Deep-Link auf eine Stelle im Plan | nur im Hash der Adresse im Browser; kein Browser-Speicher, nichts auf dem Server (der Hash geht nie an den Server) | solange der Link existiert; Inhalt ohne Personenbezug |
 | E-Mail-Benachrichtigung: Einwilligung, SHA-256 der bestätigten Adresse (keine Klartext-Kopie) und Zeitpunkt, Abbestellungen je Befund | Benachrichtigung über Neues an eigenen Befunden, nur nach Einwilligung | Datenbank | bis zum Anonymisieren des Kontos (löscht alle drei Tabellen des Kontos); Ausschalten beendet den Versand sofort; Bestätigungs-Token nur als SHA-256, 2 Tage gültig |
 | Mail-Ausgang (Empfänger-Konto, Projekt, Befund, Eintrag, Ereignisart, Zustand, Zeiten — kein Text) | Zustellung, Drosselung, Nachweis ohne Inhalt | Datenbank | 91 Tage, dann automatisch gelöscht (so lange gelten die Abbestell-Links) |
 | Gerenderte Mail im Spool (Empfängeradresse, Ereignisart, Links) | Übergabe an den Postdienst | Spool-Verzeichnis des Hosts | bis der Postdienst das Ergebnis gemeldet hat (Sekunden bis Stunden bei Störung); Ergebnisdateien ohne Inhalt nach 30 Tagen |
 | Freigaben von Panoramen und Fotos (Ebene, Art, Werkzeug, Manifest-SHA-256, Pfad und SHA-256 je Datei, freigebendes Konto, Zeiten) | Nachweis, welche Personenbilder wer für wen sichtbar gemacht hat | Datenbank, Dateiliste unveränderlich | solange das Projekt besteht; Zurücknehmen markiert, löscht nicht. Unanonymisierte Originale liegen nie in der Datenbank und sollen außerhalb der Paketwurzel bleiben (Löschfrist legt der Betreiber fest) |
 | Uploads (Dateien mit relativen Pfaden, Größe, SHA-256, hochladendes Konto, Zeiten) | Neues Projekt aus hochgeladenen Daten | Upload-Ordner des Hosts (außerhalb der Paketwurzel), Angaben in der Datenbank | bis zum Löschen durch einen Admin, spätestens 24 h nach dem letzten Fortschritt (außer ein offener Import liest sie); nicht in der Sicherung |
+| Dokumentablage je Projekt, experimentell (Datei unverändert, Titel, Anzeigename, Typ, Größe, SHA-256, ablegendes Konto, Zeiten) | Pläne und Zeichnungen für die Projektbeteiligten bereitstellen | Zustandsordner des Hosts (`<state>/dokumente/<projekt>/`, außerhalb der Paketwurzel), Angaben in der Datenbank | bis die Projektleitung oder ein Admin entfernt; Entfernen löscht die Datei (wenn keine andere Zeile sie nutzt), die Zeile mit Titel und Hash bleibt als Nachweis. Bilddateien behalten ihre Metadaten (EXIF, GPS), PDFs ihren Inhalt — der Webdienst verändert nichts. Nicht in der täglichen Datenbanksicherung, nur in der Sicherung des Hosts |
 | Auswertungen: Auftrag (Typ, Optionen, startendes Konto, Zeiten, Urteil) und Bericht (`ergebnis.json`, HTML, Karten) | Prüfbericht auf Anforderung der Projektleitung | `jobs.db` und Berichtsablage des Hosts; Freigabe für Bearbeiter in der Datenbank | bis die Projektleitung löscht; Löschen entfernt Ordner, Auftrag und Freigabe, im Protokoll bleibt nur, dass gelöscht wurde |
 | Lokaler Befundentwurf (Formularinhalt, Zielpunkt, Blickposition, verkleinertes Vorschaubild) | ein angefangener Befund übersteht einen Verbindungsabbruch | IndexedDB des Browsers, je Konto und Projekt; geht nicht an den Server | bis zur Bestätigung durch den Server (ohne Speicherung am Server: bis zum Speichern im Browser), zum Verwerfen oder zum Abmelden im Portal (löscht die Entwürfe aller Konten dieses Browsers); ohne diese Anlässe bleibt er im Browser liegen, bis dasselbe Konto das Projekt dort wieder öffnet — ist er dann älter als 30 Tage, trägt er einen Zeitpunkt mehr als einen Tag in der Zukunft oder ist er unlesbar, wird er gelöscht statt angeboten. Das Ablaufen der Sitzung allein löscht nicht. |
 | Lokale Merkpunkte ohne Schreibrecht am Server (Titel, Kategorie, Notiz, Position), etwa eines Betrachters | wer nicht ins Projekt schreiben darf, kann sich trotzdem Stellen im Viewer merken | `localStorage` des Browsers, je Projekt, **nicht** je Konto; geht nicht an den Server | bis zum Löschen im Viewer oder der Websitedaten des Browsers; Abmelden löscht sie nicht. Ein anderes Konto im selben Browser ohne Schreibrecht sieht sie; ein Konto mit Bearbeiterrecht bekommt angeboten, sie ins Projekt zu übernehmen (dann unter seinem Namen). Auf gemeinsam genutzten Geräten nach der Arbeit die Websitedaten löschen. |
@@ -364,14 +369,55 @@ Bilder erscheinen bis zur erfolgreichen Übernahme als „in Prüfung“. Datein
 Anzeigenamen; Ablage und Downloadname werden aus Hash bzw. Anhang-ID gebildet. Die Bereinigung
 entfernt keine Personen aus den Bildpixeln und keine personenbezogenen Inhalte aus PDFs.
 
-### Panoramen und Fotos: Freigabe an Dateien gebunden
+### Dokumentablage je Projekt (experimentell)
+
+PDF, DXF, DWG, PNG und JPEG bis **200 MB** je Datei, Quote je Projekt (Standard 5120 MB,
+`SCANVIEW_DOKUMENTE_QUOTE_MB`) und höchstens 500 Dokumente. Ohne Jobläufer: Der Webdienst liest
+nur die Kopfbytes, bestimmt den Typ aus der Signatur (`%PDF-`, `AC10xx`, DXF als ASCII oder
+binär, PNG/JPEG-Magic) und legt die Datei unverändert unter ihrem SHA-256 ab. Er dekodiert,
+rendert und bereinigt nichts.
+
+| | Bedrohung | Maßnahme | Nachweis |
+|---|---|---|---|
+| S | fremde Seite legt per Sitzung ab oder entfernt | CSRF-Prüfung (Origin + `X-Scanview`) auf POST und DELETE; Token-Wege ohne Cookie | NT-DOKUMENT |
+| T | aktive Inhalte (HTML/SVG als Plan getarnt, Polyglott) | Typ nur aus der Signatur, Content-Type nur aus fester Liste und passend zur Signatur; Auslieferung immer `attachment`, Medientyp und Endung aus der festen Typtabelle, `nosniff`, CSP `sandbox; default-src 'none'`, CORP `same-origin` | NT-DOKUMENT |
+| T | Pfadtraversal oder Symlink in der Ablage | Dateiname nur aus Hash und Typtabelle, Dokument-ID 32 Hex, Projekt-ID über den Katalog; Ordner und Datei per `lstat` geprüft, Eingang mit `O_EXCL`/`O_NOFOLLOW` | NT-DOKUMENT |
+| R | unklar, wer ein Dokument abgelegt oder entfernt hat | Ereignisse `dokument.abgelegt`/`dokument.entfernt` mit Konto, Kanal und Token-Name im Verlauf (Projektleitung, Admin); Kommandozeile als Kanal `cli`; weiches Entfernen behält die Zeile | NT-DOKUMENT |
+| I | fremdes Projekt, Gast oder Anonymer liest ein Dokument | Projektrecht bei jeder Liste und jedem Download (fremd = 404), Gäste kennen die API nicht (401), Lesezugriffe im Lesezugriffsprotokoll | NT-DOKUMENT |
+| I | personenbezogene Metadaten in Bildern und PDFs | bewusst unverändert abgelegt (kein Jobläufer); nur Projektbeteiligte lesen; im CHANGELOG und in der Betriebsanleitung als Hinweis an die Projektleitung | Datentabelle oben |
+| D | Uploadflut, volle Platte | 200 MB je Datei (Dienst zählt, Caddy-Grenze 201 MiB), Quote und Höchstzahl je Projekt, Platzreserve vor dem Empfang | NT-DOKUMENT |
+| E | Betrachter, Bearbeiter, Lese-Token oder KI-Agent legt ab oder entfernt | Ablegen und Entfernen nur Projektleitung und Admin; Lese-Token und Token für KI-Agenten 403 | NT-DOKUMENT |
+
+### Panoramen, Fotos und Orthofotos: Freigabe an Dateien gebunden
 
 | | Bedrohung | Maßnahme | Nachweis |
 |---|---|---|---|
 | I | Bild mit Personen nach der Freigabe ausgetauscht | Freigabe speichert Pfad und SHA-256 jeder Datei; das Tor vergleicht bei jeder Anfrage den Hash (Zwischenspeicher nach Inode, Größe, mtime, ctime) | NT-FREIGABE |
-| I | Original oder Sicherungskopie im Paketordner | alles unter `pano…`, `fotos…`, `images…`, das keine Freigabe nennt, ist für Betrachter und Rückmelder 404 | NT-FREIGABE |
+| I | Original oder Sicherungskopie im Paketordner | alles unter `pano…`, `fotos…`, `images…`, `ortho…`, das keine Freigabe nennt, ist für Betrachter und Rückmelder 404 | NT-FREIGABE |
 | E | Unbefugte geben frei | nur Projektleitung und Admin im Browser, „personenfrei“ nur Admin, beides im Protokoll; per Token nur lesen | NT-FREIGABE |
 | T | Anonymisierung im Import umgangen | `panos-kameras --anonymisiert` prüft Entscheidung, Revision, Quell-Hash und Verifikation selbst nach, verwendet nur die Ausgaben und prüft nach dem Schreiben erneut | `import/tests/test_anonymisiert.py` |
+
+### 2D-Ansichten: Orthofotos und Pläne (experimentell)
+
+Der Import zerlegt ein Rasterbild beim Datenaufbereiter in Kacheln (Pläne `ansichten2d/<id>/<z>/<x>/<y>.webp|jpg|png`,
+Orthofotos `orthofotos/<id>/…`) und beschreibt es in `ansichten2d.json`. Auf dem Host läuft dafür nichts: weder Jobläufer noch Anhang-Speicher; die
+Dateien kommen mit dem Paket und gehen über denselben Weg `/data` wie jede andere Paketdatei.
+
+| | Bedrohung | Maßnahme | Nachweis |
+|---|---|---|---|
+| S | Kacheln ohne Anmeldung oder aus fremdem Projekt abrufen | dieselbe `forward_auth`-Prüfung wie für jede Paketdatei: ohne Sitzung 401, ohne Rolle im Projekt 404; `paket_lesen` nur mit Projektrolle | NT-TRENNUNG (`server/tests/test_ansichten2d.py`) |
+| T | Pfadtricks oder Arbeitsreste unter `ansichten2d/` | Pfadprüfung unverändert (nur `[A-Za-z0-9._/-]`, keine Punkt-Segmente); der Import baut in `.ansichten2d-neu-<id>/` (weder authz noch Caddy liefern es aus) und legt erst nach eigener Prüfung um; eine vorhandene Blatt-Kennung wird nie überschrieben | NT-PFADE (`server/tests/test_ansichten2d.py`), `import/tests/test_ansicht2d.py` |
+| T | Dekompressionsbombe oder kaputtes Quellbild beim Import | nur PNG/JPEG/TIFF-Dekoder, Pixelgrenze (2^30) aus dem Dateikopf vor dem Dekodieren, Speicherprüfung gegen den verfügbaren Arbeitsspeicher, kaputte Dateien abgelehnt ohne Reste | `import/tests/test_ansicht2d.py` (Pixelgrenze, Speicher, abgeschnittenes PNG, kein Bild) |
+| I | Bildmetadaten (GPS, Kamera, Farbprofil) oder Herkunftspfad gelangen ins Paket | jede Kachel neu aus Pixeln kodiert, ohne EXIF/XMP/ICC; vom Quellbild nur Format, Größe, SHA-256; `paket_lesen` liefert weder Kachelpfade noch Prüfsumme | `import/tests/test_ansicht2d.py`, `server/tests/test_ansichten2d.py` |
+| I | Orthofoto mit Personen oder Kennzeichen für Betrachter und Rückmelder ohne Freigabe | Orthofotos liegen hinter der Freigabe wie Fotos (Ebene `orthofotos`, Tor immer an, unabhängig vom Panoramen-Schalter): ohne aktive Freigabe und passenden SHA-256 404, auch für Sicherungskopien unter `ortho…`; kaputter Deskriptor = nicht freigebbar (fail closed); `paket_lesen` lässt nicht freigegebene Orthofotos weg; Pläne und der Deskriptor (keine Pixel) bleiben sichtbar | NT-FREIGABE (`server/tests/test_ansichten2d.py::test_orthofoto_*`) |
+| I | Gäste eines Nur-Lese-Links sehen Orthofotos oder Pläne | nicht in der Gast-Positivliste (fail closed): Deskriptor und Kacheln 404, der Hinweis `views2d` aus `project.json` fehlt im Gast-Manifest | NT-FREIGABE (`server/tests/test_teilen.py::test_gast_ansichten2d_nie`) |
+| D | sehr viele Kacheldateien verlangsamen das Neuladen des Katalogs | gemessen 0,35 s je 20 000 und 1,9 s je 100 000 Dateien (linear, Dateisystem im Zwischenspeicher); Paketgröße wie bisher vom Betreiber begrenzt | `server/tests/test_ansichten2d.py::test_katalog_mit_vielen_kacheldateien` |
+| E | aktive Inhalte als „Kachel“ | nur Paket-Dateiendungen (`.webp`, `.jpg`, `.png`, `.json`), `sandbox`-CSP und `nosniff` auf `/data` wie bisher | NT-PFADE |
+| S | 2D-Seite `/plan` ohne Anmeldung oder als Gast | die Seite fragt `/api/sitzung` und leitet ohne Sitzung zur Anmeldung; ein Gast-Cookie ist keine Sitzung; jede Kachel prüft ohnehin `forward_auth` | `web/e2e/plan.spec.ts` (ohne Sitzung), NT-FREIGABE |
+| I | der Schalter `ansichten2d` der Projektkarte verrät 2D-Blätter fremder Projekte | nur in der eigenen Projektliste und in `GET /projekte/{pid}` mit Projektrolle; fremde Projekte bleiben 404 bzw. fehlen | NT-TRENNUNG (`server/tests/test_ansichten2d.py::test_projektkarte_zeigt_schalter_ansichten2d`) |
+| T | manipulierter Deskriptor lenkt Kachelabrufe an fremde Adressen oder in andere Pakete | die Seite übernimmt aus `ansichten2d.json` nie die Kachel-URL, sondern baut sie aus geprüfter Blatt-Kennung (`[a-z0-9][a-z0-9_-]{0,63}`) und Format (`webp`/`jpg`/`png`); `resolutions` müssen genau zur Bildgröße passen; CSP `img-src 'self'`, `connect-src 'self'` | `web/tests/plan.test.ts` (Negativfälle), `web/e2e/plan.spec.ts` |
+| T | Skriptinjektion über Blatt-Titel oder Deep-Link-Hash | Titel nur über `textContent`; der Hash (`#b=…&x=…&y=…&z=…`) nimmt nur Kennung und Dezimalzahlen in festen Grenzen an; eigene CSP für `/plan` ohne Inline-Skript und ohne Inline-Style (`style-src 'self'`; Breite der Maßstabsleiste per CSSOM) | `web/tests/plan.test.ts`, `web/e2e/plan.spec.ts` (keine CSP-Verletzung; Negativkontrolle: Inline-Style-Attribut und Worker werden unter derselben Richtlinie gemeldet) |
+| E | Worker oder WebAssembly in der 2D-Seite | CSP `worker-src 'none'`, kein `wasm-unsafe-eval`; OpenLayers nur mit Quellen ohne Worker (`ol/source/XYZ`), eigene Bundle-Chunks ohne three/Giro3D | `deploy/platform/test/caddy-pruefen.sh 6e`, `web/e2e/plan.spec.ts` (keine Worker) |
 
 ### Lieferkette und Auslieferung
 
@@ -400,6 +446,23 @@ Bewusst getragene Restrisiken des Imports:
   („Modellmaß“), sperrt aber nichts.
 - Wird eine Übergabe nicht bestätigt (Zeitüberschreitung), meldet der Auftrag einen Fehler, das
   Paket kann aber später noch erscheinen.
+
+Bewusst getragene Restrisiken der 2D-Ansichten (experimentell):
+
+- Orthofotos können Personen und Kfz-Kennzeichen zeigen. Sie liegen deshalb hinter der Freigabe wie
+  Fotos: Betrachter und Rückmelder sehen sie erst nach einer Freigabe, Gäste nie. Getragen wird:
+  Bearbeiter, Projektleitung und Admin sehen sie immer (Prüfstand); der Import anonymisiert nicht
+  und schreibt keinen Anonymisierungsblock, freigeben lässt sich ein Orthofoto deshalb nur als
+  „personenfrei“ durch einen Admin — eine Erklärung, keine Prüfung der Pixel. Die Entscheidung
+  hängt am Kachelordner (`orthofotos/`): Wer ein Orthofoto als `--art plan` importiert, legt es an
+  der Freigabe vorbei; das bleibt Sache des Datenaufbereiters. Pläne (CAD-Zeichnungen) sind für jede
+  Rolle im Projekt sichtbar.
+- Pläne und Orthofotos haben in dieser Stufe keine Georeferenz (`georef: null`); der Maßstab
+  (`pxPerM`) ist eine Angabe des Datenaufbereiters, kein Nachweis. Die 2D-Seite kennzeichnet die
+  Maßstabsleiste deshalb als „Modellmaß, vorläufig“.
+- Die strenge CSP von `/plan` wirkt erst, wenn der Betreiber die neue `scanview.caddy` übernommen hat
+  (Update Schritt 4). Bis dahin fällt `/plan` auf das Portal zurück (Portal-CSP, Betreiberhinweis
+  statt Karte); die Kacheln bleiben in jedem Fall hinter `forward_auth` und der Freigabe.
 
 Bewusst getragene Restrisiken der Rolle Projektleitung:
 

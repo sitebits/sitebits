@@ -12,6 +12,7 @@ import re
 from pathlib import Path
 
 from scanview_server import anhaenge as ANH
+from scanview_server import dokumente as DOK
 from scanview_server import uploads as U
 from scanview_server.routen_uploads import UploadIn
 
@@ -70,10 +71,11 @@ def test_stueck_grenze_passt_zum_protokoll() -> None:
 def test_ausnahmen_nicht_unter_der_allgemeinen_grenze() -> None:
     block = _api_block()
     grenzen = _grenzen(block)
-    assert set(grenzen) == {"upload_stueck", "upload_ankuendigung", "faden_anhang", "api_klein"}
+    assert set(grenzen) == {"upload_stueck", "upload_ankuendigung", "faden_anhang",
+                            "dokument_upload", "api_klein"}
     assert grenzen["api_klein"] == 1000**2
     klein = _matcher(block, "api_klein")
-    for name in ("upload_stueck", "upload_ankuendigung", "faden_anhang"):
+    for name in ("upload_stueck", "upload_ankuendigung", "faden_anhang", "dokument_upload"):
         bedingungen = [z.strip() for z in _matcher(block, name).splitlines()]
         nicht = re.search(r"not \{\n" + r"\n".join(r"\s*" + re.escape(b) for b in bedingungen)
                           + r"\n\s*\}", klein)
@@ -92,3 +94,17 @@ def test_anhang_grenze_passt_zur_route() -> None:
     assert passt.fullmatch("/api/v1/projekte/ost/pois/P-1/faden/anhaenge")
     assert not passt.fullmatch("/api/v1/projekte/ost/pois/P-1/faden")
     assert not passt.fullmatch("/api/v1/projekte/ost/pois/P-1/faden/anhaenge/x")
+
+
+def test_dokument_grenze_passt_zur_route() -> None:
+    block = _api_block()
+    grenze = _grenzen(block)["dokument_upload"]
+    assert DOK.MAX_BYTES < grenze <= DOK.MAX_BYTES + MIB, (DOK.MAX_BYTES, grenze)
+    m = _matcher(block, "dokument_upload")
+    assert "method POST" in m
+    muster = re.search(r"path_regexp (\S+)", m)
+    assert muster
+    passt = re.compile(muster.group(1))
+    assert passt.fullmatch("/api/v1/projekte/ost/dokumente")
+    assert not passt.fullmatch("/api/v1/projekte/ost/dokumente/" + "0" * 32)
+    assert not passt.fullmatch("/api/v1/projekte/ost/pois/P-1/dokumente")

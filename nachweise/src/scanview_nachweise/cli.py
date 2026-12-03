@@ -42,7 +42,7 @@ from . import (
 from .fehler import NachweisFehler
 from .werkzeuge import lade_werkzeuge
 
-_VERSION = "0.12.6"
+_VERSION = "0.13.1"
 
 
 def _version(_args: argparse.Namespace) -> int:

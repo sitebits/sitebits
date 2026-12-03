@@ -32,8 +32,8 @@ function glb(): ArrayBuffer {
   new Uint8Array(b, 20).set(new TextEncoder().encode('{}  ')); return b;
 }
 const notify = vi.fn();
-const make = () => createMeshLayer({ instance: { threeObjects: new Group(), renderer: {}, notifyChange: vi.fn() } as unknown as Instance,
-  layer, originWorld: [31, 40, 10], pkgBase: 'http://localhost/data/pkg/', wasmBase: '/wasm/', notify });
+const make = (sichtbar?: boolean) => createMeshLayer({ instance: { threeObjects: new Group(), renderer: {}, notifyChange: vi.fn() } as unknown as Instance,
+  layer, originWorld: [31, 40, 10], pkgBase: 'http://localhost/data/pkg/', wasmBase: '/wasm/', notify, sichtbar });
 const geholt = (): string[] => vi.mocked(globalThis.fetch).mock.calls.map(([u]) => String(u).split('/').pop()!);
 beforeEach(() => {
   notify.mockReset(); mock.parse.mockReset(); mock.parse.mockImplementation(async () => ({ scene: scene() }));
@@ -68,4 +68,15 @@ it('scheitert die Vollstufe, bleibt die Mobilstufe sichtbar und es wird nicht er
   expect(h.stage).toBe('mobil'); expect(h.occluderMeshes).toHaveLength(1);
   h.update([31, 40.5, 10.25]); h.setMeasuring(true);
   expect(geholt()).toEqual(['preview.glb', 'mobile.glb', 'model.glb']); h.dispose();
+});
+
+it('ausgeblendet gestartet: nur die Vorschau, die nächste Stufe erst nach dem Einblenden', async () => {
+  const h = await make(false);
+  expect(h.visible).toBe(false);
+  h.update([31, 40.5, 10.25]);
+  await new Promise((r) => setTimeout(r, 0));
+  expect(geholt()).toEqual(['preview.glb']);
+  h.setVisible(true); h.update([31, 40.5, 10.25]);
+  await vi.waitFor(() => expect(h.stage).toBe('mobil'));
+  expect(geholt()).toEqual(['preview.glb', 'mobile.glb']); h.dispose();
 });

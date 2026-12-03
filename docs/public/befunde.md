@@ -6,7 +6,7 @@ Jeder eigene und fremde Sicherheitsbefund mit stabiler ID. Release-Schwelle: kei
 
 Diese Fassung nennt je Befund nur Kennung, Schwere, Kategorie und Status. Beschreibung, Fundstelle und Nachweis der Behebung liegen in der internen Dokumentation und werden Prüfern auf Anfrage vorgelegt.
 
-Stand: 191 Befunde — offen: 28, behoben: 48, akzeptiert: 6, kein-befund: 109.
+Stand: 196 Befunde — offen: 28, behoben: 49, akzeptiert: 6, kein-befund: 113.
 
 | ID | Schwere | Kategorie | Status | Betrifft |
 |---|---|---|---|---|
@@ -84,6 +84,7 @@ Stand: 191 Befunde — offen: 28, behoben: 48, akzeptiert: 6, kein-befund: 109.
 | B-FUZZ-4 | mittel | verfuegbarkeit | behoben | alle |
 | B-FUZZ-5 | niedrig | verfuegbarkeit | behoben | alle |
 | B-SAST-SEMGREP-F418401D449114A3 | hoch | haertung | kein-befund | import |
+| B-SAST-SEMGREP-6F39011A93E921A4 | hoch | haertung | kein-befund | import |
 | B-SAST-SEMGREP-2461A4574831893D | hoch | haertung | kein-befund | alle |
 | B-SAST-SEMGREP-325CF3B40DF8D0C2 | hoch | haertung | kein-befund | alle |
 | B-SAST-SEMGREP-B19A3192195DBC91 | hoch | haertung | kein-befund | alle |
@@ -108,7 +109,7 @@ Stand: 191 Befunde — offen: 28, behoben: 48, akzeptiert: 6, kein-befund: 109.
 | B-SAST-SEMGREP-0543C194CD92C2B8 | hoch | haertung | kein-befund | alle |
 | B-SAST-SEMGREP-2EF2F4BF7BF605B5 | hoch | haertung | kein-befund | alle |
 | B-SAST-SEMGREP-5ECB2D0C2BBCC503 | mittel | lieferkette | kein-befund | alle |
-| B-SAST-SEMGREP-59A4CE0CA081E613 | hoch | haertung | kein-befund | alle |
+| B-SAST-SEMGREP-93555E3FBE9876DB | hoch | haertung | kein-befund | alle |
 | B-SAST-SEMGREP-46D165EF8CDB9E91 | hoch | haertung | kein-befund | alle |
 | B-SAST-SEMGREP-63330712835335CC | hoch | haertung | kein-befund | alle |
 | B-SAST-SEMGREP-9C1180EBA2E3A997 | hoch | abfluss | kein-befund | alle |
@@ -169,7 +170,6 @@ Stand: 191 Befunde — offen: 28, behoben: 48, akzeptiert: 6, kein-befund: 109.
 | B-RL-I1 | info | abfluss | kein-befund | alle |
 | B-SAST-SEMGREP-FDA42991C858C489 | hoch | haertung | kein-befund | import |
 | B-SAST-SEMGREP-FF5E75374A3F0D89 | hoch | haertung | kein-befund | import |
-| B-SAST-SEMGREP-BE6EE389B33C057A | hoch | haertung | kein-befund | import |
 | B-SAST-SEMGREP-1EDA305090054B73 | hoch | abfluss | kein-befund | alle |
 | B-SAST-SEMGREP-5A7A9383471A8ADB | hoch | abfluss | kein-befund | alle |
 | B-SAST-SEMGREP-09796EE19A70DDE8 | hoch | abfluss | kein-befund | alle |
@@ -201,3 +201,8 @@ Stand: 191 Befunde — offen: 28, behoben: 48, akzeptiert: 6, kein-befund: 109.
 | B-SAST-SEMGREP-250CB1200E920AEC | hoch | haertung | kein-befund | import |
 | B-SAST-SEMGREP-93AE2814229F29C7 | mittel | haertung | kein-befund | alle |
 | B-SAST-SEMGREP-8629E62B9FE54D4E | mittel | auth | kein-befund | alle |
+| B-SAST-SEMGREP-D33945CEFB32F3F5 | hoch | haertung | kein-befund | alle |
+| B-SAST-SEMGREP-45EF750DA74447C0 | hoch | haertung | kein-befund | alle |
+| B-SCAN-CVE-2026-126360 | mittel | lieferkette | behoben | alle |
+| B-SAST-SEMGREP-BA0096A5796BCB94 | hoch | abfluss | kein-befund | alle |
+| B-SAST-SEMGREP-F687789448B1C070 | hoch | abfluss | kein-befund | alle |

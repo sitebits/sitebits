@@ -1,4 +1,4 @@
-"""Freigabe von Panoramen und Fotos (F20) unter /api/v1/projekte/{pid}/freigaben.
+"""Freigabe von Panoramen, Fotos und Orthofotos (F20) unter /api/v1/projekte/{pid}/freigaben.
 
 Lesen: Bearbeiter, Projektleitung, Admin — auch per Token und MCP (Agenten sehen den Stand, z. B.
 „3 freigegebene Dateien passen nicht mehr“). Freigeben und Zurücknehmen nur Projektleitung/Admin
@@ -21,7 +21,7 @@ from .web import csrf, db
 from .zugriff import leitung, projekt
 
 router = APIRouter(prefix="/api/v1/projekte/{pid}/freigaben")
-Ebene = Literal["panos", "fotos"]
+Ebene = Literal["panos", "fotos", "orthofotos"]
 
 
 class FreigabeIn(BaseModel):
@@ -34,7 +34,8 @@ def _konflikt(e: freigabe.FreigabeFehler) -> StarletteHTTPException:
 
 
 @router.get("", operation_id="freigaben_lesen",
-            summary="Stand der Freigaben (Panoramen, Fotos): Anonymisierung im Paket, aktive "
+            summary="Stand der Freigaben (Panoramen, Fotos, Orthofotos): Anonymisierung im Paket, "
+            "aktive "
             "Freigabe mit letztem Prüfstand (zuletztGeprueftAm, zuletztAbweichend); mit "
             "pruefen=true zusätzlich abweichende Dateien (hasht alle, Sekunden je GB) und "
             "speichert den Prüfstand (Bearbeiter+)")

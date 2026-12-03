@@ -20,9 +20,9 @@ export const CRS_RE = /^EPSG:[0-9]{4,6}$/;
 export const TITEL_MAX = 120;
 export const ENDUNGEN: Record<Quelle, readonly string[]> = { wolke: ['.laz', '.las', '.e57'], mesh: ['.glb', '.ply'], splats: ['.ply', '.spz', '.splat'] };
 export const TYP: Record<Quelle, string> = { wolke: 'neu_wolke', mesh: 'neu_mesh', splats: 'neu_splats' };
-const ART: Record<Quelle, string> = { wolke: 'eine Punktwolke', mesh: 'ein Mesh', splats: 'Splats' };
+const ART: Record<Quelle, string> = { wolke: 'eine Punktwolke', mesh: 'ein Mesh', splats: 'Gaussian Splats' };
 /** Quelle eines Importauftrags für die Tabelle. */
-export const QUELLE_TEXT: Record<string, string> = { neu_wolke: 'Punktwolke', neu_mesh: 'Mesh', neu_splats: 'Splats' };
+export const QUELLE_TEXT: Record<string, string> = { neu_wolke: 'Punktwolke', neu_mesh: 'Mesh', neu_splats: 'Gaussian Splats' };
 const istE57 = (name: string): boolean => name.toLowerCase().endsWith('.e57');
 export const HOEHENSYSTEME: readonly { wert: string; text: string }[] = [
   { wert: 'dhhn2016', text: 'DHHN2016 (Normalhöhen, NHN)' },

@@ -173,7 +173,7 @@ Entscheidung vom 22.10.2026); jedes neue Lock verlangt eine Neubewertung.
 | proj4 | 2.22.0 | MIT | npm-Abhängigkeit, CRS-Umrechnung |
 | ol (OpenLayers) | 10.10.0 | BSD-2-Clause | npm-Abhängigkeit, Peer von Giro3D (Kartenkomponenten) |
 | lil-gui | 0.17.0 | MIT | npm-Abhängigkeit, Debug-/Steuer-UI |
-| @sparkjsdev/spark | 2.3.0 | MIT | npm-Abhängigkeit, Darstellung der Gaussian-Splat-Sichtschicht (SPZ/PLY/RAD) |
+| @sparkjsdev/spark | 2.3.0 | MIT | npm-Abhängigkeit, Darstellung der Gaussian-Splat-Ebene (SPZ/PLY/RAD) |
 | @mediapipe/tasks-vision | 1.0.1 | Apache-2.0 | npm-Abhängigkeit, Gesichtserkennung für den Fenster-Effekt (F32), erst beim Einschalten geladen; Wasm aus dem Paket lokal unter wasm/mediapipe ausgeliefert |
 | MediaPipe Face Landmarker (Modell `face_landmarker.task`, float16/1) | 1 | Apache-2.0 | Modelldatei von Google (storage.googleapis.com/mediapipe-models), unverändert in `web/vendor/mediapipe/` mit SHA-256 (README dort), lokal unter wasm/mediapipe ausgeliefert |
 | typescript | 5.9.3 | Apache-2.0 | Dev-Abhängigkeit (Build/Typecheck), nicht im Browser-Bundle |
@@ -385,7 +385,7 @@ Lokaler MCP-Server (`scanview-mcp`, stdio), läuft beim Nutzer. Laufzeit-Abhäng
 | typing-inspection | 0.4.4 | MIT | transitiv |
 | jsonschema / jsonschema-specifications | 4.26.0 / 2025.9.1 | MIT | transitiv (mcp) |
 | referencing / rpds-py / attrs | 0.37.0 / 2026.6.3 / 26.1.0 | MIT | transitiv (jsonschema) |
-| opentelemetry-api | 1.45.1 | Apache-2.0 | transitiv (mcp) |
+| opentelemetry-api | 1.45.2 | Apache-2.0 | transitiv (mcp) |
 | pyjwt (Extra `crypto`) | 2.15.0 | MIT | transitiv (mcp) |
 | cryptography | 50.0.1 | Apache-2.0 OR BSD-3-Clause (Wheel bündelt OpenSSL, Apache-2.0) | transitiv (pyjwt) |
 | cffi / pycparser | 2.1.1 / 3.0 | MIT-0 / BSD-3-Clause | transitiv (cryptography) |
@@ -534,7 +534,7 @@ Zusammenfassung der Messläufe und der Entscheidung: `docs/entscheidungen/0003-e
   sie steht als `imageDigest` in den Texturangaben (vorher fest gepinnte Image-ID auf
   `python:3.12-slim`: `sha256:482f02c03925c6211ce4945cd68273e93b94058a1432e87b7d87024760531cf3`).
 
-## Gaussian-Sichtschicht
+## Gaussian Splat
 
 - `@sparkjsdev/spark` **2.3.0**, MIT, exakt in web/package.json und package-lock.json gepinnt.
   Peer: three ≥ 0.180.0, vorhandenes three ~0.180.0. Lizenztext: web/licenses/spark-MIT.txt,
@@ -546,7 +546,7 @@ Zusammenfassung der Messläufe und der Entscheidung: `docs/entscheidungen/0003-e
 - Spark kompiliert eingebettetes WASM und startet Blob-Worker. Die bestehende CSP wird **nicht**
   angepasst. Die vorhandene Viewer-CSP (deploy/platform/scanview.caddy) erlaubt
   WASM-Kompilierung und Blob-Worker bereits. Bei abweichender/strengerer CSP bleibt
-  die Sichtschicht gesperrt; Wolke/Mesh sind weiter erreichbar.
+  der Gaussian Splat gesperrt; Wolke/Mesh sind weiter erreichbar.
 - SPZ v2/v3: eigenständiger Formatleser und nativer v3-Encoder nach der öffentlich dokumentierten Niantic-Referenz
   https://github.com/nianticlabs/spz, keine zusätzliche Laufzeitabhängigkeit und kein übernommener
   Quellcode. Standardausgabe SPZ, PLY als ausdrücklich gewählter Notweg.
@@ -558,8 +558,12 @@ Zusammenfassung der Messläufe und der Entscheidung: `docs/entscheidungen/0003-e
   `cce78e2cf5505679abbaf64236e0834de385010c`, MIT.
   Quelle: https://github.com/sparkjsdev/spark/tree/v2.3.0/rust/build-lod;
   Lizenz: https://github.com/sparkjsdev/spark/blob/v2.3.0/LICENSE (bereits web/licenses/spark-MIT.txt).
-  Vorgebaut mit `cargo build --release --locked -p build-lod`, Rust 1.99 (bereitgestellt, nicht im Import gebaut).
-  Freigegebener Binary-SHA256: `a90040fa53a4830ea894905a53375501918e766b5d150dfde80440104e1c4fbe`.
+  Vorgebaut mit `cargo build --release --locked -p build-lod`, Rust 1.100.0 (Arch Linux 1:1.100.0-1),
+  `RUSTFLAGS=--remap-path-prefix=<Bauordner>=/build` (bereitgestellt, nicht im Import gebaut). Neu gebaut am
+  01.12.2026, weil das zuvor freigegebene Binary (Rust 1.99) nicht mehr vorlag. Der Bau ist nicht
+  bitgenau reproduzierbar (zwei Gegenproben aus demselben Commit ergaben andere Prüfsummen); freigegeben
+  ist deshalb genau diese eine Binärdatei.
+  Freigegebener Binary-SHA256: `ed9b9de4153ebf8f86bac9182f67445e8a47ccae7288896aef49169a1110898d`.
   Nur expliziter Pfad über Option/Umgebung, SHA-Prüfung vor Ausführung. Kein Binary vendort,
   kein zusätzlicher Paketmanager-/Netzzugriff; das Werkzeug läuft lokal ohne Shell.
   RAD-Kodierung und eigener Blattleser basieren auf `spark-lib/src/rad.rs` derselben Revision.

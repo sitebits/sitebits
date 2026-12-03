@@ -210,3 +210,39 @@ export function blattKandidaten(ts: Pick<Tileset, 'wurzel'>, ray: Ray, maxT = In
   abstieg(ts.wurzel);
   return aus.sort((a, b) => a.ein - b.ein || a.knoten.id - b.knoten.id);
 }
+
+/** Untergrenze der LRU-Obergrenze bei Drahtgitter (Anteil am Budget): darunter würde die Ansicht unbrauchbar grob. */
+export const LRU_BODEN_ANTEIL = 0.25;
+/**
+ * LRU-Grenzen des Renderers bei Drahtgitter. Der Renderer zählt nur, was beim Laden in der Kachel stand; die
+ * Linienindizes (24 Byte je Dreieck) entstehen danach. Damit Kacheln + Drahtgitter im Budget bleiben, sinkt die
+ * Obergrenze um die Linienbytes, höchstens bis LRU_BODEN_ANTEIL; die Untergrenze behält ihr Verhältnis.
+ * `amBoden`: die Linien brauchen mehr, als abgegeben werden kann. Ob die Summe dann wirklich über dem Budget liegt,
+ * entscheidet drahtUeberBudget nach der Räumung.
+ */
+export function lruGrenzen(b: { maxBytes: number; minBytes: number }, drahtBytes: number): { max: number; min: number; amBoden: boolean } {
+  if (!(drahtBytes > 0)) return { max: b.maxBytes, min: b.minBytes, amBoden: false };
+  const boden = Math.floor(b.maxBytes * LRU_BODEN_ANTEIL);
+  const wunsch = b.maxBytes - Math.max(0, drahtBytes);
+  const max = Math.max(boden, wunsch);
+  return { max, min: Math.floor(max * (b.minBytes / b.maxBytes)), amBoden: wunsch < boden };
+}
+
+/** Ausschnitt des LRU-Speichers von 3d-tiles-renderer 0.4.28 (`LRUCache`): Belegung, Kacheln in Gebrauch, Bytes je Kachel. */
+export interface LruStand { cachedBytes: number; usedSet: ReadonlySet<unknown>; bytesMap: ReadonlyMap<unknown, number> }
+
+/**
+ * Liegen Kacheln + Drahtgitter nach der Räumung wirklich über dem Budget? Die gesenkte LRU-Grenze wirkt erst, wenn der
+ * Renderer räumt (Mikrotask nach update(), Ereignis dispose-model); bis dahin steht im Speicher noch, was gleich geht.
+ * Räumen kann er nur ungenutzte Kacheln, und zwar bis zur Grenze `lruMax`: übrig bleibt höchstens die Grenze, mindestens
+ * was in Gebrauch ist. Liegt das samt Linien über dem Budget, ist es ein echtes Überschreiten (Kacheln in Gebrauch
+ * oder der Boden der LRU-Grenze), sonst nur ein Zwischenstand. Die eine Kachel, die der Renderer über der Grenze
+ * stehen lässt (damit „voll“ greift), zählt nicht.
+ */
+export function drahtUeberBudget(lru: LruStand, lruMax: number, drahtBytes: number, budgetMax: number): boolean {
+  if (!(drahtBytes > 0)) return false;
+  let inGebrauch = 0;
+  for (const k of lru.usedSet) inGebrauch += lru.bytesMap.get(k) ?? 0;
+  const nachRaeumung = Math.max(inGebrauch, Math.min(lru.cachedBytes, lruMax));
+  return nachRaeumung + drahtBytes > budgetMax;
+}

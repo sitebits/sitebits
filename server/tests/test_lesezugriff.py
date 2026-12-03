@@ -570,6 +570,9 @@ AUSNAHMEN: dict[str, str] = {
     "/api/v1/projekte/{pid}/pois/{eid}/faden/benachrichtigung":
         "nur mit eingerichtetem Postdienst (sonst 404); erfasst wie der Faden (art api, objekt "
         "faden) — geprüft in test_post.py",
+    "/api/v1/projekte/{pid}/dokumente/{did}":
+        "braucht ein abgelegtes Dokument; erfasst (art api, objekt dokument/<id>) — geprüft in "
+        "test_dokumente_api.py",
     "/api/v1/projekte/{pid}/auswertungen":
         "nur Auftragsstatus, kein Inhalt; braucht jobs.db (Inhalte siehe test_auswertungen)",
     "/api/v1/projekte/{pid}/auswertungen/{aid}":

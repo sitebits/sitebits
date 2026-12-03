@@ -62,7 +62,7 @@ BERICHT_STATISCH = "egress-statisch.json"
 BERICHT_BROWSER = "egress-browser.json"
 #: Seiten des Laufs (Namen wie `seite` im Ergebnis); jede trägt am Ende beide Kontrollanfragen.
 ERWARTETE_SEITEN = ("anmelden", "barrierefreiheit", "portal", "viewer", "portal-zurueck",
-                    "verlauf")
+                    "verlauf", "plan")
 #: Nicht auflösbare Adresse (`.invalid` ist reserviert): fetch (http) und Bild (https).
 KONTROLL_HOST = "egress-kontrolle.invalid"
 KONTROLL_ARTEN = {"http": "fetch", "https": "Bild"}

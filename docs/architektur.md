@@ -18,6 +18,7 @@ Sicherheitsaspekte (Vertrauensgrenzen, Bedrohungen, Maßnahmen) stehen in der
 | Import-Werkzeug `scanview-import` | `import/` | Python-CLI; PDAL und untwine als externe Prozesse in Containern | beim Aufbereiten der Daten, ohne Netz; ab Manifest-Schema /3 ausgeliefert: auf dem Host nur in den isolierten Aufträgen des Jobläufers (neue Projekte aus Mesh oder Splats, ohne Container) |
 | Viewer | `web/` (`index.html`) | TypeScript, Vite, Giro3D/Three.js | im Browser |
 | Portal | `web/` (`portal.html`, `src/portal/`) | TypeScript ohne Framework, gemeinsames Designsystem (`tokens.css`) | im Browser |
+| 2D-Ansicht (experimentell) | `web/` (`plan.html`, `src/plan/`) | TypeScript, OpenLayers (eigene Bundle-Chunks `ol`, `ol-gemeinsam`) | im Browser |
 | Plattform-Server `scanview-server` | `server/` | Python, FastAPI, uvicorn (ein Prozess), SQLite | auf dem Host, nur Loopback |
 | Reverse Proxy | `deploy/platform/` | Caddy mit `forward_auth` | auf dem Host |
 | MCP-Server `scanview-mcp` | `mcp-server/` | Python, MCP-SDK, stdio | beim Nutzer |
@@ -60,6 +61,9 @@ Revision, auf der sie entstanden sind.
   stations.json                Standpunkte: Pose, Panorama-Stufen, Bildgeometrie (eigenes Schema 2)
   panos/<station>/<seite>/     Würfelseiten je Stufe (512, 1024, 2048, 4096 px)
   topview.png                  Draufsicht mit Georeferenz im Manifest (optional)
+  ansichten2d.json             2D-Ansichten: Orthofotos, Pläne (optional, experimentell)
+  ansichten2d/<id>/<z>/<x>/<y>.webp  Kachelpyramide je Plan (XYZ im Pixelraum, z = 0 gröbste Stufe)
+  orthofotos/<id>/<z>/<x>/<y>.webp   dasselbe je Orthofoto (eigener Ordner: hinter der Freigabe F20)
   inventory.json, conversion-report.json
 ```
 
@@ -67,7 +71,8 @@ Revision, auf der sie entstanden sind.
 Einheit, `originWorld`) und eine Liste von Ebenen (`layers`) mit `kind` `pointcloud`, `mesh` oder
 `panoramas` (`images`, `splats`, `ifc` sind reserviert). Der Viewer stellt heute Punktwolken-, glTF-Mesh- und
 Panorama-Ebenen dar; andere Arten zeigt er als „nicht unterstützt“ und lädt den Rest. Jede Ebene mit Geometrie trägt eine Herkunftsangabe
-(`provenance`: Scan oder Photogrammetrie, interpoliert, Maßstab belegt) und das Ergebnis ihrer
+(`provenance`: Scan oder Photogrammetrie, interpoliert, Maßstab belegt; `design` = Planmodell, nur bei `mesh`,
+nie messbar, siehe [ADR 0019](entscheidungen/0019-planmodell-als-ebene.md)) und das Ergebnis ihrer
 Prüfung (`verify`). Ebenen bringen keine eigene Transformation mit; der Import rechnet alles in den
 Paketrahmen ein.
 
@@ -81,6 +86,23 @@ nicht rechtzeitig, gibt es keinen Wert („Feinste Stufe nicht rechtzeitig — e
 aus einer gröberen Stufe. Der Webserver liefert `layers/<id>/tileset.json`, die Kachel-GLBs und `texturen/` aus
 (Allowlist in `deploy/nginx.conf`; die Plattform lässt die Dateiendungen schon zu). Freigabelinks (Gäste) tragen
 die Ebene nicht.
+
+**2D-Ansichten (experimentell).** Orthofotos und Pläne sind keine Ebene in `layers` (der 3D-Viewer zeigte sie
+als „nicht unterstützt“), sondern stehen in `ansichten2d.json` (`formatVersion: 1`, `views[]` mit `id`, `title`,
+`kind` `orthophoto`/`plan`, `widthPx`, `heightPx`, `pxPerM` oder `scale {denominator, dpi}`, `tiles {url, format,
+tileSizePx: 256, levels, resolutions, count, sizeBytes}`, `source {format, sizeBytes, sha256}`, `georef: null`).
+`project.json` trägt nur den Hinweis `views2d: {url, count}`; `revision` ändert sich dadurch nicht. Kacheln sind
+256 px, Randkacheln aufgefüllt; OpenLayers liest sie mit `ol/source/XYZ` und einem `TileGrid` (`extent [0, -H, W,
+0]`, `resolutions` aus dem Deskriptor) in einer Pixelprojektion. IIIF Level 0 scheidet aus, weil dessen Pfade Kommas
+enthalten, die die Pfadprüfung der Plattform ablehnt. Gäste bekommen die Blätter nicht. Angezeigt werden sie auf
+der eigenen Seite `/plan?p=<id>` (`web/plan.html`, `src/plan/`, eigene CSP in `scanview.caddy`); die Seite liest die
+Kachel-URL nie aus dem Deskriptor, sondern baut sie aus geprüfter Kennung, Art und Format. Kacheln von Plänen
+liegen unter `ansichten2d/<id>/`, von Orthofotos unter `orthofotos/<id>/`: Orthofotos stehen hinter der Freigabe
+(F20) wie Fotos, entschieden allein am ersten Pfadsegment (`freigabe.ebene_von`), ohne den Deskriptor im heißen
+Pfad von `/api/authz` zu lesen. Den Link „2D-Ansichten“ zeigen Projektkarte und Viewer-Menü nach einer Regel:
+Hinweis `views2d` und gültiger Deskriptor mit mindestens einem Blatt (Server `ansichten2d.link_zeigen`, Browser
+`src/plan/link.ts` mit derselben Blattprüfung wie `/plan`). Projektliste und `GET /projekte/{pid}` melden das mit
+`ansichten2d: true`; `GET /projekte/{pid}` meldet zusätzlich `orthofotos_sichtbar` für die eigene Rolle.
 
 **Koordinaten.** Weltkoordinaten sind in allen JSON-Dateien Float64. Für die Darstellung gilt
 `pLocal = pWorld − originWorld` (gerundete Mitte der Grenzen, ganze Meter), damit Float32-Puffer auch

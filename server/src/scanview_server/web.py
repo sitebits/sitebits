@@ -19,7 +19,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from . import apitoken, auftraege, konten, lesezugriff, passkey, passwort, teilen
+from . import apitoken, auftraege, dokumente, konten, lesezugriff, passkey, passwort, teilen
 from . import db as dbmod
 from .api_modelle import FEHLERANTWORTEN
 from .config import Settings
@@ -409,6 +409,8 @@ def create_app(settings: Settings, katalog: Katalog | None = None) -> FastAPI:
         teilen.aufraeumen(conn)
     finally:
         conn.close()
+    # Dokumentablage: Reste abgebrochener Uploads (älter als eine Stunde) aus allen Projektordnern.
+    dokumente.eingaenge_aufraeumen(settings.dokumente_dir, rekursiv=True)
 
     if settings.jobs_db is not None:
         # Eigene Auftragsdatenbank (nie scanview.db); der Worker legt dasselbe Schema an.
@@ -536,6 +538,7 @@ def create_app(settings: Settings, katalog: Katalog | None = None) -> FastAPI:
         routen_auswertungen,
         routen_auth,
         routen_barrierefreiheit,
+        routen_dokumente,
         routen_export,
         routen_faden,
         routen_freigaben,
@@ -556,6 +559,7 @@ def create_app(settings: Settings, katalog: Katalog | None = None) -> FastAPI:
     app.include_router(routen_faden.router)
     app.include_router(routen_freigaben.router)
     app.include_router(routen_anhaenge.router)
+    app.include_router(routen_dokumente.router)
     app.include_router(routen_post.router)
     app.include_router(routen_projekt.router)
     app.include_router(routen_export.router)

@@ -29,8 +29,10 @@ from .mesh_convert import (
     MOBIL_DREIECKE,
     MOBIL_KODIERUNG,
     MOBIL_MAX_PX,
-    MOBIL_URL,
+    bericht_url,
+    ebenen_id,
     mobil_felder,
+    mobil_url,
     mobil_ziel,
     stage_mesh,
     write_stage,
@@ -97,7 +99,8 @@ def _ersetzen(pfad: Path, daten: dict[str, Any]) -> None:
     os.replace(tmp, pfad)
 
 
-def _mesh_ebene(manifest: dict[str, Any]) -> dict[str, Any]:
+def _mesh_ebene(manifest: dict[str, Any], ebene: str | None = None) -> dict[str, Any]:
+    """Die Mesh-Ebene per ID; ohne ID muss das Paket genau eine tragen."""
     if manifest.get("schemaVersion") != 2:
         raise ValueError("mobilstufe benötigt ein Schema-2-Paket")
     ebenen: list[dict[str, Any]] = [
@@ -105,8 +108,16 @@ def _mesh_ebene(manifest: dict[str, Any]) -> dict[str, Any]:
         for lay in manifest.get("layers", [])
         if isinstance(lay, dict) and lay.get("kind") == "mesh"
     ]
+    if ebene is not None:
+        ebenen = [lay for lay in ebenen if lay.get("id") == ebenen_id(ebene)]
+        if not ebenen:
+            raise ValueError(f"Keine Mesh-Ebene mit der ID {ebene}")
+    elif len(ebenen) > 1:
+        ids = ", ".join(str(lay.get("id")) for lay in ebenen)
+        raise ValueError(f"Mehrere Mesh-Ebenen ({ids}): Ebene mit --ebene ID wählen")
     if len(ebenen) != 1 or ebenen[0].get("format") != "gltf":
         raise ValueError("Paket braucht genau eine glTF-Mesh-Ebene")
+    ebenen_id(str(ebenen[0].get("id")))
     if ebenen[0].get("mobileUrl"):
         raise ValueError("Mesh-Ebene hat bereits eine Mobilstufe")
     return ebenen[0]
@@ -114,7 +125,7 @@ def _mesh_ebene(manifest: dict[str, Any]) -> dict[str, Any]:
 
 def _bericht(work: Path, layer: dict[str, Any], rep: dict[str, Any], dauer: float) -> None:
     """Mobilstufe in den vorhandenen Konvertierungsbericht der Ebene eintragen."""
-    pfad = work / layer.get("verify", {}).get("report", "layers/mesh/conversion-report.json")
+    pfad = work / bericht_url(layer["id"])
     bericht: dict[str, Any] = json.loads(pfad.read_text()) if pfad.is_file() else {"stages": {}}
     bericht.setdefault("stages", {})["mobile"] = rep
     bericht["warnungen"] = [*bericht.get("warnungen", []), *mobil_warnungen(bericht["stages"])]
@@ -132,18 +143,21 @@ def _bericht(work: Path, layer: dict[str, Any], rep: dict[str, Any], dauer: floa
     _ersetzen(pfad, bericht)
 
 
-def mobilstufe(quelle: Path, ziel: Path, mobil_dreiecke: int = MOBIL_DREIECKE) -> dict[str, Any]:
+def mobilstufe(
+    quelle: Path, ziel: Path, mobil_dreiecke: int = MOBIL_DREIECKE, ebene: str | None = None
+) -> dict[str, Any]:
     """Neues Paket ``ziel`` = ``quelle`` + Mobilstufe, ``revision`` + 1. ``quelle`` bleibt
-    unverändert; ``ziel`` darf nicht existieren."""
+    unverändert; ``ziel`` darf nicht existieren. ``ebene`` wählt die Mesh-Ebene per ID."""
     if mobil_dreiecke <= 0:
         raise ValueError("--mobil-dreiecke muss größer als 0 sein")
     if ziel.exists() or ziel.is_symlink():
         raise FileExistsError(f"Zielpaket existiert bereits: {ziel}")
     roh = (quelle / "project.json").read_bytes()
     manifest: dict[str, Any] = json.loads(roh)
-    layer = _mesh_ebene(manifest)
-    if (quelle / MOBIL_URL).exists():
-        raise ValueError(f"{MOBIL_URL} liegt schon im Quellpaket, ist aber nicht eingetragen")
+    layer = _mesh_ebene(manifest, ebene)
+    ziel_url = mobil_url(layer["id"])
+    if (quelle / ziel_url).exists():
+        raise ValueError(f"{ziel_url} liegt schon im Quellpaket, ist aber nicht eingetragen")
     origin = np.asarray(origin_of(manifest), dtype=np.float64)
     opts = layer.get("sourceOptions", {})
     ziel.parent.mkdir(parents=True, exist_ok=True)
@@ -164,14 +178,14 @@ def mobilstufe(quelle: Path, ziel: Path, mobil_dreiecke: int = MOBIL_DREIECKE) -
             print(f"WARNUNG Stufe mobile: {info['grund']} — kleinste nahterhaltende Stufe",
                   file=sys.stderr)
         reports, quant, step = write_stage(
-            mobile, work / MOBIL_URL, origin, MOBIL_MAX_PX, MOBIL_KODIERUNG
+            mobile, work / ziel_url, origin, MOBIL_MAX_PX, MOBIL_KODIERUNG
         )
         info["erreicht"] = len(mobile.triangles) - quant["removed"]
         info["abgeleitetAus"] = layer["url"]
         stage_removal = {"simplification": removal, "quantization": quant}
 
         # Prüfung: unabhängig zurücklesen, gegen model.glb messen (Originalquelle fehlt).
-        output = read_mesh(work / MOBIL_URL)
+        output = read_mesh(work / ziel_url)
         output.positions += origin
         removed = source_removal["removed"] + removal["removed"] + quant["removed"]
         rep = measure_stage(
@@ -190,7 +204,7 @@ def mobilstufe(quelle: Path, ziel: Path, mobil_dreiecke: int = MOBIL_DREIECKE) -
         rep["textures"] = texture_report(
             model, output, MOBIL_MAX_PX, f"ktx2-{MOBIL_KODIERUNG}"
         )
-        rep["sizeBytes"] = (work / MOBIL_URL).stat().st_size
+        rep["sizeBytes"] = (work / ziel_url).stat().st_size
         rep["ok"] = bool(rep["ok"] and rep["textures"]["ok"])
         if not rep["ok"]:
             felder = ("counts", "stageToSource", "sourceToStage", "boundsMaxMm", "targetOk")
@@ -200,7 +214,7 @@ def mobilstufe(quelle: Path, ziel: Path, mobil_dreiecke: int = MOBIL_DREIECKE) -
             )
 
         neu = copy.deepcopy(manifest)
-        neue_ebene = _mesh_ebene(neu)
+        neue_ebene = _mesh_ebene(neu, layer["id"])
         mobil_felder(
             neue_ebene, info, stage_removal, step, reports, ziel_dreiecke, rep["sizeBytes"]
         )

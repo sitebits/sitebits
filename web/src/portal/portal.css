@@ -244,6 +244,21 @@ h1, h2 { font-weight: 600; }
 .sv-befund-angaben div { display: flex; gap: 6px; flex-wrap: wrap; }
 .sv-befund-angaben dt { font-weight: 600; }
 .sv-befund-angaben dd { margin: 0; }
+.sv-dokumente-inhalt { padding: 0 16px 16px; max-width: 60em; }
+.sv-dokument-ablegen { margin: 16px 0; padding: 12px; border: 1px solid var(--sv-border); border-radius: var(--sv-radius); }
+.sv-dokument-ablegen h2 { font-size: 16px; margin: 0; }
+.sv-dokument-ablegen .sv-feld label { display: block; margin-bottom: 4px; }
+.sv-dokument-ablegen button[type='submit'] { margin-top: 12px; }
+.sv-dokument-ablegen button, .sv-dokument-aktionen button { min-height: 44px; padding: 6px 12px; }
+.sv-dokument-aktionen a { display: inline-flex; align-items: center; min-height: 44px; }
+.sv-dokumente-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.sv-dokument-zeile { padding: 8px 12px; border: 1px solid var(--sv-border); border-radius: var(--sv-radius); overflow-wrap: anywhere; }
+.sv-dokument-titel { font-size: 16px; margin: 0 0 4px; }
+.sv-dokument-angaben { margin: 0; }
+.sv-dokument-angaben div { display: flex; gap: 6px; flex-wrap: wrap; }
+.sv-dokument-angaben dt { font-weight: 600; }
+.sv-dokument-angaben dd { margin: 0; }
+.sv-dokument-aktionen { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-top: 6px; }
 .sv-befund-aktionen { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-top: 6px; }
 .sv-karte-ueberfaellig { font-weight: 600; color: var(--sv-error); }
 

@@ -214,3 +214,69 @@ def test_gekacheltes_mesh_zaehlt_wie_ein_mesh() -> None:
     assert genauigkeit.mess_hinweis([{"source": "mesh", "layerId": "k"}], je) == (
         "Modellmaß — Maßstab nicht belegt (Quelle: unit:cli)"
         " · Modelloberfläche (teils interpoliert)")
+
+
+def test_planmodell_ist_nie_bestandsmass() -> None:
+    """Planmodell (`provenance.kind: design`, ADR 0019): auch mit scaleVerified true und
+    Genauigkeitsnachweis kein belegter Maßstab, keine Kennzahlen; der Hinweis steht an der
+    Messung (Export-Spalte), wie pointSources.measurementNotes im Viewer."""
+    e = genauigkeit.ebenen([
+        {"id": "scan", "kind": "mesh", "title": "Scan",
+         "provenance": {"kind": "scan", "interpolated": False, "scaleVerified": True,
+                        "scaleSource": "scanner", "accuracy": GEPRUEFT}},
+        {"id": "plan", "kind": "mesh", "title": "Entwurf",
+         "provenance": {"kind": "design", "interpolated": False, "scaleVerified": True,
+                        "scaleSource": "ifc", "accuracy": GEPRUEFT}},
+    ])
+    scan, plan = e
+    assert scan.massstab_belegt and scan.werte is not None
+    assert plan.zeilen == ("Planmodell – keine Messung",)  # noqa: RUF001 (Wortlaut wie im Viewer)
+    assert plan.hinweise == (genauigkeit.PLANMODELL,)
+    assert plan.werte is None and plan.massstab_belegt is False
+    assert plan.als_json()["nachweis"] is None
+    je = {g.id: g.hinweise for g in e}
+    gemischt = [{"source": "mesh", "layerId": "scan"}, {"source": "mesh", "layerId": "plan"}]
+    assert genauigkeit.mess_hinweis(gemischt, je).endswith(f" · {genauigkeit.PLANMODELL}")
+    # Grundlage: ein Eckpunkt auf dem Planmodell ist eine Angabe aus dem Plan, keine Messung.
+    nur_scan = {"points": [[0, 0, 0]], "pointSources": [gemischt[0]]}
+    mit_plan = {"points": [[0, 0, 0], [1, 0, 0]], "pointSources": gemischt}
+    assert genauigkeit.grundlage(nur_scan, "mensch", e, "web") == "gemessen"
+    assert genauigkeit.grundlage(mit_plan, "mensch", e, "web") == "angegeben"
+    poi = {"position": [1, 0, 0], "positionSource": gemischt[1]}
+    assert genauigkeit.grundlage(poi, "mensch", e, "web") == "angegeben"
+
+
+def test_aus_mesh_abgeleitete_wolke_nennt_interpolation() -> None:
+    # wolke-aus-mesh: provenance.interpolated an einer Punktwolke, sichtbar wie beim Mesh.
+    e = genauigkeit.ebenen([
+        {"id": "a", "kind": "pointcloud", "title": "Abgeleitet",
+         "provenance": {"kind": "other", "interpolated": True, "scaleVerified": False,
+                        "scaleSource": "unit:cli"}},
+        {"id": "g", "kind": "pointcloud", "title": "Gemessen",
+         "provenance": {"kind": "scan", "interpolated": False, "scaleVerified": True,
+                        "scaleSource": "scanner"}},
+    ])
+    assert e[0].hinweise == ("Modellmaß — Maßstab nicht belegt (Quelle: unit:cli)",
+                             "Punktwolke aus Mesh abgeleitet (interpoliert)")
+    assert e[1].hinweise == ()  # Gegenprobe: gemessene Wolke ohne Hinweis
+    je = {g.id: g.hinweise for g in e}
+    assert genauigkeit.mess_hinweis([{"source": "pointcloud", "layerId": "a"}], je) == (
+        "Modellmaß — Maßstab nicht belegt (Quelle: unit:cli)"
+        " · Punktwolke aus Mesh abgeleitet (interpoliert)")
+
+
+def test_selbstbezug_im_mesh_framecheck_sichtbar() -> None:
+    # add desselben Meshes nach wolke-aus-mesh: frameCheck.selfReference erscheint in den Zeilen
+    # (Bericht, JSON-Export, paket_lesen), ohne die ersten beiden Zeilen (Kurztext) zu ändern.
+    prov = {"kind": "photogrammetry", "interpolated": True, "scaleVerified": False,
+            "scaleSource": "unit:cli"}
+    fc = {"ok": True, "samples": 1000, "p50M": 0.0, "p95M": 0.001}
+    e = genauigkeit.ebenen([
+        {"id": "s", "kind": "mesh", "provenance": prov,
+         "frameCheck": {**fc, "selfReference": True}},
+        {"id": "f", "kind": "mesh", "provenance": prov, "frameCheck": fc},
+    ])
+    assert e[0].zeilen[-1] == genauigkeit.SELBSTBEZUG
+    assert e[0].zeilen[:-1] == e[1].zeilen  # Gegenprobe: fremde Wolke ohne die Zeile
+    assert genauigkeit.SELBSTBEZUG not in e[1].zeilen
+    assert e[0].als_json()["zeilen"][-1] == genauigkeit.SELBSTBEZUG

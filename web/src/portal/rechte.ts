@@ -1,5 +1,5 @@
 // Rechte im Portal als positive Erlaubnisliste: Nur ausdrücklich genannte Rollen bekommen
-// Bearbeiten, Export, Verlauf und Projekt-Einstellungen; jede andere oder unbekannte Rolle sieht nichts
+// Bearbeiten, Export, Verlauf, Projekt-Einstellungen und das Verwalten der Dokumentablage; jede andere oder unbekannte Rolle sieht nichts
 // davon. Reine Logik (Vitest). Der Server prüft jede Anfrage trotzdem selbst — das hier steuert nur
 // die Anzeige.
 
@@ -11,6 +11,8 @@ export interface PortalRechte {
   verlauf: boolean;
   /** Seite „Projekt-Einstellungen“. */
   einstellungen: boolean;
+  /** Dokumentablage: ablegen und entfernen (lesen und herunterladen darf jede Rolle im Projekt). */
+  dokumenteVerwalten: boolean;
 }
 
 /** Schalter des Projekts, soweit sie die Anzeige im Portal betreffen (der Server prüft selbst). */
@@ -28,6 +30,7 @@ export function rechteImPortal(rolle: string, schalter: PortalSchalter = { expor
     export: voll && (rolle !== 'bearbeiter' || schalter.exportBearbeiter),
     verlauf: voll,
     einstellungen: LEITUNG.has(rolle),
+    dokumenteVerwalten: LEITUNG.has(rolle),
   };
 }
 

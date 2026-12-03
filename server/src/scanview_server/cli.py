@@ -1,6 +1,7 @@
 """Kommandozeile: serve (uvicorn), einladen (Einladungslink), nutzer (Übersicht), Zugänge
-verwalten (widerrufen, sperren, entsperren, entziehen, abmelden-ueberall) und git-export
-(Bearbeitungen je Projekt nach Git)."""
+verwalten (widerrufen, sperren, entsperren, entziehen, abmelden-ueberall), git-export
+(Bearbeitungen je Projekt nach Git) und dokument-ablegen/-entfernen (Dokumentablage,
+experimentell)."""
 
 from __future__ import annotations
 
@@ -11,6 +12,7 @@ import signal
 import sqlite3
 import sys
 from datetime import UTC, datetime
+from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI
@@ -79,6 +81,19 @@ def main(argv: list[str] | None = None) -> int:
     gx.add_argument("--projekt", metavar="ID", help="nur dieses Projekt")
     gx.add_argument("--push", action="store_true", help="danach an SCANVIEW_GIT_REMOTE pushen")
 
+    da = sub.add_parser(
+        "dokument-ablegen",
+        help="Dokument (PDF, DXF, DWG, PNG, JPEG) in die Dokumentablage eines Projekts legen "
+             "(experimentell; als Dienstnutzer ausführen)",
+    )
+    da.add_argument("--projekt", required=True, metavar="ID")
+    da.add_argument("--datei", required=True, metavar="PFAD")
+    da.add_argument("--titel", help="Titel (Standard: „Dokument <id8>“, nie der Dateiname)")
+    de = sub.add_parser("dokument-entfernen",
+                        help="Dokument aus der Dokumentablage entfernen (weich, experimentell)")
+    de.add_argument("--projekt", required=True, metavar="ID")
+    de.add_argument("--dokument", required=True, metavar="DID")
+
     args = p.parse_args(argv)
     settings = Settings.from_env()
 
@@ -104,6 +119,65 @@ def main(argv: list[str] | None = None) -> int:
         return _verwalten(settings, args)
     elif args.cmd == "git-export":
         return _git_export(settings, args)
+    elif args.cmd in ("dokument-ablegen", "dokument-entfernen"):
+        return _dokument(settings, args)
+    return 0
+
+
+def _dokument(settings: Settings, args: argparse.Namespace) -> int:
+    """Dokumentablage für Betreiber: Exit 0 bei Erfolg, 2 bei ungültiger Eingabe oder unbekanntem
+    Dokument. Protokolliert mit Kanal `cli` ohne Konto."""
+    import time
+
+    from . import anhaenge, dokumente
+
+    if os.geteuid() == 0:
+        # Als root angelegte Dateien (0600) könnte der Dienst nicht ausliefern.
+        print("Fehler: als Dienstnutzer ausführen (sudo -u scanview …, siehe `sv` in "
+              "docs/public/betrieb.md), nicht als root.", file=sys.stderr)
+        return 2
+    if not PROJECT_ID_RE.fullmatch(args.projekt):
+        print(f"Fehler: Projekt-ID {args.projekt!r} ungültig.", file=sys.stderr)
+        return 2
+    katalog = Katalog(settings.data_dir)
+    katalog.laden()
+    if katalog.get(args.projekt) is None:
+        print(f"Fehler: Projekt {args.projekt!r} ist nicht im Katalog.", file=sys.stderr)
+        return 2
+    wurzel = settings.dokumente_dir
+    conn = db.connect(settings.db_path)
+    db.migrate(conn)
+    try:
+        if args.cmd == "dokument-entfernen":
+            if not dokumente.entfernen(conn, wurzel, args.projekt, args.dokument, nutzer_id=None,
+                                       kanal="cli", token_name=None, now=int(time.time())):
+                print(f"Fehler: Dokument {args.dokument!r} gibt es in {args.projekt} nicht.",
+                      file=sys.stderr)
+                return 2
+            print(f"Dokument {args.dokument} entfernt.")
+            return 0
+        name = anhaenge.dateiname(os.path.basename(args.datei))
+        titel = dokumente.titel_pruefen(args.titel)
+        dokumente.platz_pruefen(wurzel)
+        ordner = dokumente.projektordner(wurzel, args.projekt)
+        e = dokumente.datei_einlesen(Path(args.datei), ordner)
+        try:
+            typ = dokumente.typ_pruefen("application/octet-stream", e.kopf)
+        except dokumente.DokumentFehler:
+            dokumente._weg(e.tmp)
+            raise
+        d = dokumente.ablegen(conn, wurzel, args.projekt, e, typ, titel=titel, name=name,
+                              quote=settings.dokumente_quote_bytes, nutzer_id=None, kanal="cli",
+                              token_name=None, now=int(time.time()))
+    except dokumente.DokumentFehler as f:
+        print(f"Fehler: {f}", file=sys.stderr)
+        return 2
+    except OSError as f:
+        print(f"Fehler: Datei nicht lesbar ({f.strerror}).", file=sys.stderr)
+        return 2
+    finally:
+        conn.close()
+    print(f"Dokument {d['id']} abgelegt ({d['typ']}, {d['groesse']} Bytes).")
     return 0
 
 

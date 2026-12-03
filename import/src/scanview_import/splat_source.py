@@ -15,6 +15,8 @@ from scipy.special import expit, logit
 from .point_source import read_ply_header
 
 MAX_SPLATS = 10_000_000
+#: Standardtitel der Splat-Ebene; bestehende Pakete behalten ihren Titel aus project.json.
+SPLAT_TITEL = "Gaussian Splat"
 MAX_SOURCE_BYTES = 4 * 1024 * 1024 * 1024
 C0 = 0.28209479177387814
 

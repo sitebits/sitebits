@@ -6,7 +6,8 @@
     "portal",
     "viewer",
     "portal-zurueck",
-    "verlauf"
+    "verlauf",
+    "plan"
   ],
   "anfragen": [
     {
@@ -108,6 +109,16 @@
       "url": "blob:http://localhost:18090/6f1c",
       "quelle": "worker",
       "seite": "verlauf"
+    },
+    {
+      "url": "http://localhost:18090/plan?p=egress-test",
+      "quelle": "request",
+      "seite": "plan"
+    },
+    {
+      "url": "http://localhost:18090/data/egress-test/ansichten2d.json",
+      "quelle": "request",
+      "seite": "plan"
     },
     {
       "url": "http://localhost:18090/",

@@ -52,7 +52,7 @@ describe('Gast-Ansicht', () => {
     await g('http://localhost:3000/data/ost/cloud.copc.laz');
     expect(gerufen).toEqual(['/api/teilen/manifest', 'http://localhost:3000/data/ost/cloud.copc.laz']);
   });
-  it('Kennzeichnung nennt, was Gäste sehen: auch die Sichtschicht', () => {
+  it('Kennzeichnung nennt, was Gäste sehen: auch den Gaussian Splat', () => {
     const kinder: { title: string }[] = [];
     vi.stubGlobal('document', { createElement: () => ({}) });
     try {
@@ -60,6 +60,6 @@ describe('Gast-Ansicht', () => {
     } finally {
       vi.unstubAllGlobals();
     }
-    expect(kinder[0]!.title).toContain('Punktwolke, Meshes und Sichtschicht');
+    expect(kinder[0]!.title).toContain('Punktwolke, Meshes und Gaussian Splat');
   });
 });

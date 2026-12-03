@@ -53,15 +53,15 @@ import tempfile
 from pathlib import Path
 from typing import IO, Any
 
-#: Wie manifest.SCHEMA / PFLICHT_JE_SCHEMA (drift-getestet): neue Manifeste tragen /3; jedes
+#: Wie manifest.SCHEMA / PFLICHT_JE_SCHEMA (drift-getestet): neue Manifeste tragen /4; jedes
 #: bekannte Schema wird gegen seine eigenen Pflichtlisten geprüft, ein unbekanntes abgelehnt.
-#: /4 (Stufe `upgrade`) ist schon bekannt, bevor die Kette es erzeugt: beim Aktualisieren prüft
-#: auf dem Zielhost diese Kopie aus dem vorigen Release.
+#: /4 (Stufe `upgrade`) muss der Prüfer kennen, bevor ein /4-Release eingespielt wird: beim
+#: Aktualisieren prüft auf dem Zielhost die Kopie aus dem vorigen Release (Prüfer-Vorlauf).
 SCHEMA_1 = "scanview-release-manifest/1"
 SCHEMA_2 = "scanview-release-manifest/2"
 SCHEMA_3 = "scanview-release-manifest/3"
 SCHEMA_4 = "scanview-release-manifest/4"
-SCHEMA = SCHEMA_3
+SCHEMA = SCHEMA_4
 NAMESPACE = "scanview-release"
 KENNUNG = "release@scanview"
 MANIFEST_DATEI = "manifest.json"

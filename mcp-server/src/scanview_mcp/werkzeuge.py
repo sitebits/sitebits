@@ -374,6 +374,53 @@ def anhang_stand(c: Client, projekt_id: str, poi_id: str, anhang_id: str) -> Any
     return _aufruf(c, "anhang_stand", pfad)
 
 
+def dokumente_lesen(c: Client, projekt_id: str) -> Any:
+    """Dokumentablage des Projekts (experimentell): Titel, Typ, Größe, SHA-256 — keine Dateien."""
+    return _aufruf(c, "dokumente_lesen", _pfad("dokumente_lesen", projekt_id))
+
+
+DOKUMENT_MAX = 200 * 1024 * 1024
+# Wie server/src/scanview_server/dokumente.py (signatur): Typ aus den Kopfbytes. Gesendet wird
+# application/octet-stream, die genaue Prüfung macht der Server.
+_DXF_BINAER = b"AutoCAD Binary DXF\r\n\x1a\x00"
+
+
+def _dokument_typ(kopf: bytes) -> bool:
+    if kopf.startswith((b"%PDF-", b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", _DXF_BINAER)):
+        return True
+    if kopf[:4] == b"AC10" and kopf[4:6].isdigit():
+        return True
+    if b"\x00" in kopf:
+        return False
+    zeilen = [z.strip() for z in kopf.decode("latin-1").lstrip("\xef\xbb\xbf").splitlines()]
+    while zeilen and zeilen[0] == "":
+        zeilen.pop(0)
+    while len(zeilen) >= 2 and zeilen[0] == "999":
+        zeilen = zeilen[2:]
+    return len(zeilen) >= 2 and zeilen[0] == "0" and zeilen[1].upper() == "SECTION"
+
+
+def dokument_hochladen(c: Client, projekt_id: str, pfad: str, titel: str | None = None) -> Any:
+    """Lokale Datei (beim MCP-Server) in die Dokumentablage; nur Projektleitung/Admin."""
+    datei = Path(pfad).expanduser()
+    if not datei.is_file() or datei.is_symlink():
+        raise ToolError("Datei nicht gefunden (nur reguläre Dateien, keine Verknüpfungen).")
+    if datei.stat().st_size > DOKUMENT_MAX:
+        raise ToolError("Höchstens 200 MB je Dokument.")
+    with datei.open("rb") as f:
+        kopf = f.read(4096)
+    if not _dokument_typ(kopf):
+        raise ToolError("Nur PDF, DXF, DWG, PNG oder JPEG.")
+    if titel is not None and (not titel.strip() or len(titel) > 200):
+        raise ToolError("titel: 1 bis 200 Zeichen.")
+    ziel = _pfad("dokument_hochladen", projekt_id)
+    try:
+        return c.post_roh(ziel, datei.read_bytes(), "application/octet-stream",
+                          name=datei.name, titel=titel)
+    except ApiFehler as e:
+        raise ToolError(_meldung(e, konflikt=None)) from None
+
+
 def freigaben_lesen(c: Client, projekt_id: str, pruefen: bool = False) -> Any:
     return _aufruf(c, "freigaben_lesen", _pfad("freigaben_lesen", projekt_id),
                    pruefen="true" if pruefen else None)
@@ -488,6 +535,8 @@ WERKZEUGE: dict[str, Callable[..., Any]] = {
     "freigaben_lesen": freigaben_lesen,
     "anhang_hochladen": anhang_hochladen,
     "anhang_stand": anhang_stand,
+    "dokumente_lesen": dokumente_lesen,
+    "dokument_hochladen": dokument_hochladen,
     "benachrichtigung_lesen": benachrichtigung_lesen,
     "benachrichtigung_setzen": benachrichtigung_setzen,
     "kommentar_anlegen": kommentar_anlegen,

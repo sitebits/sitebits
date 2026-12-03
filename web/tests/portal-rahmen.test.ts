@@ -15,13 +15,14 @@ const ERKLAERUNG = {
 
 describe('seitenTitel', () => {
   it('liefert je Seite einen eigenen Titel', () => {
-    const pfade = ['/anmelden', '/einladung', '/verlauf', '/befunde', '/verwaltung', '/projekt-einstellungen', '/barrierefreiheit', '/'];
+    const pfade = ['/anmelden', '/einladung', '/verlauf', '/befunde', '/dokumente', '/verwaltung', '/projekt-einstellungen', '/barrierefreiheit', '/'];
     const titel = pfade.map(seitenTitel);
     expect(new Set(titel).size).toBe(pfade.length);
     expect(seitenTitel('/anmelden')).toBe('Anmelden – siteBits');
     expect(seitenTitel('/projekt-einstellungen')).toBe('Projekt-Einstellungen – siteBits');
     expect(seitenTitel('/barrierefreiheit')).toBe('Erklärung zur Barrierefreiheit – siteBits');
     expect(seitenTitel('/befunde')).toBe('Befunde – siteBits');
+    expect(seitenTitel('/dokumente')).toBe('Dokumente – siteBits');
     expect(seitenTitel('/irgendwas')).toBe('Projekte – siteBits');
   });
 });

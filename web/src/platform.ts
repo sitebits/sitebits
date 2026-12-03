@@ -2,7 +2,8 @@ import { anfrageStatistik, debugAn, fpsAusFrames, zaehleFehler } from './debug';
 import type { AnfrageEintrag } from './debug';
 import { zeigeDebugOverlay } from './debugOverlay';
 import type { DebugWerte } from './debugOverlay';
-import { GRENZEN, TOUCH } from './geraet';
+import { GERAET, QUALITAET } from './geraet';
+import { STUFE_NAME } from './qualitaet';
 import { profilAus } from './profil';
 import type { Profil } from './profil';
 
@@ -112,7 +113,7 @@ function gastAus(roh: unknown): GastInfo | null {
   return { projekt: g.projekt, name: g.name, ablauf: g.ablauf, profil: profilAus(g.profil) };
 }
 
-/** Gast-Ansicht: das bereinigte Manifest (nur Wolke, Meshes und Sichtschicht) kommt vom Server statt aus dem Paket;
+/** Gast-Ansicht: das bereinigte Manifest (nur Wolke, Meshes und Gaussian Splat) kommt vom Server statt aus dem Paket;
  *  alle anderen Abrufe (Ebenen-Dateien unter /data/<id>/) laufen unverändert. Für loadManifest(base, …). */
 export function gastFetch(fetchFn: typeof fetch = fetch): typeof fetch {
   return (eingabe, init) => {
@@ -134,7 +135,7 @@ export function zeigeGastHinweis(parent: HTMLElement, gast: GastInfo): void {
   const d = document.createElement('div');
   d.className = 'sv-gast';
   d.textContent = gastHinweisText(gast);
-  d.title = 'Freigegeben per Link: nur Punktwolke, Meshes und Sichtschicht, ohne Messungen anderer, Befunde oder Fotos.';
+  d.title = 'Freigegeben per Link: nur Punktwolke, Meshes und Gaussian Splat, ohne Messungen anderer, Befunde oder Fotos.';
   parent.append(d);
 }
 
@@ -243,7 +244,9 @@ function anfrageQuelle(): () => Pick<DebugWerte, 'anfragenLaufend' | 'anfragenFe
 /** Mesh-Stufe und Grafikspeicher je Ebene, Gerätegrenzen — für Gerätetests (iPhone 15.10.). */
 function debugDetails(s: ReturnType<typeof fensterQuelle>): string {
   const meshes = (s?.meshes ?? []).map((m) => `Mesh ${m.stage}/${m.textur} ${Math.round((m.bytes ?? 0) / 2 ** 20)} MB`);
-  return [...meshes, `Gerät ${GRENZEN === TOUCH ? 'Touch' : 'Desktop'}`].join(' · ');
+  // Gerät aus der Erkennung, nicht aus dem Grenzen-Objekt: jenseits von Standard ist GRENZEN eine eigene Tabelle.
+  const stufe = QUALITAET.stufe === 'standard' ? [] : [`Qualität ${STUFE_NAME[QUALITAET.stufe]}`];
+  return [...meshes, `Gerät ${GERAET.touch ? 'Touch' : 'Desktop'}`, ...stufe].join(' · ');
 }
 
 /**

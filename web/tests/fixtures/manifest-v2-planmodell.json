@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 2, "projectId": "beispiel-planmodell", "revision": 1, "title": "Beispiel mit Planmodell",
+  "frame": { "crs": { "wkt": "EPSG:25833", "verticalDatum": "DHHN2016", "declaredBy": "cli" }, "unit": "m", "originWorld": [500000.0, 5800000.0, 100.0] },
+  "layers": [
+    { "id": "punkte", "kind": "pointcloud", "title": "Punktwolke", "url": "cloud.copc.laz", "pointCount": 5000,
+      "boundsWorld": [[499995.0, 5799995.0, 98.0], [500005.0, 5800005.0, 108.0]], "attributes": ["rgb"], "scale": 0.001,
+      "provenance": { "kind": "scan", "interpolated": false, "scaleVerified": true, "scaleSource": "scanner" } },
+    { "id": "scan-mesh", "kind": "mesh", "title": "Scan-Mesh", "format": "gltf",
+      "url": "layers/scan-mesh/model.glb", "previewUrl": "layers/scan-mesh/preview.glb", "previewColor": "texture",
+      "triangleCount": 1200, "boundsWorld": [[499996.0, 5799996.0, 99.0], [500004.0, 5800004.0, 107.0]], "positionStepM": 0.00025,
+      "provenance": { "kind": "scan", "interpolated": false, "scaleVerified": true, "scaleSource": "scanner" },
+      "frameCheck": { "ok": true, "samples": 2000, "p50M": 0.002, "p95M": 0.006 } },
+    { "id": "entwurf", "kind": "mesh", "title": "Entwurf (halbtransparent)", "format": "gltf",
+      "url": "layers/entwurf/model.glb", "previewUrl": "layers/entwurf/preview.glb", "previewColor": "vertex",
+      "triangleCount": 24, "boundsWorld": [[499997.0, 5799997.0, 99.0], [500003.0, 5800003.0, 106.0]], "positionStepM": 0.001,
+      "provenance": { "kind": "design", "interpolated": false, "scaleVerified": false, "scaleSource": "ifc" },
+      "frameCheck": { "declared": true, "reason": "Planrahmen EPSG:25833 aus dem Modell übernommen" } }
+  ],
+  "initialView": { "target": [500000.0, 5800000.0, 102.0], "distance": 15.0 }
+}

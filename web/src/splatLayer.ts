@@ -1,45 +1,62 @@
-// Spark wird erst bei vorhandener Sichtschicht importiert: WASM/CSP-Fehler bleiben lokal behandelbar.
+// Spark wird erst bei vorhandenem Gaussian Splat importiert: WASM/CSP-Fehler bleiben lokal behandelbar.
 import type Instance from '@giro3d/giro3d/core/Instance.js';
 import type { MeshHandle } from './layers';
 import type { SplatsLayer, Vec3 } from './manifest';
 import { resolveUrl } from './manifest';
+import { geraeteSpeicherGb, istTouch, QUALITAET } from './geraet';
+import { istSchwach, speicherAnteil, splatGrenzen } from './qualitaet';
+import type { SplatGrenzen } from './qualitaet';
+import { SPLAT_VOLLSTAENDIG, splatFertig, splatFortschrittText, splatStand } from './splatFortschritt';
 
-export const SPLAT_BUDGET_BYTES = 256 * 1024 * 1024;
-export const SPLAT_MAX_COUNT = 1_000_000;
 export interface SplatHandle extends MeshHandle { dispose(): void }
 
+/** Takt der Detailanzeige (splatFortschritt.ts); reines Lesen von Spark-Zählern. */
+const FORTSCHRITT_MS = 500;
+
+/** Budget je Qualitätsstufe (qualitaet.ts); ohne Angabe gilt Standard, die bisherigen festen Werte. */
 export function splatBudget(layer: Pick<SplatsLayer, 'splatCount' | 'sizeBytes'> & { shDegree?: number; format?: string; chunkCount?: number },
-  weak: boolean): boolean {
+  weak: boolean, g: SplatGrenzen = splatGrenzen('standard', weak)): boolean {
   if (layer.format === 'rad') return Number.isSafeInteger(layer.chunkCount) && (layer.chunkCount ?? 0) > 0;
   // Rohdatei + dekodierte CPU/GPU/Sortierpuffer, konservativ 192 Byte/Gaussian + 48 je SH-Grad einschließlich LOD-Puffer.
-  const budget = weak ? 64 * 1024 * 1024 : SPLAT_BUDGET_BYTES;
-  return layer.splatCount <= SPLAT_MAX_COUNT && layer.sizeBytes + layer.splatCount * (192 + (layer.shDegree ?? 3) * 48) <= budget;
+  return layer.splatCount <= g.maxAnzahl && layer.sizeBytes + layer.splatCount * (192 + (layer.shDegree ?? 3) * 48) <= g.dateiBytes;
 }
 
 export async function createSplatLayer(o: { instance: Instance; layer: SplatsLayer;
-  originWorld: Vec3; pkgBase: string; notify: (text: string) => void; loading?: (active: boolean) => void }): Promise<SplatHandle> {
+  originWorld: Vec3; pkgBase: string; notify: (text: string) => void; loading?: (active: boolean) => void;
+  /** RAD: Detailstand für diese Ansicht als dauerhafte Zeile (splatFortschritt.ts); null = nichts anzeigen. */
+  fortschritt?: (text: string | null) => void }): Promise<SplatHandle> {
   const { instance, layer, notify } = o;
-  const weak = matchMedia('(pointer: coarse)').matches ||
-    ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8) <= 4;
-  if (!instance.renderer.capabilities.isWebGL2 || !splatBudget(layer, weak)) {
-    notify('Sichtschicht überschreitet das Gerätebudget – bitte Punktwolke oder Mesh nutzen.');
+  // Schwach wie bisher: Touch oder ≤ 4 GB gemeldeter Speicher, beim Anlegen der Ebene abgefragt (qualitaet.ts istSchwach).
+  const geraet = { touch: istTouch(), speicherGb: geraeteSpeicherGb() };
+  const weak = istSchwach(geraet);
+  const g = splatGrenzen(QUALITAET.stufe, weak, speicherAnteil(geraet));
+  if (!instance.renderer.capabilities.isWebGL2 || !splatBudget(layer, weak, g)) {
+    notify('Gaussian Splat überschreitet das Gerätebudget – bitte Punktwolke oder Mesh nutzen.');
     return { id: layer.id, disabled: true, setVisible: () => undefined,
       setOpacity: () => undefined, dispose: () => undefined };
   }
   // CSP-Prüfung vor Spark: dessen Modul startet sonst eine ungebundene WASM-Promise.
   await WebAssembly.compile(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]));
   const { SparkRenderer, SplatMesh, SplatFileType } = await import('@sparkjsdev/spark');
+  // Pager: eine Seite (65 536 Plätze) je Schicht einer Array-Textur; jede Stufe bleibt bei höchstens 256 Seiten, der
+  // WebGL2-Garantie für MAX_ARRAY_TEXTURE_LAYERS (qualitaet.ts SPLAT_SEITEN_MAX). Spark legt den Pager voll an.
+  const maxPagedSplats = g.seitenPlaetze;
   const spark = new SparkRenderer({ renderer: instance.renderer, onDirty: () => instance.notifyChange(),
-    enableLod: true, pagedExtSplats: true, maxPagedSplats: weak ? 131_072 : 1_048_576, lodSplatCount: weak ? 100_000 : 500_000, lodRenderScale: weak ? 2 : 1 });
+    enableLod: true, pagedExtSplats: true, maxPagedSplats, lodSplatCount: g.lodAnzahl, lodRenderScale: g.lodPixel,
+    numLodFetchers: g.abrufe });
   let mesh: InstanceType<typeof SplatMesh> | undefined;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 30_000);
   let firstFrame: (() => void) | undefined;
   let firstFrameTimer: ReturnType<typeof setTimeout> | undefined;
   let armFirstFrame: (() => void) | undefined;
+  let fortschrittTimer: ReturnType<typeof setInterval> | undefined;
+  /** RAD: Detailtakt beim nächsten Bild wieder anwerfen bzw. beim Ausblenden anhalten. */
+  let wecken: (() => void) | undefined;
+  let verbergen: (() => void) | undefined;
   try {
     o.loading?.(true);
-    notify('Lade Sichtschicht …');
+    notify('Lade Gaussian Splat …');
     if (layer.format === 'rad') {
       mesh = new SplatMesh({ url: resolveUrl(o.pkgBase, layer.url), paged: true,
         raycastable: false, enableLod: true });
@@ -92,7 +109,7 @@ export async function createSplatLayer(o: { instance: Instance; layer: SplatsLay
         clearTimeout(firstFrameTimer);
         o.loading?.(false);
         performance.mark('scanview-splats-first-frame');
-        notify('Sichtschicht geladen – Details werden nachgeladen. Messen auf Punktwolke oder Mesh.');
+        notify('Gaussian Splat geladen – Details werden nachgeladen. Messen auf Punktwolke oder Mesh.');
       };
       instance.addEventListener('after-render', firstFrame);
       armFirstFrame = () => {
@@ -102,22 +119,48 @@ export async function createSplatLayer(o: { instance: Instance; layer: SplatsLay
           loaded.visible = false;
           instance.notifyChange();
           o.loading?.(false);
-          notify('RAD lieferte kein erstes Bild – Sichtschicht ausgeblendet.');
+          notify('RAD lieferte kein erstes Bild – Gaussian Splat ausgeblendet.');
         }, 60_000);
       };
       armFirstFrame();
-    } else { o.loading?.(false); notify('Sichtschicht geladen – Messen auf Punktwolke oder Mesh.'); }
-    const contextLost = (): void => { loaded.visible = false; o.loading?.(false); notify('Grafikspeicher verloren – Sichtschicht ausgeblendet.'); };
+      // Detailstand ehrlich nachführen, bis alles für die aktuelle Ansicht im Pager liegt; „vollständig“ wird einmal
+      // gemeldet (auch per Ansage), spätere Nachladeschübe nach Kamerafahrten nur still angezeigt. Der Takt läuft nur,
+      // solange etwas fehlt: er hält bei „vollständig“ und bei ausgeblendeter Ebene an und startet beim nächsten Bild
+      // neu (Spark ordnet die angeforderten Chunks nach jeder Traversierung neu; Giro3D zeichnet nur bei Änderungen).
+      let letzterText: string | null = null; let gemeldet = false;
+      const zeige = (text: string | null): void => { if (text !== letzterText) { letzterText = text; o.fortschritt?.(text); } };
+      const halte = (): void => { clearInterval(fortschrittTimer); fortschrittTimer = undefined; };
+      const takt = (): void => {
+        if (!loaded.visible) { halte(); zeige(null); return; }
+        const pager = loaded.paged?.pager;
+        if (!pager || !loaded.paged) return;
+        const stand = splatStand(pager, loaded.paged);
+        zeige(splatFortschrittText(stand));
+        // Auch ohne angeforderte Chunks (Blick am Splat vorbei) anhalten; „vollständig“ nur, wenn etwas kam.
+        if (splatFertig(stand)) {
+          if (!gemeldet && stand.benoetigt > 0) { gemeldet = true; notify(SPLAT_VOLLSTAENDIG); }
+          halte();
+        }
+      };
+      wecken = () => { if (fortschrittTimer === undefined && loaded.visible && !firstFrame) fortschrittTimer = setInterval(takt, FORTSCHRITT_MS); };
+      verbergen = () => { halte(); zeige(null); };
+      // Nach firstFrame angemeldet: dasselbe erste Bild startet den Takt.
+      instance.addEventListener('after-render', wecken);
+    } else { o.loading?.(false); notify('Gaussian Splat geladen – Messen auf Punktwolke oder Mesh.'); }
+    const contextLost = (): void => { loaded.visible = false; o.loading?.(false); notify('Grafikspeicher verloren – Gaussian Splat ausgeblendet.'); };
     instance.renderer.domElement.addEventListener('webglcontextlost', contextLost);
     return { id: layer.id, setVisible: (on) => { loaded.visible = on; o.loading?.(on && firstFrame !== undefined);
         if (on && firstFrame) armFirstFrame?.();
+        if (!on) verbergen?.();
         instance.notifyChange(); },
       setOpacity: (opacity) => { loaded.opacity = opacity; instance.notifyChange(); },
-      dispose: () => { o.loading?.(false); if (firstFrame) instance.removeEventListener('after-render', firstFrame);
+      dispose: () => { o.loading?.(false); clearInterval(fortschrittTimer); o.fortschritt?.(null); if (firstFrame) instance.removeEventListener('after-render', firstFrame);
+        if (wecken) instance.removeEventListener('after-render', wecken);
         clearTimeout(firstFrameTimer);
         instance.renderer.domElement.removeEventListener('webglcontextlost', contextLost);
         instance.scene.remove(loaded, spark); loaded.dispose(); spark.dispose(); } };
   } catch (error) {
+    clearInterval(fortschrittTimer);
     o.loading?.(false);
     controller.abort();
     if (mesh) { const failed = mesh; failed.dispose();

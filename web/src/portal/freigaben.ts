@@ -1,4 +1,4 @@
-// Freigabe der Personenbilder (F20) in den Projekt-Einstellungen: je Ebene (Panoramen, Fotos)
+// Freigabe der Personenbilder (F20) in den Projekt-Einstellungen: je Ebene (Panoramen, Fotos, Orthofotos)
 // Stand der Anonymisierung im Paket, aktive Freigabe, abweichende Dateien; Freigeben und Zurücknehmen
 // für Projektleitung/Admin. Die Freigabe bindet der Server an die SHA-256 der Dateien — ein danach
 // ausgetauschtes Bild sehen Betrachter und Rückmelder nicht.
@@ -9,7 +9,7 @@ import { abschnitt, el, knopf } from './verwaltung';
 type Melde = (text: string) => void;
 
 export interface EbenenStand {
-  ebene: 'panos' | 'fotos';
+  ebene: 'panos' | 'fotos' | 'orthofotos';
   vorhanden: boolean;
   torAktiv: boolean;
   dateien: number;
@@ -26,7 +26,7 @@ export interface EbenenStand {
 
 export interface FreigabenAntwort { ebenen: EbenenStand[]; panoramenNurFreigegeben: boolean }
 
-const NAME: Record<EbenenStand['ebene'], string> = { panos: 'Panoramen', fotos: 'Fotos' };
+const NAME: Record<EbenenStand['ebene'], string> = { panos: 'Panoramen', fotos: 'Fotos', orthofotos: 'Orthofotos (2D-Ansichten)' };
 
 const ZEIT = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
@@ -64,7 +64,7 @@ export function freigabenAbschnitt(stand: FreigabenAntwort, o: {
   pruefen: (fokus: string) => Promise<void>;
 }): HTMLElement {
   const teile: HTMLElement[] = [
-    el('p', 'sv-hinweis', 'Personen auf Panoramen und Fotos: Betrachter und Rückmelder sehen nur freigegebene Dateien. Die Freigabe gilt genau für die heute vorhandenen Dateien – ein später ausgetauschtes Bild ist gesperrt, bis neu freigegeben wird.'),
+    el('p', 'sv-hinweis', 'Personen auf Panoramen, Fotos und Orthofotos: Betrachter und Rückmelder sehen nur freigegebene Dateien (Pläne der 2D-Ansichten immer). Die Freigabe gilt genau für die heute vorhandenen Dateien – ein später ausgetauschtes Bild ist gesperrt, bis neu freigegeben wird.'),
   ];
   for (const s of stand.ebenen) {
     if (!s.vorhanden) continue;

@@ -125,3 +125,60 @@ def test_build_lod_failure_reports_log_and_relative_package_path(tmp_path, monke
     g = synthetic_gaussians()
     with pytest.raises(ValueError, match="kaputt im Encoder"):
         splat_rad.build_rad(Path("pkg/work"), g, np.zeros(3), tool)
+
+
+def test_build_lod_receives_max_sh_and_rejects_invalid_degree(tmp_path, monkeypatch):
+    import hashlib
+    from pathlib import Path
+
+    from scanview_import import splat_rad
+
+    # Fake encoder records its arguments and fails, so no RAD output is needed.
+    tool = tmp_path / "build-lod"
+    tool.write_text('#!/bin/sh\necho "$@" > args.txt\nexit 1\n')
+    tool.chmod(0o755)
+    digest = hashlib.sha256(tool.read_bytes()).hexdigest()
+    monkeypatch.setattr(splat_rad, "BUILD_LOD_SHA256", digest)
+    dest = tmp_path / "work"
+    dest.mkdir()
+    g = synthetic_gaussians()
+    with pytest.raises(ValueError, match="build-lod fehlgeschlagen"):
+        splat_rad.build_rad(Path(dest), g, np.zeros(3), tool, max_sh=1)
+    assert (dest / "args.txt").read_text().split()[:3] == ["--quality", "--max-sh=1",
+                                                           "--rad-chunked"]
+    with pytest.raises(ValueError, match="--max-sh"):
+        splat_rad.build_rad(Path(dest), g, np.zeros(3), tool, max_sh=4)
+
+
+def test_build_rad_expects_min_of_source_degree_and_max_sh(tmp_path, monkeypatch):
+    import hashlib
+    from dataclasses import replace
+    from pathlib import Path
+
+    from scanview_import import splat_rad
+
+    # Fake encoder succeeds; the RAD reader is replaced so only the degree check decides.
+    tool = tmp_path / "build-lod"
+    tool.write_text("#!/bin/sh\nexit 0\n")
+    tool.chmod(0o755)
+    digest = hashlib.sha256(tool.read_bytes()).hexdigest()
+    monkeypatch.setattr(splat_rad, "BUILD_LOD_SHA256", digest)
+    base = synthetic_gaussians()
+    g = replace(base, sh_degree=3, sh_rest=np.zeros((len(base.centers), 15, 3)))
+    origin = g.centers.min(0)
+    rad_degree = {"value": 1}
+    monkeypatch.setattr(splat_rad, "read_rad_leaves", lambda path: (
+        (g.centers - origin).astype(np.float32), {"shDegree": rad_degree["value"]}))
+    dest = tmp_path / "work"
+    dest.mkdir()
+    _, rad = splat_rad.build_rad(Path(dest), g, origin, tool, max_sh=1)
+    assert rad["shDegree"] == 1
+    assert rad["buildLod"]["args"] == ["--quality", "--max-sh=1", "--rad-chunked"]
+    # Encoder ignored --max-sh and kept the source degree: rejected.
+    rad_degree["value"] = 3
+    with pytest.raises(ValueError, match="SH-Grad widerspricht"):
+        splat_rad.build_rad(Path(dest), g, origin, tool, max_sh=1)
+    # Source below the limit: the source degree is expected.
+    g1 = replace(base, sh_degree=1, sh_rest=np.zeros((len(base.centers), 3, 3)))
+    rad_degree["value"] = 1
+    splat_rad.build_rad(Path(dest), g1, g1.centers.min(0), tool, max_sh=2)

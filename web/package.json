@@ -1,6 +1,6 @@
 {
   "name": "scanview-web",
-  "version": "0.12.6",
+  "version": "0.13.1",
   "private": true,
   "type": "module",
   "devEngines": {
@@ -24,6 +24,7 @@
     "test": "vitest run",
     "e2e": "playwright test",
     "e2e:plattform": "playwright test -c e2e/plattform/playwright.plattform.config.ts",
+    "e2e:plan": "npm run build && playwright test -c playwright.plan.config.ts",
     "a11y": "npm run build && playwright test -c e2e/a11y/playwright.a11y.config.ts --project=axe --project=abdeckung",
     "a11y:firefox": "npm run build && SCANVIEW_A11Y_FIREFOX=1 SCANVIEW_A11Y_AUSGABE=e2e-results/a11y-firefox SCANVIEW_A11Y_BERICHT=../../e2e-results/a11y-bericht-firefox.json playwright test -c e2e/a11y/playwright.a11y.config.ts --project=axe-firefox --project=abdeckung-firefox"
   },

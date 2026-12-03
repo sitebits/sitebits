@@ -281,3 +281,110 @@ def test_ausdehnung_toleranz_im_paket_vermerkt(tmp_path):
     after = add_mesh(src, pkg, same_frame=True, unit="m", dreiecke=0, ausdehnung_toleranz=120)
     assert after["layers"][1]["sourceOptions"]["ausdehnungToleranzM"] == 0.12
     assert verify_mesh(src, pkg)["stages"]["model"]["boundsLimitMm"] == pytest.approx(120)
+
+
+def _baum(root):
+    import hashlib
+
+    return {
+        str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in sorted(root.rglob("*"))
+        if p.is_file()
+    }
+
+
+def test_add_zweite_mesh_ebene_per_id(tmp_path):
+    from scanview_import.mesh_verify import verify_mesh
+
+    src, pkg, _ = package(tmp_path)
+    add_mesh(src, pkg, same_frame=True, unit="m", dreiecke=0, mobil_dreiecke=0)
+    erste = _baum(pkg / "layers/mesh")
+    zweite_quelle = tmp_path / "zweite.obj"
+    zweite_quelle.write_text(src.read_text())
+    after = add_mesh(zweite_quelle, pkg, same_frame=True, unit="m", dreiecke=0,
+                     mobil_dreiecke=0, ebene="mesh-2", titel="  Zweites Netz ")
+    ids = [lay["id"] for lay in after["layers"]]
+    assert ids == ["punkte", "mesh", "mesh-2"]
+    layer = after["layers"][2]
+    assert layer["title"] == "Zweites Netz"
+    assert layer["url"] == "layers/mesh-2/model.glb"
+    assert layer["previewUrl"] == "layers/mesh-2/preview.glb"
+    assert layer["verify"] == {"ok": True, "report": "layers/mesh-2/conversion-report.json"}
+    assert (pkg / "layers/mesh-2/conversion-report.json").is_file()
+    assert after["layers"][1]["title"] == "a"
+    # Die erste Ebene bleibt Byte für Byte, das Manifest auf der Platte ist das zurückgegebene.
+    assert _baum(pkg / "layers/mesh") == erste
+    assert json.loads((pkg / "project.json").read_text()) == after
+    # Nachprüfen: per ID die richtige Ebene; ohne ID bei zwei Meshes ein klarer Abbruch.
+    rep = verify_mesh(zweite_quelle, pkg, ebene="mesh-2")
+    assert rep["ok"] and rep["ebene"] == "mesh-2"
+    assert verify_mesh(src, pkg, ebene="mesh")["ebene"] == "mesh"
+    with pytest.raises(ValueError, match="passt zu mehreren Ebenen"):
+        verify_mesh(src, pkg)
+    # Negativkontrolle: eine andere Datei gegen diese Ebene fällt in der Identität durch.
+    falsch = tmp_path / "falsch.obj"
+    falsch.write_text(src.read_text() + "# andere Datei\n")
+    assert verify_mesh(falsch, pkg, ebene="mesh-2")["sourceIdentityOk"] is False
+
+
+@pytest.mark.parametrize(
+    ("ebene", "fehler"),
+    [
+        ("mesh", "Ebene mesh existiert bereits"),
+        ("punkte", "Ebene punkte existiert bereits"),
+        ("Mesh_2", "Ungültige Ebenen-ID"),
+        ("../aussen", "Ungültige Ebenen-ID"),
+        ("-mesh", "Ungültige Ebenen-ID"),
+        ("a" * 33, "Ungültige Ebenen-ID"),
+    ],
+)
+def test_add_ebenen_id_abgelehnt_ohne_aenderung(tmp_path, ebene, fehler):
+    src, pkg, _ = package(tmp_path)
+    if ebene == "mesh":
+        add_mesh(src, pkg, same_frame=True, unit="m", dreiecke=0, mobil_dreiecke=0)
+    vorher = _baum(pkg)
+    with pytest.raises(ValueError, match=fehler):
+        add_mesh(src, pkg, same_frame=True, unit="m", dreiecke=0, mobil_dreiecke=0, ebene=ebene)
+    assert _baum(pkg) == vorher
+    assert not list(pkg.glob(".mesh-*"))
+
+
+def test_add_belegter_ordner_und_titel_abgelehnt(tmp_path):
+    src, pkg, _ = package(tmp_path)
+    (pkg / "layers/frei").mkdir(parents=True)
+    raw = (pkg / "project.json").read_bytes()
+    with pytest.raises(FileExistsError, match="layers/frei existiert bereits"):
+        add_mesh(src, pkg, same_frame=True, unit="m", dreiecke=0, ebene="frei")
+    with pytest.raises(ValueError, match="Titel"):
+        add_mesh(src, pkg, same_frame=True, unit="m", dreiecke=0, ebene="neu", titel=" ")
+    assert (pkg / "project.json").read_bytes() == raw
+    assert not (pkg / "layers/neu").exists()
+
+
+def test_cli_add_ebene_und_verify_ebene(tmp_path, capsys):
+    from scanview_import.cli import main
+
+    src, pkg, _ = package(tmp_path)
+    basis = ["--same-frame", "--unit", "m", "--dreiecke", "0", "--mobil-dreiecke", "0"]
+    assert main(["add", str(src), str(pkg), *basis]) == 0
+    assert main(["add", str(src), str(pkg), *basis, "--ebene-id", "netz-b",
+                 "--titel", "Netz B"]) == 0
+    capsys.readouterr()
+    m = json.loads((pkg / "project.json").read_text())
+    assert [(lay["id"], lay.get("title")) for lay in m["layers"][1:]] == [
+        ("mesh", "a"), ("netz-b", "Netz B")
+    ]
+    # verify.ok landet an der geprüften Ebene, nicht an der ersten Mesh-Ebene.
+    for lay in m["layers"][1:]:
+        lay["verify"]["ok"] = False
+    (pkg / "project.json").write_text(json.dumps(m))
+    assert main(["verify", str(src), str(pkg), "--ebene", "netz-b"]) == 0
+    nachher = json.loads((pkg / "project.json").read_text())
+    assert [lay["verify"]["ok"] for lay in nachher["layers"][1:]] == [False, True]
+    assert main(["verify", str(src), str(pkg)]) == 1
+    assert "passt zu mehreren Ebenen" in capsys.readouterr().err
+    assert main(["verify", str(src), str(pkg), "--ebene", "fehlt"]) == 1
+    # --titel bleibt bei convert eines Meshes eine unzulässige Punktoption.
+    assert main(["convert", str(src), str(tmp_path / "neu"), "--unit", "m",
+                 "--titel", "x"]) == 1
+    assert "Punktoptionen" in capsys.readouterr().err

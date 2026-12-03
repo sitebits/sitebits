@@ -8,9 +8,18 @@ const menueText = (titel: string, key: string): string => (key ? `${titel} (${ke
 export interface PanelMenu {
   /** Kürzel nach einer Umbelegung neu beschriften: `f(panelId)` liefert das Kürzel oder `''`. */
   setKuerzel(f: (panelId: string) => string): void;
+  /** Link-Menüpunkte ersetzen (z. B. nachdem der Deskriptor der 2D-Ansichten geladen ist); leer = keine. */
+  setLinks(links: readonly MenuLink[]): void;
 }
 
-export function attachPanelMenu(root: HTMLElement, host: PanelHost): PanelMenu {
+/** Zusätzliche Menüpunkte als Link (z. B. „Dokumente“ zum Projekt im Portal oder „2D-Ansichten“ zur Seite /plan,
+ * nur im Plattformmodus). */
+export interface MenuLink {
+  text: string;
+  href: string;
+}
+
+export function attachPanelMenu(root: HTMLElement, host: PanelHost, links: readonly MenuLink[] = []): PanelMenu {
   const button = document.createElement('button');
   button.type = 'button';
   button.setAttribute('aria-haspopup', 'menu');
@@ -73,7 +82,25 @@ export function attachPanelMenu(root: HTMLElement, host: PanelHost): PanelMenu {
   });
   menu.append(resetItem);
 
-  const focusables = (): HTMLButtonElement[] => [...items.values(), resetItem];
+  // Links hinter einem eigenen Trenner: echte <a> (mittlere Maustaste, „in neuem Tab“), Rolle menuitem für das Menü.
+  let linkItems: HTMLAnchorElement[] = [];
+  const linkTrenner = document.createElement('div');
+  linkTrenner.setAttribute('role', 'separator');
+  function setLinks(neu: readonly MenuLink[]): void {
+    linkTrenner.remove();
+    for (const a of linkItems) a.remove();
+    linkItems = neu.map((l) => {
+      const a = document.createElement('a');
+      a.setAttribute('role', 'menuitem');
+      a.href = l.href;
+      a.textContent = l.text;
+      return a;
+    });
+    if (linkItems.length) menu.append(linkTrenner, ...linkItems);
+  }
+  setLinks(links);
+
+  const focusables = (): HTMLElement[] => [...items.values(), resetItem, ...linkItems];
 
   function closeMenu(): void {
     menu.hidden = true;
@@ -99,7 +126,7 @@ export function attachPanelMenu(root: HTMLElement, host: PanelHost): PanelMenu {
     }
     if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
     const list = focusables();
-    const i = list.indexOf(document.activeElement as HTMLButtonElement);
+    const i = list.indexOf(document.activeElement as HTMLElement);
     if (i < 0) return;
     ev.preventDefault();
     const next = ev.key === 'ArrowDown' ? list[(i + 1) % list.length] : list[(i - 1 + list.length) % list.length];
@@ -127,5 +154,6 @@ export function attachPanelMenu(root: HTMLElement, host: PanelHost): PanelMenu {
         if (item) item.textContent = menueText(def.title, f(def.id));
       }
     },
+    setLinks,
   };
 }

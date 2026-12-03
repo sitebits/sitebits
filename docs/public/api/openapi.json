@@ -1311,6 +1311,12 @@
         "additionalProperties": false,
         "description": "Ein Projekt mit seinen Kategorien.",
         "properties": {
+          "ansichten2d": {
+            "default": false,
+            "description": "Experimentell (nicht Teil des eingefrorenen v1-Vertrags): Das Paket hat 2D-Ansichten (Hinweis views2d in project.json und gültiges ansichten2d.json mit mindestens einem Blatt; Orthofotos ohne Freigabe zählen mit); Inhalt über GET /projekte/{pid}/paket, Feld ansichten2d",
+            "title": "Ansichten2D",
+            "type": "boolean"
+          },
           "ausdehnung": {
             "anyOf": [
               {
@@ -1371,6 +1377,12 @@
             },
             "title": "Kategorien",
             "type": "array"
+          },
+          "orthofotos_sichtbar": {
+            "default": false,
+            "description": "Experimentell: Orthofotos der 2D-Ansichten für diese Rolle freigegeben (F20); Pläne sind immer sichtbar",
+            "title": "Orthofotos Sichtbar",
+            "type": "boolean"
           },
           "panoramen_sichtbar": {
             "description": "Panoramen für diese Rolle freigegeben (F20)",
@@ -1458,6 +1470,12 @@
         "additionalProperties": false,
         "description": "Projektkarte (Antwort auf PATCH /projekte/{pid}).",
         "properties": {
+          "ansichten2d": {
+            "default": false,
+            "description": "Experimentell (nicht Teil des eingefrorenen v1-Vertrags): Das Paket hat 2D-Ansichten (Hinweis views2d in project.json und gültiges ansichten2d.json mit mindestens einem Blatt; Orthofotos ohne Freigabe zählen mit); Inhalt über GET /projekte/{pid}/paket, Feld ansichten2d",
+            "title": "Ansichten2D",
+            "type": "boolean"
+          },
           "ausdehnung": {
             "anyOf": [
               {
@@ -1591,6 +1609,12 @@
         "additionalProperties": false,
         "description": "Eintrag der Projektliste.",
         "properties": {
+          "ansichten2d": {
+            "default": false,
+            "description": "Experimentell (nicht Teil des eingefrorenen v1-Vertrags): Das Paket hat 2D-Ansichten (Hinweis views2d in project.json und gültiges ansichten2d.json mit mindestens einem Blatt; Orthofotos ohne Freigabe zählen mit); Inhalt über GET /projekte/{pid}/paket, Feld ansichten2d",
+            "title": "Ansichten2D",
+            "type": "boolean"
+          },
           "ausdehnung": {
             "anyOf": [
               {
@@ -2710,6 +2734,201 @@
         "summary": "Beteiligte des Projekts mit Rolle und Gewerk (E-Mail, letzte Anmeldung und Sperre nur für Projektleitung/Admin im Browser)"
       }
     },
+    "/api/v1/projekte/{pid}/dokumente": {
+      "get": {
+        "operationId": "dokumente_lesen",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            },
+            "description": "Fehler"
+          }
+        },
+        "summary": "Experimentell: Dokumente des Projekts (Pläne, Zeichnungen) auflisten",
+        "x-experimentell": true
+      },
+      "post": {
+        "operationId": "dokument_hochladen",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "titel",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Titel"
+            }
+          },
+          {
+            "in": "query",
+            "name": "name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            },
+            "description": "Fehler"
+          }
+        },
+        "summary": "Experimentell: Dokument ablegen (PDF, DXF, DWG, PNG, JPEG): roher Körper, höchstens 200 MB; nur Projektleitung und Admin",
+        "x-experimentell": true
+      }
+    },
+    "/api/v1/projekte/{pid}/dokumente/{did}": {
+      "delete": {
+        "operationId": "dokument_entfernen",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "did",
+            "required": true,
+            "schema": {
+              "title": "Did",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            },
+            "description": "Fehler"
+          }
+        },
+        "summary": "Experimentell: Dokument entfernen (weich, im Verlauf nachvollziehbar); nur Projektleitung und Admin",
+        "x-experimentell": true
+      },
+      "get": {
+        "operationId": "dokument_laden",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "did",
+            "required": true,
+            "schema": {
+              "title": "Did",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {},
+              "image/jpeg": {},
+              "image/png": {},
+              "image/vnd.dwg": {},
+              "image/vnd.dxf": {}
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            },
+            "description": "Fehler"
+          }
+        },
+        "summary": "Experimentell: Datei eines Dokuments herunterladen (immer als Download)",
+        "x-experimentell": true
+      }
+    },
     "/api/v1/projekte/{pid}/export.csv": {
       "get": {
         "operationId": "export_csv_api_v1_projekte__pid__export_csv_get",
@@ -2830,7 +3049,7 @@
             "description": "Fehler"
           }
         },
-        "summary": "Stand der Freigaben (Panoramen, Fotos): Anonymisierung im Paket, aktive Freigabe mit letztem Prüfstand (zuletztGeprueftAm, zuletztAbweichend); mit pruefen=true zusätzlich abweichende Dateien (hasht alle, Sekunden je GB) und speichert den Prüfstand (Bearbeiter+)"
+        "summary": "Stand der Freigaben (Panoramen, Fotos, Orthofotos): Anonymisierung im Paket, aktive Freigabe mit letztem Prüfstand (zuletztGeprueftAm, zuletztAbweichend); mit pruefen=true zusätzlich abweichende Dateien (hasht alle, Sekunden je GB) und speichert den Prüfstand (Bearbeiter+)"
       }
     },
     "/api/v1/projekte/{pid}/gewerke": {
@@ -3278,7 +3497,7 @@
     },
     "/api/v1/projekte/{pid}/paket": {
       "get": {
-        "description": "Paketinhalt für Agenten. Fotos-Ebene nur, wenn die Rolle die Fotos laden dürfte.",
+        "description": "Paketinhalt für Agenten. Fotos-Ebene nur, wenn die Rolle die Fotos laden dürfte.\n\nExperimentell (nicht Teil des eingefrorenen v1-Vertrags, kann sich bis 1.1 ändern): das Feld\n`ansichten2d` listet 2D-Blätter (Orthofotos, Pläne) mit `id`, `titel`, `art` (`orthophoto` oder\n`plan`), `breitePx`, `hoehePx`, `pxProM`, `massstab` (`n`, `dpi`), `stufen` und `kacheln`.\nOrthofotos nur, wenn die Rolle sie laden dürfte (Freigabe wie Fotos).",
         "operationId": "paket_lesen_api_v1_projekte__pid__paket_get",
         "parameters": [
           {

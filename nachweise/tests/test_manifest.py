@@ -678,8 +678,8 @@ BERICHTE_4 = (
     "exportmanifest", "npm-signaturen", "sast-semgrep", "sast-bandit", "fuzzing-admin",
     "fuzzing-betrachter", "egress-statisch", "egress-browser")
 PRUEFUNGEN_4 = (*PRUEFUNGEN_2, "upgrade")
-#: Schema, das die Kette erzeugt (Prüfer-Vorlauf: /4 bekannt, erzeugt wird noch /3).
-ERZEUGT = SCHEMA_3
+#: Schema, das die Kette erzeugt (ab 0.13.0: /4 mit der Stufe `upgrade`).
+ERZEUGT = SCHEMA_4
 
 
 def test_pflichtlisten_je_schema():

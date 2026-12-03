@@ -21,6 +21,10 @@ describe('Verlauf', () => {
     expect(u).toEqual([{ feld: 'Eckpunkte', vorher: '3 Punkte', nachher: '4 Punkte' }]);
     expect(bezeichnung(e({ art: 'messung.angelegt', nachher: { kind: 'area', points: [] } }))).toBe('Fläche');
   });
+  it('Dokumentablage: Titel statt Kennung', () => {
+    expect(bezeichnung(e({ art: 'dokument.entfernt', objekt: 'a'.repeat(32), vorher: { titel: 'Grundriss EG', typ: 'pdf' } }))).toBe('„Grundriss EG“');
+    expect(bezeichnung(e({ art: 'dokument.abgelegt', objekt: 'b'.repeat(32), nachher: { titel: 'Schnitt A-A', typ: 'dxf' } }))).toBe('„Schnitt A-A“');
+  });
   it('Rechte: einfacher Wert statt Objekt', () => {
     expect(unterschiede('betrachter', null)).toEqual([{ feld: 'Wert', vorher: 'betrachter', nachher: '–' }]);
     expect(unterschiede('bearbeiter', 'bearbeiter')).toEqual([]);
@@ -42,6 +46,8 @@ describe('Verlauf', () => {
   it('Texte für Art, Bezeichnung, Wer, Zeit', () => {
     expect(artText('poi.angelegt')).toBe('POI angelegt');
     expect(artText('meta.geaendert')).toBe('Titel/Beschreibung geändert');
+    expect(artText('dokument.abgelegt')).toBe('Dokument abgelegt');
+    expect(artText('dokument.entfernt')).toBe('Dokument entfernt');
     expect(artText('neu.unbekannt')).toBe('neu.unbekannt');
     expect(bezeichnung(e({ nachher: { title: 'Tür' } }))).toBe('„Tür“');
     expect(werText(e({ nutzer: null, kanal: 'cli' }))).toBe('Kommandozeile');

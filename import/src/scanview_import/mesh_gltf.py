@@ -13,6 +13,7 @@ import numpy as np
 import pygltflib as g
 from scipy.spatial.transform import Rotation
 
+from .farbraum import color_0_unorm16, linear_to_srgb
 from .mesh_quantization import quantize_positions
 from .mesh_source import Mesh
 from .mesh_stages import degenerate_mask, optimize_layout
@@ -127,15 +128,22 @@ def read_gltf(source: PointSource) -> Mesh:
     shared: dict[tuple[bytes, int, int | None, int | None, bytes], int] = {}
 
     def color_factor(material: int | None) -> np.ndarray:
-        """baseColorFactor des Materials (RGBA); nur deckende Materialien."""
+        """baseColorFactor des Materials (RGBA); Alpha zählt nur bei ``alphaMode: BLEND``."""
         if material is None:
             return np.ones(4)
         mat = gltf.materials[material]
         pbr = mat.pbrMetallicRoughness
-        factor = np.asarray(pbr.baseColorFactor or [1, 1, 1, 1]) if pbr else np.ones(4)
-        if mat.alphaMode not in (None, "OPAQUE") or factor[3] != 1:
-            raise ValueError("glTF: transparente Materialien nicht unterstützt")
-        return factor
+        return np.asarray(pbr.baseColorFactor or [1, 1, 1, 1]) if pbr else np.ones(4)
+
+    # Deckkraft je Material: BLEND übernimmt baseColorFactor.a (Texturalpha wird nicht gelesen),
+    # OPAQUE ignoriert Alpha (glTF 2.0, 3.9.4); MASK (Ausschneiden) ist nicht unterstützt. Ob
+    # Durchsichtigkeit zulässig ist, entscheidet der Aufrufer (nur Planmodelle, mesh_convert).
+    alphas = [1.0] * len(textures)
+    for i, mat in enumerate(gltf.materials):
+        if mat.alphaMode == "MASK":
+            raise ValueError("glTF: alphaMode MASK nicht unterstützt")
+        if mat.alphaMode == "BLEND":
+            alphas[i] = float(np.clip(color_factor(i)[3], 0, 1))
 
     def visit(index: int, parent: np.ndarray, ancestors: set[int]) -> None:
         nonlocal count
@@ -198,7 +206,9 @@ def read_gltf(source: PointSource) -> Mesh:
                         color = (
                             color[:, :3] if color is not None else np.ones((vertex_count, 3))
                         ) * factor[:3]
-                    colorlist.append(color)
+                    # COLOR_0 und baseColorFactor sind linear (glTF 2.0); Mesh.colors ist sRGB
+                    # wie bei PLY/OBJ (farbraum.py) — das Produkt erst linear, dann umrechnen.
+                    colorlist.append(None if color is None else linear_to_srgb(color[:, :3]))
                     count += vertex_count
                 triangles.append(faces + base)
                 materials.append(np.full(len(faces), material, dtype=np.int32))
@@ -240,6 +250,7 @@ def read_gltf(source: PointSource) -> Mesh:
         np.concatenate(materials),
         textures,
         source,
+        alphas=alphas if any(a < 1 for a in alphas) else None,
     )
 
 
@@ -348,11 +359,13 @@ def write_glb(
     # der Textur, und die Vertexfarben der Mesh-Exporte sind nur eine grobe Kopie der
     # Texturfarben — das Produkt dunkelte die Textur doppelt ab. Untexturierte Materialien
     # brauchen sie weiter.
+    # COLOR_0 ist laut glTF 2.0 linear, Mesh.colors sRGB: umrechnen, 16 Bit gegen Banding
+    # (farbraum.color_0_unorm16). Früher standen hier die sRGB-Bytes unverändert — three.js
+    # zeichnete sie als lineare Farbe und damit deutlich zu hell.
     alle_texturiert = all(int(m) in encoded for m in np.unique(material_ids))
     if mesh.colors is not None and not alle_texturiert:
-        colors = np.full((len(positions), 4), 255, dtype=np.uint8)
-        colors[:, :3] = np.rint(np.clip(mesh.colors, 0, 1) * 255).astype(np.uint8)
-        attrs.COLOR_0 = attribute(colors, "VEC4", g.UNSIGNED_BYTE, g.ARRAY_BUFFER, True)
+        colors = color_0_unorm16(mesh.colors)
+        attrs.COLOR_0 = attribute(colors, "VEC4", g.UNSIGNED_SHORT, g.ARRAY_BUFFER, True)
     images, textures, materials, primitives = [], [], [], []
     for material in np.unique(material_ids):
         texinfo = None
@@ -363,15 +376,16 @@ def write_glb(
                 g.Texture(sampler=0, extensions={"KHR_texture_basisu": {"source": len(images) - 1}})
             )
             texinfo = g.TextureInfo(index=len(textures) - 1)
-        materials.append(
-            g.Material(
-                pbrMetallicRoughness=g.PbrMetallicRoughness(
-                    baseColorTexture=texinfo, metallicFactor=0, roughnessFactor=1
-                ),
-                doubleSided=True,
-                extensions={"KHR_materials_unlit": {}},
-            )
-        )
+        alpha = mesh.alphas[int(material)] if mesh.alphas is not None else 1.0
+        pbr = g.PbrMetallicRoughness(baseColorTexture=texinfo, metallicFactor=0, roughnessFactor=1)
+        material_doc = g.Material(pbrMetallicRoughness=pbr, doubleSided=True,
+                                  extensions={"KHR_materials_unlit": {}})
+        if alpha < 1:
+            # Durchsichtig nur mit Deckkraft unter 1 (Planmodell); deckende Materialien bleiben
+            # Byte für Byte wie bisher.
+            pbr.baseColorFactor = [1, 1, 1, alpha]
+            material_doc.alphaMode = "BLEND"
+        materials.append(material_doc)
         idx = np.ascontiguousarray(faces[material_ids == material].ravel(), dtype="<u4")
         acc = attribute(idx, "SCALAR", g.UNSIGNED_INT, g.ELEMENT_ARRAY_BUFFER)
         primitives.append(g.Primitive(attributes=attrs, indices=acc, material=len(materials) - 1))

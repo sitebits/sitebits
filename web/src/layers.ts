@@ -1,5 +1,5 @@
 // Ebenen-Register für Punktwolken, Panoramen, glTF-Meshes, Splats und Fotos.
-import { KEINE_WOLKE } from './manifest';
+import { istPlanmodell, KEINE_WOLKE, PLANMODELL_HINWEIS } from './manifest';
 import type { ImagesLayer, Layer, MeshLayer, SplatsLayer, PanoramasLayer, PointcloudLayer, Project, TilesLayer, Vec3 } from './manifest';
 import type { Station } from './stations';
 import type { StationLayer } from './stationLayer';
@@ -43,7 +43,7 @@ export interface LayerEntry {
   /** Abschnitt „Genauigkeit“ (F15) bei Punktwolken und Meshes. */
   genauigkeit?: string[];
   shading?: boolean;
-  /** Nur Meshes: Darstellung der Fläche und Drahtgitter (meshLayer.ts). */
+  /** Nur Meshes und gekachelte Meshes: Darstellung der Fläche und Drahtgitter (meshLayer.ts, kachelMaterial.ts). */
   flaeche?: MeshFlaeche;
   draht?: boolean;
   keyNumber?: number;
@@ -188,24 +188,36 @@ export function createLayerRegistry(o: {
         keyNumber: isSupported(l) ? project.layers.filter(isSupported).findIndex((x) => x.id === l.id) + 1 : undefined,
         visible: visible[l.id] ?? false,
         opacity: opacity[l.id] ?? 1,
-        ...(!('unsupported' in l) && (l.kind === 'pointcloud' || l.kind === 'mesh' || l.kind === 'mesh-tiles')
+        // Planmodell: keine Genauigkeitszeilen — „kein Genauigkeitsnachweis“ läse sich wie Bestand ohne Beleg.
+        ...(!('unsupported' in l) && (l.kind === 'pointcloud' || l.kind === 'mesh' || l.kind === 'mesh-tiles') && !istPlanmodell(l)
           ? { genauigkeit: panelZeilen(l.provenance.accuracy) } : {}),
-        ...(!('unsupported' in l) && l.kind === 'mesh' ? {
+        // Wolke wie Mesh: ohne Beleg gilt nur Modellmaß (auch bei gemessenen Punkten in lokalem Rahmen, z. B.
+        // Photogrammetrie ohne GPS), aus einem Mesh abgeleitet (wolke-aus-mesh) heißt zusätzlich interpoliert.
+        ...(!('unsupported' in l) && l.kind === 'pointcloud' && (l.provenance.interpolated || !l.provenance.scaleVerified) ? {
           notes: [!l.provenance.scaleVerified ? 'Modellmaß – Maßstab nicht belegt' : '',
-            l.provenance.interpolated ? 'Oberfläche teils interpoliert' : ''].filter(Boolean),
+            l.provenance.interpolated ? 'Aus Mesh abgeleitet (interpoliert)' : ''].filter(Boolean),
+        } : {}),
+        ...(!('unsupported' in l) && l.kind === 'mesh' ? {
+          notes: istPlanmodell(l)
+            ? [PLANMODELL_HINWEIS, ...(l.frameCheck ? [`Lage erklärt, nicht geprüft: ${l.frameCheck.reason}`] : [])]
+            : [!l.provenance.scaleVerified ? 'Modellmaß – Maßstab nicht belegt' : '',
+              l.provenance.interpolated ? 'Oberfläche teils interpoliert' : ''].filter(Boolean),
           shading: meshes.find((m) => m.id === l.id)?.shading ?? false,
           flaeche: meshes.find((m) => m.id === l.id)?.flaeche ?? 'textur',
           draht: meshes.find((m) => m.id === l.id)?.draht ?? false,
         } : {}),
-        // Gekachelt: dieselben Herkunftshinweise wie beim Mesh; Fläche/Schattierung/Drahtgitter gibt es hier nicht.
+        // Gekachelt: dieselben Herkunftshinweise und dieselbe Darstellung (Fläche/Schattierung/Drahtgitter) wie beim Mesh.
         ...(!('unsupported' in l) && l.kind === 'mesh-tiles' ? {
           notes: [!l.provenance.scaleVerified ? 'Modellmaß – Maßstab nicht belegt' : '',
             l.provenance.interpolated ? 'Oberfläche teils interpoliert' : '',
             'Gekachelt – Messen nur auf der feinsten Stufe'].filter(Boolean),
+          shading: meshes.find((m) => m.id === l.id)?.shading ?? false,
+          flaeche: meshes.find((m) => m.id === l.id)?.flaeche ?? 'textur',
+          draht: meshes.find((m) => m.id === l.id)?.draht ?? false,
         } : {}),
         ...(!('unsupported' in l) && l.kind === 'splats' ? { notes: [
           ...(l.frameCheck === KEINE_WOLKE ? ['Modellmaß – Lage und Maßstab nicht belegt'] : []),
-          'Sichtschicht – Messen und Fangen auf Punktwolke oder Mesh'] } : {}),
+          'Gaussian Splat – Messen und Fangen auf Punktwolke oder Mesh'] } : {}),
         ...(!('unsupported' in l) && l.kind === 'images' && images && project.images?.id === l.id
           ? { groups: images.groups() } : {}),
       })),

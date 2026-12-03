@@ -25,8 +25,9 @@ describe('Gerätegrenzen', () => {
   });
   it('kachelBudget gibt errorTarget und LRU-Grenzen (min = 75 % von max) aus den Gerätegrenzen weiter', () => {
     const d = kachelBudget(DESKTOP); const t = kachelBudget(TOUCH);
-    expect(d).toEqual({ errorTarget: 8, maxBytes: 512 * 2 ** 20, minBytes: 384 * 2 ** 20 });
-    expect(t).toEqual({ errorTarget: 16, maxBytes: 256 * 2 ** 20, minBytes: 192 * 2 ** 20 });
+    // maxObjekte 8000 = Objektgrenze des Renderer-LRU (3d-tiles-renderer LRUCache.maxSize), also unverändert.
+    expect(d).toEqual({ errorTarget: 8, maxBytes: 512 * 2 ** 20, minBytes: 384 * 2 ** 20, maxObjekte: 8000 });
+    expect(t).toEqual({ errorTarget: 16, maxBytes: 256 * 2 ** 20, minBytes: 192 * 2 ** 20, maxObjekte: 8000 });
     expect(kachelBudget()).toEqual(d); // Vitest läuft ohne Browser → Desktop
     expect(t.minBytes).toBeLessThan(t.maxBytes);
   });

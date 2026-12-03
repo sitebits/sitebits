@@ -153,7 +153,7 @@ Beide Berichte sind „Schätzung, keine zugesicherte Eigenschaft“ und nennen 
   weggeschnitten, fehlen auch deren Schatten. Dasselbe gilt für Nachbarhäuser oder Bäume außerhalb des aufgenommenen
   Bereichs. Im Viewer fehlen sie ganz. Die Berichte berücksichtigen von außerhalb nur den Geländehorizont (Hügel, aus
   einem groben Höhenmodell).
-- **Punktwolken und Sichtschichten werfen keine Schatten.** Nur Meshes tun das.
+- **Punktwolken und Gaussian Splats werfen keine Schatten.** Nur Meshes tun das.
 - **Kein Wetter.** Gezeigt wird, wo die Sonne hinkommt, wenn sie scheint, nicht wie oft sie scheint. Die Wirklichkeit
   ist durch Wolken deutlich weniger. Der Ertragsbericht nutzt Wetterstatistik, aber nur für den Strom.
 - **Die Laubzeit steckt im Modell.** Wurde im belaubten Zustand aufgenommen, ist es im Winter in Wirklichkeit heller als

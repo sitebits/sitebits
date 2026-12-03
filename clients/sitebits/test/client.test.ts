@@ -130,3 +130,20 @@ test('Upload-Stand liest Upload-Offset aus HEAD, ohne Kopf ist es ein Fehler', a
   const ohne = client(() => new Response(null, { status: 204 }));
   await assert.rejects(ohne.c.uploadStand('u1', 2), SitebitsFehler);
 });
+
+test('Dokumentablage: roher Körper als octet-stream mit Titel, Download als Bytes, Entfernen mit 204', async () => {
+  const { c, aufrufe } = client(a => {
+    if (a.init.method === 'DELETE') return new Response(null, { status: 204 });
+    if (a.init.method === 'POST') return json({ dokument: { id: 'd1' } }, 201);
+    return new Response(new Uint8Array([37, 80, 68, 70]));
+  });
+  const datei = new Uint8Array([37, 80, 68, 70, 45]);
+  assert.deepEqual(await c.dokumentHochladen('ost', datei, { titel: 'Grundriss EG' }), { dokument: { id: 'd1' } });
+  assert.equal(aufrufe[0]?.url, 'https://bits.example.org/api/v1/projekte/ost/dokumente?titel=Grundriss+EG');
+  assert.equal(aufrufe[0]?.init.body, datei);
+  assert.equal((aufrufe[0]?.init.headers as Record<string, string>)['Content-Type'], 'application/octet-stream');
+  assert.deepEqual(await c.dokumentLaden('ost', 'd1'), new Uint8Array([37, 80, 68, 70]));
+  assert.equal(aufrufe[1]?.url, 'https://bits.example.org/api/v1/projekte/ost/dokumente/d1');
+  assert.equal(await c.dokumentEntfernen('ost', 'd1'), undefined);
+  assert.equal(aufrufe[2]?.init.method, 'DELETE');
+});

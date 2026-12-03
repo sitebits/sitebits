@@ -34,6 +34,8 @@ class EbeneGenauigkeit:
     werte: dict[str, Any] | None = None
     # Maßstab geprüft (accuracy.scale.status checked, sonst ältere Angabe scaleVerified: true).
     massstab_belegt: bool = False
+    # Planmodell (provenance.kind design, ADR 0019): Punkte darauf sind Angaben, keine Messung.
+    planmodell: bool = False
 
     def als_json(self) -> dict[str, Any]:
         return {"ebene": self.id, "titel": self.titel, "art": self.art, "zeilen": list(self.zeilen),
@@ -169,10 +171,24 @@ def messhinweise(acc: dict[str, Any]) -> list[str]:
 
 
 MODELLMASS = "Modellmaß — Maßstab nicht belegt (Quelle: "
+ABGELEITET = "Punktwolke aus Mesh abgeleitet (interpoliert)"
+#: Mesh-frameCheck gegen eine aus genau diesem Mesh abgeleitete Wolke (`selfReference`, Import
+#: `wolke-aus-mesh` → `add`): die Kennzahlen belegen keine Deckung mit einer Messung.
+SELBSTBEZUG = "Lage gegen eigene Abtastung geprüft (Selbstbezug) — keine Deckung belegt"
+
+#: Kennzeichnung eines Planmodells (`provenance.kind: design`, ADR 0019) — wortgleich mit
+#: web/src/manifest.ts PLANMODELL_HINWEIS. Ein Planmodell ist keine Messung des Bestands.
+PLANMODELL = "Planmodell – keine Messung"  # noqa: RUF001 (Gedankenstrich wie im Viewer)
+
+
+def ist_planmodell(prov: Mapping[str, Any]) -> bool:
+    return prov.get("kind") == "design"
 
 
 def _hinweise(art: str, prov: dict[str, Any]) -> tuple[str, ...]:
     """Wie pointSources.measurementNotes für eine Quelle aus dieser Ebene."""
+    if ist_planmodell(prov):
+        return (PLANMODELL,)
     acc = prov.get("accuracy")
     out: list[str] = []
     if lesbar(acc):
@@ -183,6 +199,9 @@ def _hinweise(art: str, prov: dict[str, Any]) -> tuple[str, ...]:
         out.append(f"{MODELLMASS}{quelle})")
     if art in ("mesh", "mesh-tiles") and prov.get("interpolated") is True:
         out.append("Modelloberfläche (teils interpoliert)")
+    if art == "pointcloud" and prov.get("interpolated") is True:
+        # wolke-aus-mesh: keine Messung, sondern Vertices/Abtastung eines Meshes.
+        out.append(ABGELEITET)
     return tuple(out)
 
 
@@ -198,10 +217,23 @@ def ebenen(layers: list[Any]) -> tuple[EbeneGenauigkeit, ...]:
         prov: dict[str, Any] = roh if isinstance(roh, dict) else {}
         t = e.get("title")
         titel: str = t if isinstance(t, str) and t else e["id"]
+        if ist_planmodell(prov):
+            # Nie Bestandsmaß: kein Nachweis, kein belegter Maßstab (auch nicht bei
+            # scaleVerified: true); ein Punkt darauf ist „angegeben“ (grundlage).
+            out.append(EbeneGenauigkeit(id=e["id"], titel=titel, art=e["kind"],
+                                        zeilen=(PLANMODELL,), hinweise=(PLANMODELL,),
+                                        planmodell=True))
+            continue
         acc = prov.get("accuracy")
+        zeilen = panel_zeilen(acc)
+        fc = e.get("frameCheck")
+        if isinstance(fc, dict) and fc.get("selfReference") is True:
+            # Steht nur im vollen Manifest (Gast-Kürzung nimmt den Mesh-frameCheck heraus); die
+            # Zeile selbst nennt weder Datei noch Prüfsumme und darf deshalb überall erscheinen.
+            zeilen.append(SELBSTBEZUG)
         out.append(EbeneGenauigkeit(
             id=e["id"], titel=titel, art=e["kind"],
-            zeilen=tuple(panel_zeilen(acc)), hinweise=_hinweise(e["kind"], prov),
+            zeilen=tuple(zeilen), hinweise=_hinweise(e["kind"], prov),
             werte=_werte(acc) if lesbar(acc) else None,
             massstab_belegt=(acc["scale"]["status"] == "checked" if lesbar(acc)
                              else prov.get("scaleVerified") is True),
@@ -232,7 +264,9 @@ def mess_hinweis(punktquellen: Any, je_ebene: Mapping[str, tuple[str, ...]]) -> 
 #: ungeprueft  - wie gemessen, aber mindestens eine Quell-Ebene hat keinen geprüften Maßstab
 #:               (kein Nachweis, nur gesetzt, abweichend oder Modellmaß);
 #: angegeben   - Koordinaten ohne Punktquelle, über ein Token (Skript oder KI-Agent: Punktquellen
-#:               sind dort Behauptungen, kein Beleg) oder ohne nachvollziehbaren Kanal;
+#:               sind dort Behauptungen, kein Beleg), ohne nachvollziehbaren Kanal oder mit einer
+#:               Quelle in einem Planmodell (ADR 0019: Soll-Geometrie, keine Messung; der Hinweis
+#:               PLANMODELL steht dann an der Messung);
 #: unbekannt   - eine Quell-Ebene gibt es im aktuellen Paket nicht mehr.
 GRUNDLAGEN = ("gemessen", "ungeprueft", "angegeben", "unbekannt")
 
@@ -257,6 +291,8 @@ def grundlage(daten: Mapping[str, Any], herkunft: str, ebenen: tuple[EbeneGenaui
     je_ebene = {e.id: e for e in ebenen}
     if any(i not in je_ebene for i in ids):
         return "unbekannt"
+    if any(je_ebene[i].planmodell for i in ids):
+        return "angegeben"
     if not all(je_ebene[i].massstab_belegt for i in ids):
         return "ungeprueft"
     return "gemessen"

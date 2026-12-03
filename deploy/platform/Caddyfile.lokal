@@ -11,7 +11,7 @@
 http://localhost:18090 {
 	encode zstd gzip
 	header {
-		# `?` = nur setzen, wenn der innere Zweig keine eigene CSP gesetzt hat (Viewer /ansicht).
+		# `?` = nur setzen, wenn der innere Zweig keine eigene CSP gesetzt hat (Viewer /ansicht, 2D-Ansicht /plan).
 		# Ohne `?` gewinnt die äußere Zeile (Block mit -Server wird verzögert angewendet) und der
 		# Viewer bekommt die strenge CSP → WASM-Decoder blockiert. Gemessen, siehe
 		# deploy/platform/README.md („Caddy einbinden“). Dieselbe Ein-Zeichen-Änderung gehört ins Produktions-Caddyfile.

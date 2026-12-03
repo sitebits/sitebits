@@ -27,6 +27,8 @@ import { resolveCrs } from './crsGiro3d';
 import { ATTRIBUTE_OF, VIRIDIS, availableColorModes, fitDistance, localToWorld, nearPlaneFor, worldToLocal } from './viewMath';
 import type { ColorMode } from './viewMath';
 import { OHNE_FILTER, dekodierfilter } from './klassen';
+import { GRENZEN } from './geraet';
+import { pixelVerhaeltnis } from './qualitaet';
 import type { Punktfilter } from './klassen';
 
 export type { ColorMode } from './viewMath';
@@ -55,6 +57,8 @@ export interface Viewer {
   setPointSize(px: number): void;
   setPointBudget(n: number): void;
   setEdl(on: boolean): void;
+  /** Wirksames Pixelverhältnis der Zeichenfläche (Qualitätsstufe; 1 mit Tiefenschattierung, siehe createViewer). */
+  pixelVerhaeltnis(): number;
   /** Drehpunkt per Doppelklick neu gesetzt (Marker, Ansage: drehpunktMarker.ts). */
   onDrehpunktGesetzt(cb: () => void): void;
   /** Sperre für den Drehpunkt-Doppelklick: liefert sie true, setzt ein Doppelklick keinen Drehpunkt (offene
@@ -150,6 +154,30 @@ export async function createViewer(
   setColorMode(colorModes[0] ?? 'elevation');
   cloud?.setColoringMode('attribute');
   instance.renderingOptions.enableEDL = cloud !== null;
+  // Qualitätsstufe (qualitaet.ts): Verfeinerung der Wolke. Standard = 1 = Giro3D-Vorgabe (der Setter tut dann nichts).
+  if (cloud) cloud.subdivisionThreshold = GRENZEN.punktVerfeinerung;
+  // Pixelverhältnis: Giro3D 2.0.4 rendert mit Tiefenschattierung (EDL; ebenso Inpainting, Verdeckung) in ein Ziel der
+  // CSS-Größe (c3DEngine → RenderPipeline mit width/height) und skaliert es nur hoch — ein höheres Verhältnis kostete
+  // dort Füllrate ohne Schärfe. Deshalb gilt das Stufenverhältnis nur ohne diese Kette (EDL aus, reine Mesh-/Splat-Pakete);
+  // mit ihr bleibt es bei 1. Standard (1) ruft den Renderer gar nicht an.
+  const zielPr = ((): number => {
+    if (GRENZEN.pixelVerhaeltnis <= 1) return 1;
+    const gl = instance.renderer.getContext();
+    const vp = gl.getParameter(gl.MAX_VIEWPORT_DIMS) as ArrayLike<number> | null;
+    const glMax = Math.min(Number(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)) || Infinity, vp?.[0] ?? Infinity, vp?.[1] ?? Infinity);
+    const kante = Math.max(globalThis.screen?.width ?? 0, globalThis.screen?.height ?? 0);
+    return pixelVerhaeltnis(GRENZEN.pixelVerhaeltnis, globalThis.devicePixelRatio || 1, kante, Number.isFinite(glMax) ? glMax : undefined);
+  })();
+  const wendePixelAn = (): void => {
+    if (zielPr <= 1) return;
+    const o = instance.renderingOptions;
+    const pr = o.enableEDL || o.enableInpainting || o.enablePointCloudOcclusion ? 1 : zielPr;
+    if (instance.renderer.getPixelRatio() !== pr) {
+      instance.renderer.setPixelRatio(pr);
+      instance.notifyChange();
+    }
+  };
+  wendePixelAn();
 
   // Giro3D klemmt die Near-Plane standardmäßig auf ≥ 2 m (DEFAULT_MIN_NEAR_PLANE) und fällt auf
   // genau diesen Wert zurück, sobald die Kamera innerhalb der Knotenvolumen steht (MainLoop:
@@ -245,8 +273,10 @@ export async function createViewer(
     },
     setEdl: (on) => {
       instance.renderingOptions.enableEDL = on;
+      wendePixelAn();
       instance.notifyChange();
     },
+    pixelVerhaeltnis: () => instance.renderer.getPixelRatio(),
     onDrehpunktGesetzt: (cb) => {
       drehpunktCbs.push(cb);
     },

@@ -21,11 +21,12 @@ CONTRIBUTING.de.md
 AGENTS.md
 renovate.json
 
-# Viewer und Portal (ohne E2E samt Egress-Konfiguration: spricht echte Instanzen an bzw. braucht
+# Viewer und Portal (ohne E2E samt Egress- und Plan-Konfiguration: spricht echte Instanzen an bzw. braucht
 # die privaten Testfälle; ohne Screenshot-Entwicklerskripte)
 web/**
 !web/e2e/**
 !web/playwright.egress.config.ts
+!web/playwright.plan.config.ts
 !web/scripts/screenshot*
 
 # Import (Pakete bauen; enthält das Höhengitter GCG2016 unter CC BY 4.0). Ohne die Spike-Werkzeuge des

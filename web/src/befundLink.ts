@@ -5,10 +5,12 @@
 // braucht eine Anmeldung und ein Recht am Projekt.
 import type { PoiPersistenz } from './poiPersistenz';
 import type { Poi } from './poiStore';
+import { sucheOhneStufe } from './qualitaet';
 
-/** Herkunft + Pfad + Suche (`?p=…` unverändert) + Hash. */
+/** Herkunft + Pfad + Suche (`?p=…` unverändert) + Hash. Ohne `q`: Die Qualitätsstufe des Absenders (etwa Maximal
+ *  aus einem Vorführlink) gehört nicht auf das Gerät des Empfängers. */
 export function befundLink(o: { origin: string; pathname: string; search: string; hash: string }): string {
-  return `${o.origin}${o.pathname}${o.search}${o.hash}`;
+  return `${o.origin}${o.pathname}${sucheOhneStufe(o.search)}${o.hash}`;
 }
 
 /** Hinweis, wenn der Befund auf einem anderen Stand des Datensatzes gesetzt wurde als dem geladenen — je nach

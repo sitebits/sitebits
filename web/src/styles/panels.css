@@ -44,6 +44,7 @@
 #panel-menu [role='menu'][hidden] { display: none; }
 #panel-menu [role^='menuitem'] { text-align: left; background: none; border: 0; color: var(--sv-fg); padding: 4px 8px; cursor: pointer; font: inherit; border-radius: calc(var(--sv-radius) - 2px); }
 #panel-menu [role^='menuitem']:hover, #panel-menu [role^='menuitem']:focus-visible { background: var(--sv-surface-hover); outline: none; }
+#panel-menu a[role='menuitem'] { display: flex; align-items: center; text-decoration: none; }
 #panel-menu [aria-checked='true']::before { content: '✓ '; }
 #panel-menu [aria-checked='false']::before { content: '   '; white-space: pre; }
 /* Handy (panels.ts setzt data-mobile; immer nur ein Panel offen): ein Blatt unten über die volle Breite, höchstens

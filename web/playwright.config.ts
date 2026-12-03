@@ -11,7 +11,8 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: 'e2e',
   // Eigene Konfigurationen mit eigener Wegwerf-Instanz; hier eingesammelt würden sie nur übersprungen.
-  testIgnore: ['plattform/**', 'a11y/**'],
+  // plan.spec.ts läuft gegen den Vite-Vorschauserver (playwright.plan.config.ts), nicht gegen den Deploy.
+  testIgnore: ['plattform/**', 'a11y/**', 'plan.spec.ts'],
   timeout: 300_000,
   workers: 1,
   fullyParallel: false,

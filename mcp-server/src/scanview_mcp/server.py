@@ -125,7 +125,8 @@ def baue_server(client: Client) -> MCPServer:
         "Listet alle Projekte, auf die der Token-Inhaber ein Recht hat: {'projekte': [Karte]}. "
         "Karte: id, titel, beschreibung, punkte, standpunkte, ausdehnung ([minX,minY,minZ,"
         "maxX,maxY,maxZ] in Metern, Weltkoordinaten), crs, scandatum, rolle "
-        "(betrachter|rueckmelder|bearbeiter|projektleitung|admin), version."
+        "(betrachter|rueckmelder|bearbeiter|projektleitung|admin), version. Experimentell: "
+        "ansichten2d (true, wenn das Paket 2D-Ansichten hat; Liste über paket_lesen)."
     ))
     def projekte_auflisten() -> dict[str, Any]:
         return _objekt(werkzeuge.projekte_auflisten(c))
@@ -327,6 +328,7 @@ def baue_server(client: Client) -> MCPServer:
     _auswertungen(mcp, c)
     _importe(mcp, c)
     _benachrichtigung(mcp, c)
+    _dokumente(mcp, c)
     return mcp
 
 
@@ -404,20 +406,26 @@ def _verwaltung(mcp: MCPServer, c: Client) -> None:
         "hoehensystem, undulation {atOriginM, maxDeviationM, grid} (ellipsoidische Höhe = NHN + "
         "atOriginM, nur gültig bei maxDeviationM ≤ 0.01), ebenen [{id, art, titel, pointCount, "
         "boundsWorld, attributes, classes {ASPRS-Klasse: Punktzahl}, count}], genauigkeit}. "
+        "art 'splats' ist ein Gaussian Splat (splatCount, format, frameCheck): nur Ansicht, "
+        "nie Messgrundlage — gemessen wird auf Punktwolke oder Mesh. "
         "Ohne Punktdaten und Bilder; die Fotos-Ebene fehlt, solange die Rolle die Fotos nicht "
-        "sehen darf. Messungen verweisen mit pointSources[].layerId auf ebenen[].id."
+        "sehen darf. Messungen verweisen mit pointSources[].layerId auf ebenen[].id. "
+        "Experimentell: ansichten2d [{id, titel, art (orthophoto|plan), breitePx, hoehePx, "
+        "pxProM (Bildpixel je Meter oder null), massstab {n, dpi} oder null, stufen, kacheln}] "
+        "listet 2D-Blätter ohne Bilddaten; Orthofotos fehlen, solange die Rolle sie nicht sehen "
+        "darf (Freigabe wie Fotos)."
     ))
     def paket_lesen(projekt_id: ProjektId) -> dict[str, Any]:
         return _objekt(werkzeuge.paket_lesen(c, projekt_id))
 
     @mcp.tool(description=(
         "Liest den Freigabestand der Personenbilder (Bearbeiter+): {panoramenNurFreigegeben, "
-        "ebenen [{ebene: panos|fotos, vorhanden, torAktiv, dateien, anonymisierung {status, "
-        "werkzeug, manifestSha256, geprueft}, freigabe {art, dateien, abweichend, "
+        "ebenen [{ebene: panos|fotos|orthofotos, vorhanden, torAktiv, dateien, anonymisierung "
+        "{status, werkzeug, manifestSha256, geprueft}, freigabe {art, dateien, abweichend, "
         "zuletztGeprueftAm, zuletztAbweichend, …} | null}]}. "
-        "Betrachter und Rückmelder sehen Panoramen/Fotos nur mit aktiver Freigabe und nur "
-        "Dateien, deren Hash noch passt. pruefen=true hasht alle freigegebenen Dateien (Sekunden "
-        "je GB), liefert abweichend (> 0: nach der Freigabe getauscht) und speichert das "
+        "Betrachter und Rückmelder sehen Panoramen/Fotos/Orthofotos nur mit aktiver Freigabe "
+        "und nur Dateien, deren Hash noch passt. pruefen=true hasht alle freigegebenen Dateien "
+        "(Sekunden je GB), liefert abweichend (> 0: nach der Freigabe getauscht) und speichert das "
         "Ergebnis als letzten Prüfstand (zuletztGeprueftAm Unix-Sekunden, zuletztAbweichend; "
         "null = nie geprüft). "
         "Freigeben selbst ist eine menschliche Entscheidung im Portal, nicht per Agent."
@@ -485,11 +493,12 @@ def _importe(mcp: MCPServer, c: Client) -> None:
         "nicht über dieses Werkzeug — große Dateien lädt ein Mensch im Portal (Seite Uploads) "
         "oder ein Skript über die API hoch; von dort kommt die upload_id. auftragstyp "
         "'neu_wolke' (eine LAS-, LAZ- oder E57-Datei), 'neu_mesh' (eine GLB- oder PLY-Datei "
-        "ohne Textur) oder 'neu_splats' (eine PLY-, SPZ- oder SPLAT-Datei, höchstens 1 Mio. "
-        "Gaussians). optionen: projekt (Pflicht, neue ID aus Kleinbuchstaben, Ziffern, "
-        "Bindestrich), titel, crs ('EPSG:<Nummer>'; leer = bei Mesh/Splats lokal, Modellmaß, "
-        "bei der Punktwolke aus der Datei, ohne CRS in der Datei lokal), quellHoehe/zielHoehe "
-        "(dhhn2016, ellipsoidal-etrs89, dhhn92; bei Mesh/Splats nur mit crs; ohne zielHoehe "
+        "ohne Textur) oder 'neu_splats' (ein Gaussian Splat als PLY-, SPZ- oder "
+        "SPLAT-Datei, höchstens 1 Mio. Gaussians). optionen: projekt (Pflicht, neue ID aus "
+        "Kleinbuchstaben, Ziffern, Bindestrich), titel, crs ('EPSG:<Nummer>'; leer = bei "
+        "Mesh/Gaussian Splat lokal, Modellmaß, bei der Punktwolke aus der Datei, ohne CRS in "
+        "der Datei lokal), quellHoehe/zielHoehe (dhhn2016, ellipsoidal-etrs89, dhhn92; bei "
+        "Mesh/Gaussian Splat nur mit crs; ohne zielHoehe "
         "gilt dhhn2016; umgerechnet wird nur zwischen ellipsoidal-etrs89 und dhhn2016; dhhn92 "
         "nur ohne Umrechnung (quellHoehe=zielHoehe=dhhn92), sonst 422; E57 nur deklarieren, "
         "Ziel gleich Quelle), rgb8bit ('ja', nur neu_wolke mit LAS/LAZ: Farbe 0 bis 255 auf "
@@ -514,6 +523,35 @@ def _importe(mcp: MCPServer, c: Client) -> None:
     ))
     def import_status(projekt_id: ProjektId | None = None) -> dict[str, Any]:
         return _objekt(werkzeuge.import_status(c, projekt_id))
+
+
+def _dokumente(mcp: MCPServer, c: Client) -> None:
+    """Dokumentablage je Projekt (experimentell): lesen und ablegen, nie Dateiinhalte."""
+
+    @mcp.tool(description=(
+        "Experimentell: Listet die Dokumente (Pläne, Zeichnungen) eines Projekts: {'dokumente': "
+        "[{id, titel, dateiname, typ (pdf|dxf|dwg|png|jpg), medientyp, groesse, sha256, "
+        "erstelltVon, erstelltVonName, erstelltAm}], maxBytes}. Alle Projektrollen. Die Dateien "
+        "selbst gehen nicht durch das Sprachmodell (Download nur über API oder Portal). Im "
+        "datensparsamen Modus sind dateiname ausgeblendet und erstelltVon/-Name Pseudonyme."
+    ))
+    def dokumente_lesen(projekt_id: ProjektId) -> dict[str, Any]:
+        return _objekt(werkzeuge.dokumente_lesen(c, projekt_id))
+
+    @mcp.tool(description=(
+        "Experimentell: Legt eine lokale Datei (Pfad auf dem Rechner dieses MCP-Servers) als "
+        "Dokument in die Ablage des Projekts: PDF, DXF, DWG, PNG oder JPEG, höchstens 200 MB; der "
+        "Typ kommt aus dem Dateiinhalt, die Datei wird unverändert gespeichert (Bildmetadaten "
+        "bleiben). Nur Projektleitung und Admin mit Schreib-Token; ein Token für KI-Agenten wird "
+        "abgelehnt. titel optional (Standard: neutral „Dokument <id8>“, nie der Dateiname)."
+        + _SICHTBAR
+        + "die Rolle Projektleitung oder Admin."
+    ))
+    def dokument_hochladen(projekt_id: ProjektId,
+                           pfad: Annotated[str, Field(min_length=1, max_length=1000)],
+                           titel: Annotated[str | None, Field(max_length=200)] = None,
+                           ) -> dict[str, Any]:
+        return _objekt(werkzeuge.dokument_hochladen(c, projekt_id, pfad, titel))
 
 
 def _benachrichtigung(mcp: MCPServer, c: Client) -> None:

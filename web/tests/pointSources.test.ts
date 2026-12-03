@@ -61,3 +61,13 @@ it('Modellmaß aus mehreren Ebenen ist eine Meldung mit allen Quellen, auf Engli
  expect(measurementNotes(m,layers,'en')).toEqual(['Model units — scale not verified (source: unit:file, unit:cli)','Model surface (partly interpolated)']);
  expect(anzeigeSprache(['de-DE','en'])).toBe('de'); expect(anzeigeSprache(['en-US','de'])).toBe('de'); expect(anzeigeSprache(['en-GB'])).toBe('en');
 });
+
+it('Messung auf einer aus Mesh abgeleiteten Punktwolke sagt, dass sie interpoliert ist (de/en)', () => {
+ const wolke: PointSource = {source:'pointcloud',layerId:'abgeleitet'};
+ const layers=[{id:'abgeleitet',title:'W',provenance:{scaleVerified:false,interpolated:true,scaleSource:'unit:cli'}},
+   {id:'gemessen',title:'G',provenance:{scaleVerified:true,interpolated:false,scaleSource:'scanner'}}];
+ expect(measurementNotes({pointSources:[wolke,wolke]},layers)).toEqual(['Modellmaß — Maßstab nicht belegt (Quelle: unit:cli)','Punktwolke aus Mesh abgeleitet (interpoliert)']);
+ expect(measurementNotes({pointSources:[wolke]},layers,'en')).toContain('Point cloud derived from mesh (interpolated)');
+ // Gegenprobe: gemessene Wolke ohne Interpolationshinweis.
+ expect(measurementNotes({pointSources:[{source:'pointcloud',layerId:'gemessen'}]},layers)).toEqual([]);
+});

@@ -16,6 +16,8 @@
   {"methode": "POST", "pfad": "/api/v1/projekte/{pid}/pois/{eid}/faden/{schluessel}/zurueckziehen", "grund": "nur die Person selbst in der Oberfläche; ein Agent zieht nichts zurück, was ein Mensch geschrieben hat"},
   {"methode": "GET", "pfad": "/api/v1/projekte/{pid}/zu-pruefen", "grund": "Arbeitsliste der Prüfer; Agenten sehen ihre Vorschläge über pois_lesen und faden_lesen"},
   {"methode": "GET", "pfad": "/api/v1/projekte/{pid}/pois/{eid}/faden/anhaenge/{aid}", "grund": "Bilddatei; Dateien gehen nicht durch das Sprachmodell, anhang_stand liefert den Stand"},
+  {"methode": "GET", "pfad": "/api/v1/projekte/{pid}/dokumente/{did}", "grund": "Dateien gehen nicht durch das Sprachmodell; dokumente_lesen liefert Titel, Typ, Größe und SHA-256 (experimentell)"},
+  {"methode": "DELETE", "pfad": "/api/v1/projekte/{pid}/dokumente/{did}", "grund": "Entfernen entscheidet ein Mensch (Projektleitung); per Token für KI-Agenten 403 (experimentell)"},
   {"methode": "GET", "pfad": "/api/v1/projekte/{pid}/auswertungen/{aid}", "grund": "auswertung_status liest die Liste mit demselben Inhalt je Auswertung"},
   {"methode": "GET", "pfad": "/api/v1/projekte/{pid}/auswertungen/{aid}/bericht", "grund": "HTML-Datei für Menschen; Agenten lesen auswertung_lesen (ergebnis.json)"},
   {"methode": "POST", "pfad": "/api/v1/projekte/{pid}/auswertungen/{aid}/freigabe", "grund": "Freigabe des Berichts entscheidet ein Mensch (Projektleitung)"},

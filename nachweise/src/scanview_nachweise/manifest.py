@@ -29,11 +29,11 @@ from .werkzeuge import Werkzeug, gefilterte_umgebung
 SCHEMA_1 = "scanview-release-manifest/1"
 SCHEMA_2 = "scanview-release-manifest/2"
 SCHEMA_3 = "scanview-release-manifest/3"
-#: /4 (Stufe `upgrade`, Kontrolle K-UPGRADE-PFAD): Prüfer und Leser kennen es, bevor die Kette es
-#: erzeugt — auf dem Zielhost prüft beim Aktualisieren die Kopie des **vorigen** Releases
-#: (docs/public/betrieb.md).
+#: /4 (Stufe `upgrade`, Kontrolle K-UPGRADE-PFAD): Prüfer und Leser müssen es kennen, bevor ein
+#: /4-Release eingespielt wird — auf dem Zielhost prüft beim Aktualisieren die Kopie des **vorigen**
+#: Releases (docs/public/betrieb.md).
 SCHEMA_4 = "scanview-release-manifest/4"
-SCHEMA = SCHEMA_3
+SCHEMA = SCHEMA_4
 NAMESPACE = "scanview-release"
 KENNUNG = "release@scanview"
 MANIFEST_DATEI = "manifest.json"

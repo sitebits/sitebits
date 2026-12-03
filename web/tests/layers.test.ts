@@ -137,3 +137,25 @@ describe('Fotos im Ebenen-Register', () => {
     expect(reg.isVisible('fotos')).toBe(false);
   });
 });
+
+describe('Aus Mesh abgeleitete Punktwolke im Ebenen-Register', () => {
+  const v = { cloud: { visible: true, opacity: 1, frozen: false }, instance: { notifyChange() {}, view: { camera: { fov: 30 } } }, frameAt: vi.fn() };
+  const eintrag = (interpolated: boolean, scaleVerified = false) => {
+    const wolke = { ...v2.layers[0], provenance: { ...v2.layers[0]!.provenance, interpolated, scaleVerified } };
+    const p = parseManifest({ ...v2, layers: [wolke, ...v2.layers.slice(1)] });
+    return createLayerRegistry({ project: p, viewer: v as unknown as import('../src/viewer').Viewer,
+      stationLayer: null, initial: { punkte: true }, meshes: [] }).entries().find((e) => e.id === 'punkte')!;
+  };
+  it('nennt Modellmaß und Interpolation wie beim Mesh', () => {
+    expect(eintrag(true).notes).toEqual(['Modellmaß – Maßstab nicht belegt', 'Aus Mesh abgeleitet (interpoliert)']);
+  });
+  it('mit belegtem Maßstab bleibt nur der Interpolationshinweis', () => {
+    expect(eintrag(true, true).notes).toEqual(['Aus Mesh abgeleitet (interpoliert)']);
+  });
+  it('gemessene Wolke ohne Maßstabsbeleg (z. B. Photogrammetrie lokal) nennt nur Modellmaß, wie Messhinweis und Mesh', () => {
+    expect(eintrag(false).notes).toEqual(['Modellmaß – Maßstab nicht belegt']);
+  });
+  it('gemessene Wolke mit belegtem Maßstab bekommt keinen Hinweis', () => {
+    expect(eintrag(false, true).notes).toBeUndefined();
+  });
+});

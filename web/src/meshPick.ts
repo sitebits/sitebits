@@ -16,11 +16,14 @@ export class MeshPickSource implements PickSource {
     layers: () => readonly MeshLayerHandle[];
     clip: () => ClipBoxState | undefined;
   }) {}
-  warm(): void { for (const h of this.o.layers()) for (const m of h.pickMeshes) meshFeatureEdges(m); }
+  /** Planmodelle (ADR 0019) sind für Messen, Fang und Vorschau unsichtbar: weder Treffer noch Verdeckung —
+   *  der Strahl geht hindurch auf den Bestand dahinter. */
+  private messbar(): MeshLayerHandle[] { return this.o.layers().filter((h) => !h.planmodell); }
+  warm(): void { for (const h of this.messbar()) for (const m of h.pickMeshes) meshFeatureEdges(m); }
   pickAtEvent(ev: MouseEvent, opts?: PickOptions): Promise<RayPickResult> { return this.pickAtScreen(ev.clientX, ev.clientY, opts); }
   async pickAtScreen(x: number, y: number, opts: PickOptions = {}): Promise<RayPickResult> {
     const t0 = performance.now(); const clip = this.o.clip();
-    const visible = this.o.layers().filter((h) => h.visible);
+    const visible = this.messbar().filter((h) => h.visible);
     const info: PickInfo = { source: 'mesh', level: 'none', ms: 0, wideCandidates: 0, nearCandidates: 0 };
     const finish = (point: Vector3 | null): RayPickResult => ({ point: point ? [point.x,point.y,point.z] : null, info: { ...info, ms: performance.now()-t0 } });
     if (!visible.length) { info.reason = 'hidden'; return finish(null); }
@@ -66,7 +69,7 @@ export class MeshPickSource implements PickSource {
   vorschauAtScreen(x: number, y: number): Vorschau {
     const t0 = performance.now(); const rect = this.o.rect(); const caster = new Raycaster();
     caster.setFromCamera(new Vector2((x-rect.left)/rect.width*2-1, 1-(y-rect.top)/rect.height*2), this.o.camera());
-    const hits = this.o.layers().filter((h) => h.visible && h.stage === 'full').flatMap((h) => strahlSchnitte(caster, h.pickMeshes))
+    const hits = this.messbar().filter((h) => h.visible && h.stage === 'full').flatMap((h) => strahlSchnitte(caster, h.pickMeshes))
       .filter((h) => pointAllowed(this.o.clip(), [h.point.x,h.point.y,h.point.z])).sort((a,b) => a.distance-b.distance);
     // Nur die vorderste Fläche ist sichtbar; Strahlschnitte dahinter (Rückseiten, verdeckte Teile)
     // wären sonst eine zweite „Schicht“ und lösten die Rückfrage vorn/hinten aus.
