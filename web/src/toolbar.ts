@@ -1,3 +1,4 @@
+import { MESSART_LISTE } from './messarten';
 // Werkzeugleiste: einziger Besitzer des aktiven Werkzeugs (Navigieren, vier Messarten, Markieren =
 // Befund per Klick setzen; daneben „Teilen“ = Befundlink des ausgewählten Befunds) — main.ts leitet jeden Wechsel an das Messwerkzeug und die POIs weiter. Erster Baustein des
 // gemeinsamen Designsystems (styles/tokens.css, styles/toolbar.css; keine neue Abhängigkeit).
@@ -51,6 +52,7 @@ const ICON = {
   distance: 'M5 19L19 5M3 17l4 4M17 3l4 4',
   polyline: 'M3 18l6-8 5 5 7-10M3 18h.01M9 10h.01M14 15h.01M21 5h.01',
   area: 'M4 8l7-5 9 6-3 11H6z',
+  angle: 'M5 4v15h15M5 12a7 7 0 0 1 7 7',
   height: 'M12 4v16M8 8l4-4 4 4M8 16l4 4 4-4',
   poi: 'M12 21s-6-6-6-11a6 6 0 0 1 12 0c0 5-6 11-6 11zM12 8a2 2 0 1 1 0 4 2 2 0 0 1 0-4z',
   teilen: 'M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4',
@@ -69,12 +71,13 @@ const TOOL_LABEL: Record<ToolId, string> = {
   distance: 'Strecke messen',
   polyline: 'Polylinie / Kettenmaß',
   area: 'Fläche messen',
+  angle: 'Winkel messen',
   height: 'Höhe / Lot messen',
   poi: 'Markieren',
 };
 /** Tooltip des Knopfs „Markieren“: was er tut. */
 const MARKIEREN_TITEL = 'Befund setzen';
-const TOOL_ORDER: ToolId[] = ['navigate', 'distance', 'polyline', 'area', 'height', 'poi'];
+const TOOL_ORDER: ToolId[] = ['navigate', ...MESSART_LISTE, 'poi'];
 
 function icon(d: string): SVGSVGElement {
   const svg = document.createElementNS(SVG_NS, 'svg');
@@ -192,7 +195,7 @@ export function createToolbar(
   // Handy: Polylinie, Fläche, Höhe, Teilen, Messliste, Hilfe, Einstellungen, Vollbild hinter „Mehr“ — in der Zeile
   // bleiben Navigieren, Strecke, Markieren, Begehen; ein gewähltes Werkzeug aus „Mehr“ bleibt sichtbar (toolbar.css).
   // Auf breiten Fenstern ist „Mehr“ ausgeblendet und alles sichtbar.
-  const ueberlauf = [toolButtons.get('polyline')!, toolButtons.get('area')!, toolButtons.get('height')!,
+  const ueberlauf = [toolButtons.get('polyline')!, toolButtons.get('area')!, toolButtons.get('height')!, toolButtons.get('angle')!,
     teilen, list, hilfe, einstellungen, ...(vollbild ? [vollbild] : [])];
   for (const b of ueberlauf) b.classList.add('sv-ueberlauf');
   const mehr = button('Mehr', ICON.mehr);

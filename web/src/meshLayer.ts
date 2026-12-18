@@ -1,3 +1,4 @@
+import { beobachteObjektBild } from './objektBild';
 // Meshes liegen unter threeObjects und brauchen deshalb ein eigenes Budget und Ressourcen-Lebenszyklus.
 import {
   AmbientLight, Box3, BufferAttribute, BufferGeometry, CompressedTexture, DirectionalLight, DoubleSide, Group,
@@ -219,13 +220,14 @@ function discard(s: Stage): void {
   for (const t of s.textures) { t.dispose(); (t.image as { close?: () => void } | null)?.close?.(); }
 }
 
-export async function createMeshLayer(o: {
+export function createMeshLayer(o: {
   instance: Instance; layer: MeshLayer; originWorld: Vec3; pkgBase: string; wasmBase: string;
+  erstesBild?: () => void;
   notify: (text: string) => void;
   /** Startsichtbarkeit (ly= bzw. Startebenen): ausgeblendet lädt die Ebene nur die Vorschau, die volle Auflösung erst
    *  nach dem Einblenden (requestFull fragt root.visible). */
   sichtbar?: boolean;
-}): Promise<MeshLayerHandle> {
+}): MeshLayerHandle & { readonly bereit: Promise<void> } {
   const { instance, layer, notify } = o;
   const ktx2 = new KTX2Loader().setTranscoderPath(`${o.wasmBase}basis/`).detectSupport(instance.renderer);
   const config = (ktx2 as unknown as { workerConfig: Record<string, boolean> }).workerConfig;
@@ -237,6 +239,7 @@ export async function createMeshLayer(o: {
   const t = meshRootTransform(o.originWorld);
   root.position.set(...t.position); root.rotation.x = t.rotationX;
   instance.threeObjects.add(root);
+  const bildAbbauen = beobachteObjektBild(instance, root, o.erstesBild);
   const lights = lightsFor(instance, t.position, t.rotationX); lights.users.add(root);
   // Mit Live-Sonne bleibt die feste Lichtgruppe aus: sonst zwei Sonnen, eine davon ohne Schatten.
   const lightsUpdate = (): void => { lights.group.visible = lights.shaded.size > 0 && !lights.sonne; };
@@ -458,13 +461,11 @@ export async function createMeshLayer(o: {
     else if (stage === 'mobil' && measuring) void full(true);
   };
   if (!compressed) notify('Grafikkarte ohne komprimierte Texturen – nur Vorschau des Meshes');
-  try {
-    current = await load(layer.previewUrl, true); root.add(current.scene); apply(current); stage = 'preview'; texturMelden(current); changed();
-  } catch (e) { report(e); }
-  const handle: MeshLayerHandle = {
+  const handle: MeshLayerHandle & { readonly bereit: Promise<void> } = {
+    get bereit() { return bereit; },
     id: layer.id,
     get stage() { return stage; }, get failure() { return failure; }, get textur() { return textur; }, get bytes() { return current?.bytes ?? 0; },
-    get disabled() { return stage === 'none' && failure !== null; },
+    get disabled() { return disposed || (stage === 'none' && failure !== null && !loading); },
     get shading() { return shaded; }, get flaeche() { return flaeche; }, get draht() { return draht; }, planmodell,
     // Deckkraft 0 oder Fläche „aus“ (nur Drahtgitter): unsichtbar, also weder messbar noch verdeckend
     // (three.js prüft beim Raycast material.visible nicht).
@@ -530,14 +531,30 @@ export async function createMeshLayer(o: {
     },
     update(camera, sicht) { if (measuring || shouldLoadFull(camera, layer.boundsWorld, sicht)) requestFull(); },
     dispose() {
+      bildAbbauen();
       if (disposed) return; disposed = true; abort.abort();
       if (current) removeStage(current); current = null; stage = 'none';
-      root.removeFromParent(); ktx2.dispose(); drahtMaterial.dispose(); listeners.length = 0;
+      root.removeFromParent(); ktx2.dispose(); drahtMaterial.dispose();
+      listeners.forEach((cb) => cb()); listeners.length = 0;
       lights.shaded.delete(root); lights.users.delete(root); lightsUpdate();
       if (lights.users.size === 0) { lights.group.removeFromParent(); sharedLights.delete(instance); }
       instance.notifyChange();
     },
     onChange(cb) { listeners.push(cb); },
   };
+  // Der Bediengriff steht vor dem Download bereit. Alle Setter wirken auch während des Ladens;
+  // apply() übernimmt den aktuellen Zustand, und onChange führt Sonne/Ebenenanzeige nach.
+  loading = true;
+  const bereit = (async () => {
+    try {
+      const s = await load(layer.previewUrl, true);
+      if (disposed) { removeStage(s); return; }
+      current = s; root.add(s.scene); apply(s); stage = 'preview'; texturMelden(s);
+    } catch (e) { report(e); }
+    finally {
+      loading = false;
+      if (!disposed) { changed(); if (measuring) requestFull(); }
+    }
+  })();
   return handle;
 }

@@ -447,6 +447,26 @@ def test_netzraum_geraete_liest_proc_und_sys() -> None:
     assert all(n and ":" not in n and " " not in n for n in proc), proc
 
 
+def test_selbsttest_geraetemeldung_behaelt_beide_quellen(tmp_path: Path) -> None:
+    proc = [f"veth{i:04d}" for i in range(200)]
+    sysfs = [f"docker{i:04d}" for i in range(200)]
+    pfad = tmp_path / "netzraum.txt"
+    pfad.write_text(_netzraum()["netzraum_text"](proc, sysfs))
+    text = W._geraete_text(pfad)
+    assert "/proc/self/net/dev: ['veth0000'" in text
+    assert "/sys/class/net: ['docker0000'" in text
+    assert "veth0199" not in text and "docker0199" not in text
+    assert text.count("…") == 2 and len(text) <= 500
+
+
+@pytest.mark.parametrize("inhalt", [None, "", "nicht\ndruckbar"])
+def test_selbsttest_geraetemeldung_unlesbar(tmp_path: Path, inhalt: str | None) -> None:
+    pfad = tmp_path / "netzraum.txt"
+    if inhalt is not None:
+        pfad.write_text(inhalt)
+    assert W._geraete_text(pfad) == "unbekannt"
+
+
 def test_vorspann_ohne_dollar_und_prozent() -> None:
     """systemd-run könnte `$`/`%` im Befehl expandieren; der Vorspann enthält keins."""
     assert "$" not in VORSPANN and "%" not in VORSPANN

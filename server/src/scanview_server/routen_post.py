@@ -55,7 +55,8 @@ class FadenIn(BaseModel):
     aus: StrictBool
 
 
-@router.get("/api/v1/konto/benachrichtigung", include_in_schema=False)
+@router.get("/api/v1/konto/benachrichtigung", include_in_schema=False,
+             openapi_extra={"x-stabilitaet": "experimentell"}, summary="Experimentell: GET")
 def einwilligung_lesen(request: Request, conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     _dienst(request)
     n = angemeldet(request, conn)
@@ -63,7 +64,8 @@ def einwilligung_lesen(request: Request, conn: sqlite3.Connection = Depends(db))
 
 
 @router.put("/api/v1/konto/benachrichtigung", dependencies=[Depends(csrf)],
-            include_in_schema=False)
+            include_in_schema=False,
+             openapi_extra={"x-stabilitaet": "experimentell"}, summary="Experimentell: PUT")
 def einwilligung_setzen(body: EinwilligungIn, request: Request,
                         conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     d = _dienst(request)
@@ -72,7 +74,8 @@ def einwilligung_setzen(body: EinwilligungIn, request: Request,
 
 
 @router.post("/api/v1/konto/benachrichtigung/bestaetigen", dependencies=[Depends(csrf)],
-             include_in_schema=False)
+             include_in_schema=False,
+             openapi_extra={"x-stabilitaet": "experimentell"}, summary="Experimentell: POST")
 def bestaetigen(body: BestaetigenIn, request: Request,
                 conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     _dienst(request)
@@ -85,7 +88,8 @@ def bestaetigen(body: BestaetigenIn, request: Request,
 @router.get("/api/v1/projekte/{pid}/pois/{eid}/faden/benachrichtigung",
             operation_id="faden_benachrichtigung_lesen",
             summary="Mails zu diesem Befund für das eigene Konto: abbestellt? (nur mit "
-            "eingerichtetem Postdienst)")
+            "eingerichtetem Postdienst)",
+             openapi_extra={"x-stabilitaet": "stabil"})
 def faden_lesen(pid: str, eid: str, request: Request,
                 conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     _dienst(request)
@@ -101,7 +105,8 @@ def faden_lesen(pid: str, eid: str, request: Request,
 
 @router.put("/api/v1/projekte/{pid}/pois/{eid}/faden/benachrichtigung",
             dependencies=[Depends(csrf)], operation_id="faden_benachrichtigung_setzen",
-            summary="Mails zu diesem Befund für das eigene Konto ab- oder wieder anbestellen")
+            summary="Mails zu diesem Befund für das eigene Konto ab- oder wieder anbestellen",
+             openapi_extra={"x-stabilitaet": "stabil"})
 def faden_setzen(pid: str, eid: str, body: FadenIn, request: Request,
                  conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     _dienst(request)
@@ -114,13 +119,15 @@ def faden_setzen(pid: str, eid: str, body: FadenIn, request: Request,
     return JSONResponse({"aus": body.aus, "konto": post.zustand(conn, z.nutzer.id)})
 
 
-@router.get("/api/mail/abmelden/{token}", include_in_schema=False)
+@router.get("/api/mail/abmelden/{token}", include_in_schema=False,
+             openapi_extra={"x-stabilitaet": "experimentell"}, summary="Experimentell: GET")
 def abmelden_seite(token: str, request: Request) -> Response:
     _dienst(request)
     return RedirectResponse(f"/abmelden#t={quote(token, safe='')}", status_code=303)
 
 
-@router.post("/api/mail/abmelden/{token}", include_in_schema=False)
+@router.post("/api/mail/abmelden/{token}", include_in_schema=False,
+             openapi_extra={"x-stabilitaet": "experimentell"}, summary="Experimentell: POST")
 def abmelden(token: str, request: Request, conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     d = _dienst(request)
     try:
@@ -131,7 +138,8 @@ def abmelden(token: str, request: Request, conn: sqlite3.Connection = Depends(db
     return JSONResponse({"abgemeldet": "faden" if link.art == "f" else "alle"})
 
 
-@router.get("/api/mail/{token}", include_in_schema=False)
+@router.get("/api/mail/{token}", include_in_schema=False,
+             openapi_extra={"x-stabilitaet": "experimentell"}, summary="Experimentell: GET")
 def zum_faden(token: str, request: Request, conn: sqlite3.Connection = Depends(db)) -> Response:
     d = _dienst(request)
     try:

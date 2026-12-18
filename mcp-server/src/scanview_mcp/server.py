@@ -122,41 +122,47 @@ def baue_server(client: Client) -> MCPServer:
     _ressourcen(mcp)
 
     @mcp.tool(description=(
+        werkzeuge.beschreibung("projekte_auflisten",
         "Listet alle Projekte, auf die der Token-Inhaber ein Recht hat: {'projekte': [Karte]}. "
         "Karte: id, titel, beschreibung, punkte, standpunkte, ausdehnung ([minX,minY,minZ,"
         "maxX,maxY,maxZ] in Metern, Weltkoordinaten), crs, scandatum, rolle "
         "(betrachter|rueckmelder|bearbeiter|projektleitung|admin), version. Experimentell: "
-        "ansichten2d (true, wenn das Paket 2D-Ansichten hat; Liste über paket_lesen)."
-    ))
+        "ansichten2d (true, wenn das Paket 2D-Ansichten hat; Liste über paket_lesen).")
+    ), meta={"x-stabilitaet": werkzeuge.STABILITAET["projekte_auflisten"]})
     def projekte_auflisten() -> dict[str, Any]:
         return _objekt(werkzeuge.projekte_auflisten(c))
 
     @mcp.tool(description=(
+        werkzeuge.beschreibung("projekt_lesen",
         "Liest ein Projekt (Karte wie bei projekte_auflisten, inkl. eigener rolle, "
         "Metadaten-version, einstellungen und kategorien [{name, aktiv}] — aktive Kategorien "
         "sind die Vorschläge für poi_anlegen; andere Kategorien bleiben erlaubt). "
         "genauigkeit [{ebene, titel, art, zeilen}]: Genauigkeitsnachweis je Punktwolke/Mesh; "
         "nur „geprüft an … Kontrollpunkten/-strecken“ ist eine unabhängige Prüfung, "
         "„nicht unabhängig geprüft“ und „gesetzt, nicht geprüft“ sind keine. Messungen nennen "
-        "ihre Ebenen in pointSources[].layerId."
-    ))
+        "ihre Ebenen in pointSources[].layerId. Optionales erfassung enthält art=vr, "
+        "zeigeunsicherheitM (RMS je Punkt in Weltmetern) und massstab=1|100. "
+        "VR-Erfassung ist für Tokens nur lesbar.")
+    ), meta={"x-stabilitaet": werkzeuge.STABILITAET["projekt_lesen"]})
     def projekt_lesen(projekt_id: ProjektId) -> dict[str, Any]:
         return _objekt(werkzeuge.projekt_lesen(c, projekt_id))
 
     @mcp.tool(description=(
+        werkzeuge.beschreibung("beteiligte_lesen",
         "Liest die Beteiligten eines Projekts: {'beteiligte': [{nutzerId, nutzer, rolle "
         "(betrachter|rueckmelder|bearbeiter|projektleitung), gewerk: {id, name, kurz} oder "
         "null}]}. Keine E-Mail-Adressen. Im datensparsamen Modus sind nutzer und nutzerId "
-        "Pseudonyme. Verwalten (einladen, Rollen) geht nur im Browser."
-    ))
+        "Pseudonyme. Verwalten (einladen, Rollen) geht nur im Browser.")
+    ), meta={"x-stabilitaet": werkzeuge.STABILITAET["beteiligte_lesen"]})
     def beteiligte_lesen(projekt_id: ProjektId) -> dict[str, Any]:
         return _objekt(werkzeuge.beteiligte_lesen(c, projekt_id))
 
     @mcp.tool(description=(
+        werkzeuge.beschreibung("beschreibung_setzen",
         "Setzt die Projektbeschreibung (Freitext, höchstens 2000 Zeichen, Zeilenumbrüche "
         "erlaubt; leer = Beschreibung entfernen). Liest vorher selbst die aktuelle version."
-        + SICHTBAR
-    ))
+        + SICHTBAR)
+    ), meta={"x-stabilitaet": werkzeuge.STABILITAET["beschreibung_setzen"]})
     def beschreibung_setzen(
         projekt_id: ProjektId,
         beschreibung: Annotated[str, Field(max_length=2000, description="Neuer Text.")],
@@ -164,25 +170,28 @@ def baue_server(client: Client) -> MCPServer:
         return _objekt(werkzeuge.beschreibung_setzen(c, projekt_id, beschreibung))
 
     @mcp.tool(description=(
+        werkzeuge.beschreibung("pois_lesen",
         "Liest alle POIs (Merkpunkte) eines Projekts: {'pois': [{id, version, daten: {title, "
-        "category, note, position: [x, y, z] in Metern (Weltkoordinaten), station}, "
+        "category, note, position: [x, y, z] in Metern (Weltkoordinaten), station, "
+        "erfassung?: {art: vr, zeigeunsicherheitM: [RMS in m], massstab: 1|100}}, "
         "erstelltVonName, geaendertVonName, geaendertAm, herkunft (mensch|ki), pruefstand "
         "(gueltig|vorschlag), loeschenVorgeschlagen, …}]}. Offene KI-Vorschläge erscheinen mit "
         "pruefstand 'vorschlag' (fremde nur ab Rolle Bearbeiter); gültig ist nur 'gueltig'. Im "
-        "datensparsamen Modus sind note und Namen ausgeblendet bzw. pseudonymisiert."
-    ))
+        "datensparsamen Modus sind note und Namen ausgeblendet bzw. pseudonymisiert.")
+    ), meta={"x-stabilitaet": werkzeuge.STABILITAET["pois_lesen"]})
     def pois_lesen(projekt_id: ProjektId) -> dict[str, Any]:
         return _objekt(werkzeuge.pois_lesen(c, projekt_id))
 
     @mcp.tool(description=(
+        werkzeuge.beschreibung("poi_anlegen",
         "Legt einen POI (Merkpunkt) an einer bekannten Position an. position = [x, y, z] in "
         "Metern, Weltkoordinaten des Pakets (dasselbe System wie pois_lesen/messungen_lesen, "
         "z. B. aus einem vorhandenen POI oder einer Messung abgeleitet). titel Pflicht (bis "
         "200 Zeichen), kategorie bis 60, notiz bis 2000. poi_id optional — ohne vergibt der "
         "Server eine ('P-…'); ist sie schon vergeben, kommt ein Konflikt mit dem vorhandenen "
         "Eintrag. Höchstens 5000 POIs je Projekt (Rückmelder: 100 eigene)." + SICHTBAR_POI
-        + VORSCHLAG
-    ))
+        + VORSCHLAG)
+    ), meta={"x-stabilitaet": werkzeuge.STABILITAET["poi_anlegen"]})
     def poi_anlegen(
         projekt_id: ProjektId,
         titel: Annotated[str, Field(min_length=1, max_length=200)],
@@ -201,14 +210,15 @@ def baue_server(client: Client) -> MCPServer:
                                              standpunkt, poi_id, position_source))
 
     @mcp.tool(description=(
+        werkzeuge.beschreibung("poi_aendern",
         "Ändert einen vorhandenen POI: nur die angegebenen Felder werden ersetzt, der Rest "
         "bleibt. version = Feld 'version' des POI aus pois_lesen; hat jemand anderes "
         "inzwischen geändert, kommt ein Konflikt — dann neu lesen und erneut versuchen. "
         "position = [x, y, z] in Metern, Weltkoordinaten des Pakets. notiz/kategorie = '' "
         "leert das Feld, standpunkt_entfernen = true entfernt den Standpunkt." + SICHTBAR_POI
         + " Mit einem Token „für einen KI-Agenten“ nur eigene offene Vorschläge (sonst 403);"
-        " eine Änderung an Gültigem als Kommentar im Befund-Faden vorschlagen."
-    ))
+        " eine Änderung an Gültigem als Kommentar im Befund-Faden vorschlagen.")
+    ), meta={"x-stabilitaet": werkzeuge.STABILITAET["poi_aendern"]})
     def poi_aendern(
         projekt_id: ProjektId,
         poi_id: EintragId,
@@ -228,23 +238,29 @@ def baue_server(client: Client) -> MCPServer:
                                              standpunkt_entfernen, position_source))
 
     @mcp.tool(description=(
+        werkzeuge.beschreibung("messungen_lesen",
         "Liest alle Messungen eines Projekts: {'messungen': [{id, version, daten: {kind "
-        "(distance|polyline|area|height), points: [[x, y, z], …] in Metern (Weltkoordinaten), "
-        "areaM2?, planarityM?}, herkunft, pruefstand, loeschenVorgeschlagen, …}]}. Offene "
-        "KI-Vorschläge mit pruefstand 'vorschlag' (fremde nur ab Rolle Bearbeiter)."
-    ))
+        "(distance|polyline|area|height|angle), points: [[x, y, z], …] "
+        "in Metern (Weltkoordinaten), "
+        "areaM2?, planarityM?, erfassung?: {art: vr, zeigeunsicherheitM: RMS je Punkt in m, "
+        "massstab: 1|100}}, herkunft, pruefstand, loeschenVorgeschlagen, …}]}. Offene "
+        "KI-Vorschläge mit pruefstand 'vorschlag' (fremde nur ab Rolle Bearbeiter). "
+        "erfassung.art=vr bedeutet in VR gemessen; Token können diesen Beleg nicht setzen.")
+    ), meta={"x-stabilitaet": werkzeuge.STABILITAET["messungen_lesen"]})
     def messungen_lesen(projekt_id: ProjektId) -> dict[str, Any]:
         return _objekt(werkzeuge.messungen_lesen(c, projekt_id))
 
     @mcp.tool(description=(
+        werkzeuge.beschreibung("messung_anlegen",
         "Legt eine Messung aus bekannten Eckpunkten an (kein Messen in der Punktwolke). "
         "punkte = Liste von [x, y, z] in Metern, Weltkoordinaten des Pakets. art: 'distance' "
-        "(genau 2 Punkte, Strecke), 'height' (genau 2 Punkte, Höhenunterschied), 'polyline' "
+        "(genau 2 Punkte, Strecke), 'angle' (3 Punkte, Scheitel in der Mitte, Grad), "
+        "'height' (genau 2 Punkte, Höhenunterschied), 'polyline' "
         "(2 bis 1000 Punkte), 'area' (3 bis 1000 Punkte, Fläche). Flächeninhalt und Ebenheit "
         "berechnet der Viewer beim Anzeigen aus den Eckpunkten; im Export stehen sie bei so "
         "angelegten Flächen nicht. messung_id optional — ohne vergibt der Server eine ('M-…')."
-        + SICHTBAR + VORSCHLAG
-    ))
+        + SICHTBAR + VORSCHLAG)
+    ), meta={"x-stabilitaet": werkzeuge.STABILITAET["messung_anlegen"]})
     def messung_anlegen(
         projekt_id: ProjektId,
         art: werkzeuge.Messart,
@@ -257,12 +273,13 @@ def baue_server(client: Client) -> MCPServer:
             c, projekt_id, art, punkte, messung_id, point_sources))
 
     @mcp.tool(description=(
+        werkzeuge.beschreibung("protokoll_lesen",
         "Liest den Bearbeitungsverlauf eines Projekts, neueste zuerst: {'ereignisse': [{id, "
         "zeit (Unix-Sekunden), nutzer, kanal (web|api), art (z. B. poi.angelegt, "
         "meta.geaendert), objekt, vorher, nachher, token}], 'weiter'}. Im datensparsamen Modus "
         "sind nutzer/token Pseudonyme und Freitexte ausgeblendet. Für ältere Einträge "
-        "vor = 'weiter' der vorigen Seite. Nur für Bearbeiter; per Token nur Bearbeitungen."
-    ))
+        "vor = 'weiter' der vorigen Seite. Nur für Bearbeiter; per Token nur Bearbeitungen.")
+    ), meta={"x-stabilitaet": werkzeuge.STABILITAET["protokoll_lesen"]})
     def protokoll_lesen(
         projekt_id: ProjektId,
         vor: Annotated[int | None, Field(ge=1, description="Ereignis-ID ('weiter').")] = None,
@@ -272,14 +289,37 @@ def baue_server(client: Client) -> MCPServer:
         return _objekt(werkzeuge.protokoll_lesen(c, projekt_id, vor, limit))
 
     @mcp.tool(description=(
+        werkzeuge.beschreibung("export",
         "Exportiert Titel, Beschreibung, alle POIs und Messungen eines Projekts als JSON "
         "(Koordinaten in Metern, Weltkoordinaten). Nur für Bearbeiter — Betrachter bekommen "
-        "'Keine Berechtigung'."
-    ))
+        "'Keine Berechtigung'.")
+    ), meta={"x-stabilitaet": werkzeuge.STABILITAET["export"]})
     def export(projekt_id: ProjektId) -> dict[str, Any]:
         return _objekt(werkzeuge.export(c, projekt_id))
 
     @mcp.tool(description=(
+        werkzeuge.beschreibung("export_geojson",
+        "Exportiert POIs und Messungen als GeoJSON im Paket-KBS mit 3D-Koordinaten und "
+        "CRS-Kennzeichnung; kein RFC-7946-WGS84. Nur für Bearbeiter mit Export-Erlaubnis. "
+        "Offene KI-Vorschläge sind ausgeschlossen.")
+    ), meta={"x-stabilitaet": werkzeuge.STABILITAET["export_geojson"]})
+    def export_geojson(projekt_id: ProjektId) -> dict[str, Any]:
+        return _objekt(werkzeuge.export_geojson(c, projekt_id))
+
+    _faden(mcp, c)
+    _verwaltung(mcp, c)
+    _auswertungen(mcp, c)
+    _importe(mcp, c)
+    _benachrichtigung(mcp, c)
+    _dokumente(mcp, c)
+    return mcp
+
+
+def _faden(mcp: MCPServer, c: Client) -> None:
+    """Befund-Faden lesen, kommentieren und den Status setzen."""
+
+    @mcp.tool(description=(
+        werkzeuge.beschreibung("faden_lesen",
         "Liest den Befund-Faden eines POI (nur in Projekten mit eingeschalteten Befund-Fäden, "
         "sonst 404): {'stand': {status (offen|in_arbeit|erledigt|abgeschlossen|abgelehnt), "
         "zustaendig: {gewerk_id, nutzer_id} oder null, frist (JJJJ-MM-TT), version}, "
@@ -288,16 +328,17 @@ def baue_server(client: Client) -> MCPServer:
         "herkunft (mensch|ki), bezug, offen (nur bei vorschlag)}], 'rechte': "
         "{kommentieren, status: [erlaubte Zielstatus], zustaendig, frist, intern}}. Interne "
         "Einträge nur für die Bauherrenseite. Im datensparsamen Modus sind Kommentar- und "
-        "Linktexte ausgeblendet und Konten Pseudonyme; Art, Status, Frist und Zeiten bleiben."
-    ))
+        "Linktexte ausgeblendet und Konten Pseudonyme; Art, Status, Frist und Zeiten bleiben.")
+    ), meta={"x-stabilitaet": werkzeuge.STABILITAET["faden_lesen"]})
     def faden_lesen(projekt_id: ProjektId, poi_id: EintragId) -> dict[str, Any]:
         return _objekt(werkzeuge.faden_lesen(c, projekt_id, poi_id))
 
     @mcp.tool(description=(
+        werkzeuge.beschreibung("kommentar_anlegen",
         "Schreibt einen Kommentar in den Befund-Faden eines POI (bis 4000 Zeichen, eine Zeile). "
         "intern = true nur für die Bauherrenseite (sonst 403): dann sehen ihn Firmen und "
-        "Betrachter nicht." + SICHTBAR_FADEN
-    ))
+        "Betrachter nicht." + SICHTBAR_FADEN)
+    ), meta={"x-stabilitaet": werkzeuge.STABILITAET["kommentar_anlegen"]})
     def kommentar_anlegen(
         projekt_id: ProjektId,
         poi_id: EintragId,
@@ -307,13 +348,14 @@ def baue_server(client: Client) -> MCPServer:
         return _objekt(werkzeuge.kommentar_anlegen(c, projekt_id, poi_id, text, intern))
 
     @mcp.tool(description=(
+        werkzeuge.beschreibung("status_setzen",
         "Setzt den Status eines Befunds. version = stand.version aus faden_lesen; hat jemand "
         "inzwischen geändert, kommt ein Konflikt — dann neu lesen. Erlaubte Ziele stehen in "
         "rechte.status von faden_lesen. 'abgelehnt' und Wiederöffnen ('offen' aus erledigt, "
         "abgeschlossen oder abgelehnt) brauchen eine begruendung; abschließen, ablehnen und "
         "wieder öffnen darf nur die Bauherrenseite, Rückmelder nur in_arbeit/erledigt, wenn sie "
-        "zuständig sind." + SICHTBAR_FADEN + VORSCHLAG_FADEN
-    ))
+        "zuständig sind." + SICHTBAR_FADEN + VORSCHLAG_FADEN)
+    ), meta={"x-stabilitaet": werkzeuge.STABILITAET["status_setzen"]})
     def status_setzen(
         projekt_id: ProjektId,
         poi_id: EintragId,
@@ -324,38 +366,34 @@ def baue_server(client: Client) -> MCPServer:
         return _objekt(werkzeuge.status_setzen(c, projekt_id, poi_id, status, version,
                                                begruendung))
 
-    _verwaltung(mcp, c)
-    _auswertungen(mcp, c)
-    _importe(mcp, c)
-    _benachrichtigung(mcp, c)
-    _dokumente(mcp, c)
-    return mcp
-
 
 def _verwaltung(mcp: MCPServer, c: Client) -> None:
     """Löschen, Link, Zuständigkeit, Frist, Gewerke: Verwaltung wie im Portal, für Agenten."""
 
     @mcp.tool(description=(
+        werkzeuge.beschreibung("poi_loeschen",
         "Löscht einen POI (weich: das Bearbeitungsprotokoll hält Inhalt und Löschung fest). "
         "version = Feld 'version' aus pois_lesen; bei Konflikt neu lesen. Rechte wie in der "
-        "Oberfläche. Antwort: {'geloescht': poi_id}." + VORSCHLAG_LOESCHEN
-    ))
+        "Oberfläche. Antwort: {'geloescht': poi_id}." + VORSCHLAG_LOESCHEN)
+    ), meta={"x-stabilitaet": werkzeuge.STABILITAET["poi_loeschen"]})
     def poi_loeschen(projekt_id: ProjektId, poi_id: EintragId, version: Version) -> dict[str, Any]:
         return _objekt(werkzeuge.poi_loeschen(c, projekt_id, poi_id, version))
 
     @mcp.tool(description=(
+        werkzeuge.beschreibung("messung_loeschen",
         "Löscht eine Messung (weich, im Protokoll nachvollziehbar). version aus messungen_lesen; "
-        "bei Konflikt neu lesen. Antwort: {'geloescht': messung_id}." + VORSCHLAG_LOESCHEN
-    ))
+        "bei Konflikt neu lesen. Antwort: {'geloescht': messung_id}." + VORSCHLAG_LOESCHEN)
+    ), meta={"x-stabilitaet": werkzeuge.STABILITAET["messung_loeschen"]})
     def messung_loeschen(projekt_id: ProjektId, messung_id: EintragId,
                          version: Version) -> dict[str, Any]:
         return _objekt(werkzeuge.messung_loeschen(c, projekt_id, messung_id, version))
 
     @mcp.tool(description=(
+        werkzeuge.beschreibung("link_anlegen",
         "Hängt einen Link an den Befund-Faden eines POI: url nur https:// oder ein Befundlink "
         "dieser Instanz (/ansicht?p=…#…), titel kurz. intern = true nur für die Bauherrenseite."
-        + SICHTBAR_FADEN
-    ))
+        + SICHTBAR_FADEN)
+    ), meta={"x-stabilitaet": werkzeuge.STABILITAET["link_anlegen"]})
     def link_anlegen(
         projekt_id: ProjektId,
         poi_id: EintragId,
@@ -366,11 +404,12 @@ def _verwaltung(mcp: MCPServer, c: Client) -> None:
         return _objekt(werkzeuge.link_anlegen(c, projekt_id, poi_id, url, titel, intern))
 
     @mcp.tool(description=(
+        werkzeuge.beschreibung("zustaendig_setzen",
         "Setzt die Zuständigkeit eines Befunds: gewerk_id aus gewerke_lesen, optional nutzer_id "
         "einer Person dieses Gewerks (aus beteiligte_lesen); gewerk_id = null hebt sie auf. "
         "version = stand.version aus faden_lesen; erlaubt laut rechte.zustaendig." + SICHTBAR_FADEN
-        + VORSCHLAG_FADEN
-    ))
+        + VORSCHLAG_FADEN)
+    ), meta={"x-stabilitaet": werkzeuge.STABILITAET["zustaendig_setzen"]})
     def zustaendig_setzen(
         projekt_id: ProjektId,
         poi_id: EintragId,
@@ -382,10 +421,11 @@ def _verwaltung(mcp: MCPServer, c: Client) -> None:
                                                    nutzer_id))
 
     @mcp.tool(description=(
+        werkzeuge.beschreibung("frist_setzen",
         "Setzt die Frist eines Befunds als Datum JJJJ-MM-TT; null hebt sie auf. version = "
         "stand.version aus faden_lesen; erlaubt laut rechte.frist." + SICHTBAR_FADEN
-        + VORSCHLAG_FADEN
-    ))
+        + VORSCHLAG_FADEN)
+    ), meta={"x-stabilitaet": werkzeuge.STABILITAET["frist_setzen"]})
     def frist_setzen(
         projekt_id: ProjektId,
         poi_id: EintragId,
@@ -395,13 +435,15 @@ def _verwaltung(mcp: MCPServer, c: Client) -> None:
         return _objekt(werkzeuge.frist_setzen(c, projekt_id, poi_id, version, frist))
 
     @mcp.tool(description=(
+        werkzeuge.beschreibung("gewerke_lesen",
         "Liest die Gewerke des Projekts: {'gewerke': [{id, name, kurz, bauherrenseite}]} — "
-        "für zustaendig_setzen."
-    ))
+        "für zustaendig_setzen.")
+    ), meta={"x-stabilitaet": werkzeuge.STABILITAET["gewerke_lesen"]})
     def gewerke_lesen(projekt_id: ProjektId) -> dict[str, Any]:
         return _objekt(werkzeuge.gewerke_lesen(c, projekt_id))
 
     @mcp.tool(description=(
+        werkzeuge.beschreibung("paket_lesen",
         "Liest den Paketinhalt: {revision, einheit (z. B. '[m, ETRS89/UTM33, NHN]'), "
         "hoehensystem, undulation {atOriginM, maxDeviationM, grid} (ellipsoidische Höhe = NHN + "
         "atOriginM, nur gültig bei maxDeviationM ≤ 0.01), ebenen [{id, art, titel, pointCount, "
@@ -413,12 +455,13 @@ def _verwaltung(mcp: MCPServer, c: Client) -> None:
         "Experimentell: ansichten2d [{id, titel, art (orthophoto|plan), breitePx, hoehePx, "
         "pxProM (Bildpixel je Meter oder null), massstab {n, dpi} oder null, stufen, kacheln}] "
         "listet 2D-Blätter ohne Bilddaten; Orthofotos fehlen, solange die Rolle sie nicht sehen "
-        "darf (Freigabe wie Fotos)."
-    ))
+        "darf (Freigabe wie Fotos).")
+    ), meta={"x-stabilitaet": werkzeuge.STABILITAET["paket_lesen"]})
     def paket_lesen(projekt_id: ProjektId) -> dict[str, Any]:
         return _objekt(werkzeuge.paket_lesen(c, projekt_id))
 
     @mcp.tool(description=(
+        werkzeuge.beschreibung("freigaben_lesen",
         "Liest den Freigabestand der Personenbilder (Bearbeiter+): {panoramenNurFreigegeben, "
         "ebenen [{ebene: panos|fotos|orthofotos, vorhanden, torAktiv, dateien, anonymisierung "
         "{status, werkzeug, manifestSha256, geprueft}, freigabe {art, dateien, abweichend, "
@@ -428,8 +471,8 @@ def _verwaltung(mcp: MCPServer, c: Client) -> None:
         "(Sekunden je GB), liefert abweichend (> 0: nach der Freigabe getauscht) und speichert das "
         "Ergebnis als letzten Prüfstand (zuletztGeprueftAm Unix-Sekunden, zuletztAbweichend; "
         "null = nie geprüft). "
-        "Freigeben selbst ist eine menschliche Entscheidung im Portal, nicht per Agent."
-    ))
+        "Freigeben selbst ist eine menschliche Entscheidung im Portal, nicht per Agent.")
+    ), meta={"x-stabilitaet": werkzeuge.STABILITAET["freigaben_lesen"]})
     def freigaben_lesen(projekt_id: ProjektId, pruefen: bool = False) -> dict[str, Any]:
         return _objekt(werkzeuge.freigaben_lesen(c, projekt_id, pruefen))
 
@@ -444,6 +487,7 @@ def _auswertungen(mcp: MCPServer, c: Client) -> None:
     """Auswertungsjobs: starten, Stand abfragen, Ergebnis lesen."""
 
     @mcp.tool(description=(
+        werkzeuge.beschreibung("auswertung_starten",
         "Startet eine Auswertung des aktiven Pakets auf dem Server (isolierter Job, rechnet nur, "
         "ändert nichts am Projekt). Verfügbar: typ 'auswerten_pruefen' (Lieferung gegen einen "
         "Anforderungskatalog prüfen) mit optionen {'profil': 'bestandserfassung'}. Andere Typen "
@@ -451,8 +495,8 @@ def _auswertungen(mcp: MCPServer, c: Client) -> None:
         "Schreib-Token und die Rolle Projektleitung; höchstens 3 offene Aufträge je Projekt. "
         "Antwort: Auswertung mit id, status (wartend), warteplatz und worker (aktiv|still|aus — "
         "bei 'still' oder 'aus' rechnet gerade niemand). Den Bericht für Bearbeiter freigeben "
-        "kann nur ein Mensch."
-    ))
+        "kann nur ein Mensch.")
+    ), meta={"x-stabilitaet": werkzeuge.STABILITAET["auswertung_starten"]})
     def auswertung_starten(
         projekt_id: ProjektId,
         typ: Annotated[str, Field(description="Auswertungstyp, z. B. 'auswerten_pruefen'.",
@@ -463,23 +507,25 @@ def _auswertungen(mcp: MCPServer, c: Client) -> None:
         return _objekt(werkzeuge.auswertung_starten(c, projekt_id, typ, optionen))
 
     @mcp.tool(description=(
+        werkzeuge.beschreibung("auswertung_status",
         "Stand der Auswertungen eines Projekts: {'auswertungen': [{id, typ, optionen, status "
         "(wartend|laufend|fertig|fehlgeschlagen|abgebrochen), warteplatz, urteil, zaehlung, "
         "fehler, freigegeben, erstelltAm, beendetAm}], 'worker'}. Mit auswertung_id nur diese "
-        "eine. Projektleitung sieht alle, Bearbeiter nur freigegebene."
-    ))
+        "eine. Projektleitung sieht alle, Bearbeiter nur freigegebene.")
+    ), meta={"x-stabilitaet": werkzeuge.STABILITAET["auswertung_status"]})
     def auswertung_status(
         projekt_id: ProjektId, auswertung_id: AuswertungId | None = None,
     ) -> dict[str, Any]:
         return _objekt(werkzeuge.auswertung_status(c, projekt_id, auswertung_id))
 
     @mcp.tool(description=(
+        werkzeuge.beschreibung("auswertung_lesen",
         "Liest das Ergebnis einer fertigen Auswertung: {katalog {titel, sha256}, gesamt {urteil, "
         "zaehlung}, zeilen [{id, anforderung, pruefart, parameter, urteil (erfüllt|nicht "
         "erfüllt|nicht prüfbar), grund, belege}]}. Keine Rohdaten, keine Messwerttabellen; den "
         "vollständigen Bericht (HTML) lädt ein Mensch im Portal. Ergebnis dem Menschen "
-        "vorlegen, nicht selbst als abgenommen werten."
-    ))
+        "vorlegen, nicht selbst als abgenommen werten.")
+    ), meta={"x-stabilitaet": werkzeuge.STABILITAET["auswertung_lesen"]})
     def auswertung_lesen(projekt_id: ProjektId, auswertung_id: AuswertungId) -> dict[str, Any]:
         return _objekt(werkzeuge.auswertung_lesen(c, projekt_id, auswertung_id))
 
@@ -488,6 +534,7 @@ def _importe(mcp: MCPServer, c: Client) -> None:
     """Neue Projekte aus fertig hochgeladenen Dateien (nur Admin)."""
 
     @mcp.tool(description=(
+        werkzeuge.beschreibung("import_starten",
         "Startet ein neues Projekt aus einem fertig hochgeladenen Upload (Admin der Instanz, "
         "Schreib-Token; Import muss auf der Instanz eingeschaltet sein). Hochladen selbst geht "
         "nicht über dieses Werkzeug — große Dateien lädt ein Mensch im Portal (Seite Uploads) "
@@ -503,8 +550,8 @@ def _importe(mcp: MCPServer, c: Client) -> None:
         "nur ohne Umrechnung (quellHoehe=zielHoehe=dhhn92), sonst 422; E57 nur deklarieren, "
         "Ziel gleich Quelle), rgb8bit ('ja', nur neu_wolke mit LAS/LAZ: Farbe 0 bis 255 auf "
         "16 bit). Antwort: Import mit id, status (wartend) und worker. Ohne Koordinatensystem "
-        "sind Lage und Maßstab nicht belegt — das dem Menschen sagen."
-    ))
+        "sind Lage und Maßstab nicht belegt — das dem Menschen sagen.")
+    ), meta={"x-stabilitaet": werkzeuge.STABILITAET["import_starten"]})
     def import_starten(
         upload_id: Annotated[str, Field(description="id eines abgeschlossenen Uploads.",
                                         pattern=r"^[0-9a-f]{32}$")],
@@ -516,11 +563,12 @@ def _importe(mcp: MCPServer, c: Client) -> None:
         return _objekt(werkzeuge.import_starten(c, upload_id, auftragstyp, optionen))
 
     @mcp.tool(description=(
+        werkzeuge.beschreibung("import_status",
         "Stand der Importe (neue Projekte): {'importe': [{id, typ, projekt, titel, status "
         "(wartend|laufend|fertig|fehlgeschlagen|abgebrochen), stufe (konvertiert|prueft|"
         "freischalten), warteplatz, fehler, beendetAm}], 'worker'}. Mit projekt_id nur die "
-        "Importe für dieses Projekt. Nach 'fertig' ist das Projekt in projekte_auflisten."
-    ))
+        "Importe für dieses Projekt. Nach 'fertig' ist das Projekt in projekte_auflisten.")
+    ), meta={"x-stabilitaet": werkzeuge.STABILITAET["import_status"]})
     def import_status(projekt_id: ProjektId | None = None) -> dict[str, Any]:
         return _objekt(werkzeuge.import_status(c, projekt_id))
 
@@ -529,24 +577,26 @@ def _dokumente(mcp: MCPServer, c: Client) -> None:
     """Dokumentablage je Projekt (experimentell): lesen und ablegen, nie Dateiinhalte."""
 
     @mcp.tool(description=(
+        werkzeuge.beschreibung("dokumente_lesen",
         "Experimentell: Listet die Dokumente (Pläne, Zeichnungen) eines Projekts: {'dokumente': "
         "[{id, titel, dateiname, typ (pdf|dxf|dwg|png|jpg), medientyp, groesse, sha256, "
         "erstelltVon, erstelltVonName, erstelltAm}], maxBytes}. Alle Projektrollen. Die Dateien "
         "selbst gehen nicht durch das Sprachmodell (Download nur über API oder Portal). Im "
-        "datensparsamen Modus sind dateiname ausgeblendet und erstelltVon/-Name Pseudonyme."
-    ))
+        "datensparsamen Modus sind dateiname ausgeblendet und erstelltVon/-Name Pseudonyme.")
+    ), meta={"x-stabilitaet": werkzeuge.STABILITAET["dokumente_lesen"]})
     def dokumente_lesen(projekt_id: ProjektId) -> dict[str, Any]:
         return _objekt(werkzeuge.dokumente_lesen(c, projekt_id))
 
     @mcp.tool(description=(
+        werkzeuge.beschreibung("dokument_hochladen",
         "Experimentell: Legt eine lokale Datei (Pfad auf dem Rechner dieses MCP-Servers) als "
         "Dokument in die Ablage des Projekts: PDF, DXF, DWG, PNG oder JPEG, höchstens 200 MB; der "
         "Typ kommt aus dem Dateiinhalt, die Datei wird unverändert gespeichert (Bildmetadaten "
         "bleiben). Nur Projektleitung und Admin mit Schreib-Token; ein Token für KI-Agenten wird "
         "abgelehnt. titel optional (Standard: neutral „Dokument <id8>“, nie der Dateiname)."
         + _SICHTBAR
-        + "die Rolle Projektleitung oder Admin."
-    ))
+        + "die Rolle Projektleitung oder Admin.")
+    ), meta={"x-stabilitaet": werkzeuge.STABILITAET["dokument_hochladen"]})
     def dokument_hochladen(projekt_id: ProjektId,
                            pfad: Annotated[str, Field(min_length=1, max_length=1000)],
                            titel: Annotated[str | None, Field(max_length=200)] = None,
@@ -558,39 +608,43 @@ def _benachrichtigung(mcp: MCPServer, c: Client) -> None:
     """E-Mails zu einem Befund ab- oder anbestellen (nur eigenes Konto)."""
 
     @mcp.tool(description=(
+        werkzeuge.beschreibung("anhang_hochladen",
         "Hängt eine lokale Datei (Pfad auf dem Rechner dieses MCP-Servers) als Foto (JPEG, PNG) "
         "oder PDF an den Befund-Faden, höchstens 20 MB; der Typ kommt aus dem Dateiinhalt. Bilder "
         "prüft der Server isoliert und speichert sie ohne Metadaten (GPS, Gerät) neu; bis dahin "
         "steht anhang.status auf 'pruefung' (anhang_stand fragt nach). Nicht intern; Recht wie "
-        "Kommentieren." + SICHTBAR_FADEN
-    ))
+        "Kommentieren." + SICHTBAR_FADEN)
+    ), meta={"x-stabilitaet": werkzeuge.STABILITAET["anhang_hochladen"]})
     def anhang_hochladen(projekt_id: ProjektId, poi_id: EintragId,
                          pfad: Annotated[str, Field(min_length=1, max_length=1000)]
                          ) -> dict[str, Any]:
         return _objekt(werkzeuge.anhang_hochladen(c, projekt_id, poi_id, pfad))
 
     @mcp.tool(description=(
+        werkzeuge.beschreibung("anhang_stand",
         "Stand eines Anhangs: {id, typ, status (pruefung|bereit|abgelehnt), name, groesse, "
         "breite, hoehe, aufnahme, fehler}. Die Datei selbst liefert die API (anhang_laden), "
-        "nicht dieses Werkzeug."
-    ))
+        "nicht dieses Werkzeug.")
+    ), meta={"x-stabilitaet": werkzeuge.STABILITAET["anhang_stand"]})
     def anhang_stand(projekt_id: ProjektId, poi_id: EintragId,
                      anhang_id: Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
                      ) -> dict[str, Any]:
         return _objekt(werkzeuge.anhang_stand(c, projekt_id, poi_id, anhang_id))
 
     @mcp.tool(description=(
+        werkzeuge.beschreibung("benachrichtigung_lesen",
         "Liest, ob das eigene Konto zu diesem Befund E-Mails bekommt: {aus, konto {eingeschaltet, "
         "bestaetigt, bestaetigungOffen}}. Nur auf Instanzen mit eingerichtetem Postdienst "
-        "(sonst nicht gefunden). Einwilligung und Adressbestätigung gibt es nur im Portal."
-    ))
+        "(sonst nicht gefunden). Einwilligung und Adressbestätigung gibt es nur im Portal.")
+    ), meta={"x-stabilitaet": werkzeuge.STABILITAET["benachrichtigung_lesen"]})
     def benachrichtigung_lesen(projekt_id: ProjektId, poi_id: EintragId) -> dict[str, Any]:
         return _objekt(werkzeuge.benachrichtigung_lesen(c, projekt_id, poi_id))
 
     @mcp.tool(description=(
+        werkzeuge.beschreibung("benachrichtigung_setzen",
         "Bestellt E-Mails zu diesem Befund für das eigene Konto ab (aus = true) oder wieder an "
-        "(aus = false). Wirkt nur auf das Konto des Tokens."
-    ))
+        "(aus = false). Wirkt nur auf das Konto des Tokens.")
+    ), meta={"x-stabilitaet": werkzeuge.STABILITAET["benachrichtigung_setzen"]})
     def benachrichtigung_setzen(projekt_id: ProjektId, poi_id: EintragId,
                                 aus: bool) -> dict[str, Any]:
         return _objekt(werkzeuge.benachrichtigung_setzen(c, projekt_id, poi_id, aus))

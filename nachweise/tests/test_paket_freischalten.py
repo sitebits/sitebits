@@ -22,6 +22,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -236,6 +237,9 @@ def _grundbefehl(tmp_path: Path, *, nutzer: str, eigenes_eingang_fs: bool = Fals
     einhaengen[BEREITSTELLEN] = "/probe/paket-bereitstellen.sh"
     einhaengen[acl_bin / "setfacl"] = "/usr/bin/setfacl"
     einhaengen[acl_bin / "getfacl"] = "/usr/bin/getfacl"
+    # Fehlerproben dürfen den Python-Shim ersetzen; Docker verbietet doppelte Mount-Ziele.
+    ersetzte_ziele = set((zusatz or {}).values())
+    einhaengen = {q: z for q, z in einhaengen.items() if z not in ersetzte_ziele}
     einhaengen.update(zusatz or {})
     for quelle, ziel in einhaengen.items():
         # --mount statt -v: eine fehlende Quelle ist ein Fehler, statt dass docker (als root)
@@ -265,6 +269,93 @@ PID = "musterhalle-nord-v2"
 
 
 # --- Freischalten --------------------------------------------------------------------------------
+
+def _funktion(text: str, name: str) -> str:
+    m = re.search(rf"^{name}\(\) \{{\n.*?^\}}\n", text, re.M | re.S)
+    return m[0] if m else ""
+
+
+def _python_probe(tmp_path: Path, vorspann: str) -> Path:
+    """Fehler im Python des echten Shell-Skripts injizieren; keine root-Rechte nötig."""
+    pfad = tmp_path / "python-probe"
+    pfad.write_text(f"#!{sys.executable}\nimport os, sys\n" + vorspann
+                    + "\nsys.argv = ['-', *sys.argv[4:]]\n"
+                      "exec(compile(sys.stdin.read(), '<Freischalten>', 'exec'))\n")
+    pfad.chmod(0o755)
+    return pfad
+
+
+@pytest.mark.parametrize("mount", ["gleich", "bind", "unlesbar"])
+def test_mountpruefung_vor_aenderung(tmp_path: Path, mount: str) -> None:
+    eingang, daten = tmp_path / "eingang", tmp_path / "data"
+    eingang.mkdir()
+    daten.mkdir()
+    assert eingang.stat().st_dev == daten.stat().st_dev
+    vorspann = ""
+    if mount != "gleich":
+        vorspann = '''
+import builtins, io
+original = builtins.open
+ids = iter([123, 456])
+def probe(pfad, *args, **kwargs):
+    if str(pfad).startswith('/proc/self/fdinfo/'):
+        return io.StringIO('mnt_id: ' + str(next(ids)) + '\\n')
+    return original(pfad, *args, **kwargs)
+builtins.open = probe
+'''
+        if mount == "unlesbar":
+            vorspann = vorspann.replace(
+                "return io.StringIO('mnt_id: ' + str(next(ids)) + '\\n')",
+                "raise PermissionError('fdinfo nicht lesbar')")
+    python = _python_probe(tmp_path, vorspann)
+    text = SKRIPT.read_text()
+    script = (_funktion(text, "gleicher_mount") + _funktion(text, "zustand_wurzeln")
+              + "\nzustand_wurzeln\n")
+    r = subprocess.run(["bash", "-ec", script], capture_output=True, text=True, check=False,
+                       env={**os.environ, "EINGANG": str(eingang), "WURZEL": str(daten),
+                            "PYTHON": str(python)})
+    assert r.returncode == 0, r.stderr
+    assert r.stdout == ("" if mount == "gleich" else "DATEISYSTEM\n")
+    assert not list(eingang.iterdir()) and not list(daten.iterdir())
+
+
+@pytest.mark.parametrize("fehler", ["keiner", "exdev", "kopie"])
+def test_quarantaene_nur_per_rename(tmp_path: Path, fehler: str) -> None:
+    eingang, daten = tmp_path / "eingang", tmp_path / "data"
+    eingang.mkdir()
+    daten.mkdir()
+    quelle, ziel = eingang / "paket", daten / ".freischalten-paket"
+    quelle.mkdir()
+    (quelle / "inhalt").write_bytes(b"synthetisch")
+    inode = quelle.stat().st_ino
+    vorspann = ""
+    if fehler == "exdev":
+        vorspann = ("import errno\ndef probe(*args):\n"
+                    "    raise OSError(errno.EXDEV, 'getrennte Mounts')\nos.rename = probe\n")
+    elif fehler == "kopie":
+        vorspann = ("import shutil\ndef probe(src, dst):\n"
+                    "    shutil.copytree(src, dst)\n    shutil.rmtree(src)\nos.rename = probe\n")
+    python = _python_probe(tmp_path, vorspann)
+    text = SKRIPT.read_text()
+    schritt = text.split("# 1. Wegnehmen:", 1)[1].split("# 2.", 1)[0]
+    schritt = "# 1. Wegnehmen:" + schritt
+    script = ('fehler() { echo "$*" >&2; exit 1; }\n'
+              'in_quarantaene() { fehler "$*"; }\n'
+              + _funktion(text, "umbenennen") + schritt)
+    r = subprocess.run(["bash", "-ec", script], capture_output=True, text=True, check=False,
+                       env={**os.environ, "E": str(quelle), "Q": str(ziel), "PYTHON": str(python)})
+    if fehler == "keiner":
+        assert r.returncode == 0, r.stderr
+        assert not quelle.exists() and ziel.stat().st_ino == inode
+        assert (ziel / "inhalt").read_bytes() == b"synthetisch"
+    elif fehler == "exdev":
+        assert r.returncode != 0 and "DATEISYSTEM" in r.stderr
+        assert quelle.stat().st_ino == inode and not ziel.exists()
+        assert (quelle / "inhalt").read_bytes() == b"synthetisch"
+    else:
+        assert r.returncode != 0 and "INODE" in r.stderr
+        assert ziel.stat().st_ino != inode
+
 
 @pytest.mark.docker
 @probe_da
@@ -392,7 +483,7 @@ def test_datenwurzel_als_symlink(tmp_path: Path) -> None:
 def test_anderes_dateisystem_bricht_ohne_aenderung_ab(tmp_path: Path) -> None:
     lauf = _probe(tmp_path, f"paket {EINGANG}/{PID} {PID}", PID, eigenes_eingang_fs=True)
     assert lauf.rc != 0
-    assert "Dateisystem" in lauf.stderr
+    assert "DATEISYSTEM" in lauf.stderr
     lauf.unveraendert()
 
 
@@ -747,29 +838,42 @@ ALTES_PAKET = (f"paket {DATEN}/{PID} {PID}; printf 'alt\\n' >{DATEN}/{PID}/unter
 ERSETZT = f"{DATEN}/.ersetzt-{PID}"
 KOPIE = f"{DATEN}/.freischalten-{PID}.kopie"
 
-#: Ersatz für /usr/bin/mv (nur `mv -T -- <quelle> <ziel>`, wie im Skript): verschiebt per
-#: rename(2). Liegt /tmp/mv-scheitert, scheitert das Verschieben der Kopie an den Zielnamen (das
-#: zweite mv beim Ersetzen); liegt zusätzlich /tmp/mv-rueckweg-scheitert, auch der Rückweg.
+#: Python-Wrapper: injiziert Fehler direkt in rename(2) des unveränderten Freischalt-Skripts.
+#: Die Marker behalten ihre Namen, damit bestehende Rückweg-Proben weiter denselben Fall prüfen.
 MV_STUB = (
     "#!/usr/local/bin/python3\n"
-    "import os, sys\n"
-    "a = sys.argv[1:]\n"
-    "if len(a) != 4 or a[:2] != ['-T', '--']:\n"
-    "    sys.exit('mv-stub: unerwarteter Aufruf ' + repr(a))\n"
-    "quelle, ziel = a[2], a[3]\n"
-    "if quelle.endswith('.kopie') and os.path.exists('/tmp/mv-scheitert'):\n"
-    "    sys.exit('mv: Verschieben der Kopie scheitert (Probe)')\n"
-    "if '/.ersetzt-' in quelle and os.path.exists('/tmp/mv-rueckweg-scheitert'):\n"
-    "    sys.exit('mv: Rückweg scheitert (Probe)')\n"
-    "os.rename(quelle, ziel)\n"
+    "import errno, os, sys\n"
+    "rename = os.rename\n"
+    "def probe(quelle, ziel):\n"
+    "    if quelle.endswith('.kopie') and os.path.exists('/tmp/mv-scheitert'):\n"
+    "        raise OSError(errno.EIO, 'Verschieben der Kopie scheitert (Probe)')\n"
+    "    if '/.ersetzt-' in quelle and os.path.exists('/tmp/mv-rueckweg-scheitert'):\n"
+    "        raise OSError(errno.EIO, 'Rueckweg scheitert (Probe)')\n"
+    "    rename(quelle, ziel)\n"
+    "os.rename = probe\n"
+    "sys.argv = ['-', *sys.argv[4:]]\n"
+    "exec(compile(sys.stdin.read(), '<Freischalten>', 'exec'))\n"
 )
 
 
 def _mv_stub(tmp_path: Path) -> dict[Path, str]:
-    stub = tmp_path / "mv"
+    stub = tmp_path / "python-probe"
     stub.write_text(MV_STUB, encoding="utf-8")
     stub.chmod(0o755)
-    return {stub: "/usr/bin/mv"}
+    return {stub: "/usr/bin/python3"}
+
+
+def test_python_fehlerprobe_ersetzt_mount_statt_doppelung(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    acl = tmp_path / "acl"
+    acl.mkdir()
+    monkeypatch.setattr(deploy_probe, "bereit", lambda: acl)
+    monkeypatch.setattr(sys.modules[__name__], "_image", lambda: "probe:synthetisch")
+    befehl = _grundbefehl(tmp_path, nutzer="0:0", zusatz=_mv_stub(tmp_path))
+    mounts = [befehl[i + 1] for i, arg in enumerate(befehl) if arg == "--mount"]
+    ziele = [m.split("target=", 1)[1].split(",", 1)[0] for m in mounts]
+    assert len(ziele) == len(set(ziele))
+    assert any("python-probe,target=/usr/bin/python3," in m for m in mounts)
 
 
 def _teilbaum(zustand: dict[str, Any], wurzel: str) -> dict[str, Any]:

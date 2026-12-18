@@ -10,13 +10,13 @@ führendes Apostroph — Excel/LibreOffice werten sie dann als Text. Nur Textzel
 
 from __future__ import annotations
 
-import math
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 
-from . import genauigkeit
+from . import erfassung, genauigkeit, messarten
 from .inhalte import Eintrag
+from .messarten import MESSART
 
 CSV_BOM = "\ufeff"
 FORMEL_START = ("=", "+", "-", "@", "\t", "\r")
@@ -27,7 +27,6 @@ KOPF = [
     "Geändert am (UTC)", "Geändert von", "Hinweis",
 ]
 KOORDINATEN_KOPF = "Koordinaten X Y Z [m]"
-MESSART = {"distance": "Strecke", "polyline": "Polylinie", "area": "Fläche", "height": "Höhe"}
 
 
 def num(x: float) -> str:
@@ -47,23 +46,11 @@ def _zahl(x: float | None) -> str:
 
 
 def messwerte(daten: dict[str, Any]) -> dict[str, float | None]:
-    p: list[list[float]] = daten["points"]
-    kind = daten["kind"]
-    out: dict[str, float | None] = dict.fromkeys(
-        ("laenge", "flaeche", "umfang", "dz", "horizontal", "schraeg", "ebenheit"),
-    )
-    if kind in ("distance", "polyline"):
-        out["laenge"] = sum(math.dist(p[i], p[i + 1]) for i in range(len(p) - 1))
-    elif kind == "height":
-        a, b = p[0], p[1]
-        out["dz"] = b[2] - a[2]
-        out["horizontal"] = math.hypot(b[0] - a[0], b[1] - a[1])
-        out["schraeg"] = math.dist(a, b)
-    elif kind == "area":
-        out["umfang"] = sum(math.dist(p[i], p[(i + 1) % len(p)]) for i in range(len(p)))
-        out["flaeche"] = daten.get("areaM2")
-        out["ebenheit"] = daten.get("planarityM")
-    return out
+    """Altdaten dürfen den Export nicht abbrechen; ungültige Messwerte bleiben leer."""
+    try:
+        return messarten.messwerte(daten)
+    except (ValueError, OverflowError):
+        return dict.fromkeys(messarten.MESSWERT_FELDER)
 
 
 def _koordinaten(punkte: list[list[float]]) -> str:
@@ -97,6 +84,21 @@ def _mess_zeile(e: Eintrag, hinweise: Mapping[str, tuple[str, ...]]) -> list[str
     ]
 
 
+def _winkel_spalten(e: Eintrag) -> list[str]:
+    if e.daten.get("kind") != "angle":
+        return ["", "", ""]
+    w = messwerte(e.daten)
+    return [_zahl(w[k]) for k in ("winkel", "neigung1", "neigung2")]
+
+
+def winkel_json(daten: dict[str, Any]) -> dict[str, Any]:
+    if daten.get("kind") != "angle":
+        return {}
+    w = messwerte(daten)
+    wert, neigungen = w["winkel"], [w["neigung1"], w["neigung2"]]
+    return {"angleDeg": wert, "inclinationsDeg": neigungen, "unit": "°"}
+
+
 def csv_text(pois: list[Eintrag], messungen: list[Eintrag],
              faden: tuple[tuple[str, ...], dict[str, list[str]]] | None = None,
              einheit: str = "[m]",
@@ -110,13 +112,28 @@ def csv_text(pois: list[Eintrag], messungen: list[Eintrag],
     kopf_basis = [spalte if k == KOORDINATEN_KOPF else k for k in KOPF]
     zeilen = [kopf_basis, *(_poi_zeile(e) for e in pois),
               *(_mess_zeile(e, je_ebene) for e in messungen)]
+    hat_winkel = any(e.daten["kind"] == "angle" for e in messungen)
+    if hat_winkel:
+        kopf_basis = [*kopf_basis, "Winkel [°]", "Neigung 1 [°]", "Neigung 2 [°]"]
+        zeilen = [kopf_basis, *([*z, *_winkel_spalten(e)]
+                              for z, e in zip(zeilen[1:], [*pois, *messungen], strict=True))]
+    vr = any("erfassung" in e.daten for e in [*pois, *messungen])
+    if vr:
+        kopf_basis = [*kopf_basis, *erfassung.SPALTEN]
+        zeilen = [kopf_basis, *([*z, *(text_zelle(x) for x in erfassung.spalten(e.daten))]
+                              for z, e in zip(zeilen[1:], [*pois, *messungen], strict=True))]
     if faden is not None:
         kopf, werte = faden
         leer = [""] * len(kopf)
         zeilen = [[*kopf_basis, *kopf],
-                  *([*_poi_zeile(e), *(text_zelle(w) for w in werte.get(e.id, leer))]
+                  *([*_poi_zeile(e),
+                     *(_winkel_spalten(e) if hat_winkel else []),
+                     *(erfassung.spalten(e.daten) if vr else []),
+                     *(text_zelle(w) for w in werte.get(e.id, leer))]
                     for e in pois),
-                  *([*_mess_zeile(e, je_ebene), *leer] for e in messungen)]
+                  *([*_mess_zeile(e, je_ebene),
+                     *(_winkel_spalten(e) if hat_winkel else []),
+                     *(erfassung.spalten(e.daten) if vr else []), *leer] for e in messungen)]
     return CSV_BOM + "\r\n".join(";".join(z) for z in zeilen) + "\r\n"
 
 
@@ -146,7 +163,7 @@ def json_export(
         # Ohne Stand = zwischen den Lesevorgängen gelöscht: weglassen.
         "pois": [_poi_json(e, staende, faeden) for e in pois
                  if staende is None or e.id in staende],
-        "messungen": [{"id": e.id, **e.daten} for e in messungen],
+        "messungen": [{"id": e.id, **e.daten, **winkel_json(e.daten)} for e in messungen],
         # Eigener Block statt Feld am Eintrag: Die Einträge bleiben als POI-Datei einlesbar.
         "grundlage": {
             "pois": {e.id: g for e in pois if staende is None or e.id in staende

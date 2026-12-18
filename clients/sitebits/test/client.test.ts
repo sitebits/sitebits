@@ -147,3 +147,24 @@ test('Dokumentablage: roher Körper als octet-stream mit Titel, Download als Byt
   assert.equal(await c.dokumentEntfernen('ost', 'd1'), undefined);
   assert.equal(aufrufe[2]?.init.method, 'DELETE');
 });
+
+
+test('GeoJSON liefert eine typisierte Collection über die neue Route', async () => {
+  const daten = { type: 'FeatureCollection', features: [], properties: { hoehensystem: 'dhhn2016' },
+    crs: { type: 'name', properties: { name: 'urn:ogc:def:crs:EPSG::25833' } } };
+  const { c, aufrufe } = client(() => new Response(JSON.stringify(daten), { headers: { 'Content-Type': 'application/geo+json' } }));
+  const g = await c.exportGeojson('probe');
+  assert.equal(g.type, 'FeatureCollection');
+  assert.deepEqual(g.features, []);
+  assert.deepEqual(g, daten);
+  assert.equal(aufrufe[0]?.url, 'https://bits.example.org/api/v1/projekte/probe/export.geojson');
+});
+
+
+test('erweiterbare Messart: unbekanntes kind bleibt lesbar und unverändert', async () => {
+  const daten = { kind: 'volume-future', points: [[1, 2, 3]], volumeM3: 42 };
+  const { c } = client(() => json({ messungen: [{ id: 'M-alt', daten }] }));
+  const antwort = await c.messungen('ost');
+  assert.deepEqual(antwort.messungen[0]?.daten, daten);
+  assert.equal(antwort.messungen[0]?.daten.kind, 'volume-future');
+});

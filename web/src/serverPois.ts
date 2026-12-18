@@ -21,6 +21,7 @@ export const poiDaten = (p: Poi): PoiDaten => ({
   note: p.note,
   position: [p.position[0], p.position[1], p.position[2]],
   station: p.station,
+  ...(p.erfassung ? {erfassung: p.erfassung} : {}),
   ...(p.positionSource !== undefined ? {positionSource:p.positionSource} : {}),
 });
 

@@ -18,17 +18,15 @@
 //  - Giro3D ruft in jedem Frame controls.update(); MapControls bleibt registriert, aber deaktiviert, sein
 //    target liegt 1 m voraus (viewer.ts leitet daraus die Near-Plane ab: nearPlaneFor(1 m) = 1 cm).
 //  - Giro3D pflegt matrixWorld selbst → updateMatrixWorld(true) vor notifyChange.
+import { panoramaGeometrie, panoramaTexturIo } from './panoramaBausteine';
 import { GRENZEN } from './geraet';
 import {
-  BufferAttribute,
   BufferGeometry,
   DoubleSide,
   Group,
-  LinearFilter,
   Mesh,
   MeshBasicMaterial,
   PerspectiveCamera,
-  SRGBColorSpace,
   Texture,
   Vector3,
 } from 'three';
@@ -181,33 +179,7 @@ export function attachPanorama(
   const emit = (): void => listeners.forEach((cb) => cb());
 
   const loader: PanoLoader<ImageBitmap, Texture> = new PanoLoader<ImageBitmap, Texture>(
-    {
-      fetchImage: async (url, signal) => {
-        const res = await fetch(url, { signal, priority: 'high' });
-        if (!res.ok) {
-          void res.body?.cancel().catch(() => undefined);
-          throw new Error(`HTTP ${res.status}`);
-        }
-        return createImageBitmap(await res.blob());
-      },
-      makeTexture: (bmp) => {
-        const t = new Texture(bmp);
-        t.colorSpace = SRGBColorSpace;
-        t.flipY = false;
-        t.generateMipmaps = false;
-        t.minFilter = LinearFilter;
-        t.magFilter = LinearFilter;
-        t.onUpdate = () => bmp.close(); // nach dem Hochladen nur noch im Grafikspeicher
-        t.needsUpdate = true;
-        return t;
-      },
-      discardImage: (bmp) => bmp.close(),
-      disposeTexture: (t) => {
-        t.dispose();
-        (t.image as ImageBitmap | null)?.close();
-      },
-      bytesOf,
-    },
+    panoramaTexturIo,
     TEXTURE_BUDGET_BYTES,
     (e: LoaderEvent) => {
       if (e.type === 'failed') {
@@ -244,10 +216,7 @@ export function attachPanorama(
     for (const f of s.panorama!.faces) {
       const q = faceQuad(f.image);
       quads.set(f.name, q);
-      const g = new BufferGeometry();
-      g.setAttribute('position', new BufferAttribute(new Float32Array(q.corners.flat()), 3));
-      g.setAttribute('uv', new BufferAttribute(new Float32Array(q.uvs.flat()), 2));
-      g.setIndex([0, 3, 2, 0, 2, 1]);
+      const g = panoramaGeometrie(f.image);
       const mesh = meshes.get(f.name)!;
       mesh.geometry.dispose();
       mesh.geometry = g;

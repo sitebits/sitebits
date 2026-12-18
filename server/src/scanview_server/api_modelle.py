@@ -11,7 +11,7 @@ Feldnamen genau wie in den Antworten (gemischt deutsch/camelCase, wie gewachsen)
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -114,7 +114,8 @@ class ProjektBasis(_Streng):
     draufsicht: bool
     vorschau: bool = Field(description="Vorschaubild vorschau.webp im Paket (sonst Draufsicht)")
     ansichten2d: bool = Field(
-        False, description="Experimentell (nicht Teil des eingefrorenen v1-Vertrags): Das Paket "
+        False, json_schema_extra={"x-stabilitaet": "experimentell"},
+        description="Experimentell (nicht Teil des eingefrorenen v1-Vertrags): Das Paket "
         "hat 2D-Ansichten (Hinweis views2d in project.json und gültiges ansichten2d.json mit "
         "mindestens einem Blatt; Orthofotos ohne Freigabe zählen mit); Inhalt über "
         "GET /projekte/{pid}/paket, Feld ansichten2d")
@@ -141,8 +142,28 @@ class Projekt(ProjektBasis):
     kategorien: list[Kategorie]
     panoramen_sichtbar: bool = Field(description="Panoramen für diese Rolle freigegeben (F20)")
     orthofotos_sichtbar: bool = Field(
-        False, description="Experimentell: Orthofotos der 2D-Ansichten für diese Rolle "
+        False, json_schema_extra={"x-stabilitaet": "experimentell"},
+        description="Experimentell: Orthofotos der 2D-Ansichten für diese Rolle "
         "freigegeben (F20); Pläne sind immer sichtbar")
+
+
+class GeojsonGeometrie(_Streng):
+    type: Literal["Point", "LineString", "Polygon"]
+    coordinates: list[Any]
+
+
+class GeojsonFeature(_Streng):
+    type: Literal["Feature"]
+    id: str
+    geometry: GeojsonGeometrie
+    properties: dict[str, Any]
+
+
+class GeojsonSammlung(_Streng):
+    type: Literal["FeatureCollection"]
+    features: list[GeojsonFeature]
+    properties: dict[str, Any]
+    crs: dict[str, Any] | None = None
 
 
 # --- POIs und Messungen ---------------------------------------------------------------------
@@ -152,6 +173,15 @@ class Punktquelle(_Streng):
     layerId: str
 
 
+class Erfassung(_Streng):
+    art: Literal["vr"] = Field(
+        description="vr; nur durch Viewer-Sitzungen setzbar, nicht per Token")
+    zeigeunsicherheitM: list[Annotated[float, Field(ge=0, le=5, allow_inf_nan=False)]] = Field(
+        description="RMS in Weltmetern je Eckpunkt (POI: ein Wert), "
+        "endlich, 0 bis 0,05 mal massstab Weltmeter")
+    massstab: Literal[1, 100] = Field(description="Erfassungsmaßstab: 1 oder 100 (Tischmodell)")
+
+
 class PoiDaten(_Streng):
     title: str
     category: str
@@ -159,6 +189,8 @@ class PoiDaten(_Streng):
     position: list[float] = Field(description="Weltkoordinaten [x, y, z] in m")
     station: str | None
     positionSource: Punktquelle | None = None
+    erfassung: Erfassung | None = Field(
+        default=None, json_schema_extra={"x-stabilitaet": "experimentell"})
 
 
 class Zustaendig(_Streng):
@@ -203,9 +235,64 @@ class Poi(_Eintrag):
     stand: Stand | None = None
 
 
+class _Messdaten(_Offen):
+    """Nur Antwortbeschreibung, keine zweite Eingangsprüfung: inhalte.messung_pruefen.
+
+    Optionale Metadaten fehlen in Altdaten. Keine heutigen Koordinatengrenzen auf alte
+    Antworten anwenden; zusätzliche historische Felder beim Lesen erhalten.
+    """
+
+    points: list[list[float]] = Field(description="Weltkoordinaten [x, y, z] in Metern")
+    pointSources: list[Punktquelle | None] | None = None
+    erfassung: Erfassung | None = Field(
+        default=None, json_schema_extra={"x-stabilitaet": "experimentell"})
+
+
+class StreckeDaten(_Messdaten):
+    """distance: genau 2 Punkte; Strecke zwischen den Weltkoordinaten."""
+
+    kind: Literal["distance"] = Field(
+        json_schema_extra={"enum": ["distance"], "x-erweiterbar": True})
+
+
+class PolylinieDaten(_Messdaten):
+    """polyline: 2 bis 1000 Punkte; offene Folge von Weltkoordinaten."""
+
+    kind: Literal["polyline"] = Field(
+        json_schema_extra={"enum": ["polyline"], "x-erweiterbar": True})
+
+
+class FlaecheDaten(_Messdaten):
+    """area: 3 bis 1000 Punkte; geschlossener Umring in Weltkoordinaten."""
+
+    kind: Literal["area"] = Field(
+        json_schema_extra={"enum": ["area"], "x-erweiterbar": True})
+    areaM2: float | None = Field(default=None, description="Fläche in Quadratmetern")
+    planarityM: float | None = Field(default=None, description="Ebenheitsabweichung in Metern")
+
+
+class HoeheDaten(_Messdaten):
+    """height: genau 2 Punkte; Höhenunterschied zwischen den Weltkoordinaten."""
+
+    kind: Literal["height"] = Field(
+        json_schema_extra={"enum": ["height"], "x-erweiterbar": True})
+
+
+class WinkelDaten(_Messdaten):
+    """angle: genau 3 Punkte, Scheitel ist der mittlere; Innenwinkel in Grad (0 bis 180)."""
+
+    kind: Literal["angle"] = Field(
+        json_schema_extra={"enum": ["angle"], "x-erweiterbar": True})
+
+
+Messdaten = Annotated[
+    StreckeDaten | PolylinieDaten | FlaecheDaten | HoeheDaten | WinkelDaten,
+    Field(discriminator="kind", json_schema_extra={"x-erweiterbar": True}),
+]
+
+
 class Messung(_Eintrag):
-    daten: dict[str, Any] = Field(description="kind, points, ggf. areaM2, planarityM, "
-                                              "pointSources")
+    daten: Messdaten
 
 
 class PoiListe(_Streng):

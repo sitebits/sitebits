@@ -53,7 +53,7 @@ describe('aktionErlaubt', () => {
   });
   it('messen: dazu alle Messwerkzeuge, Löschen und Kantenfang, sonst nichts', () => {
     for (const a of gesperrt) expect(aktionErlaubt('messen', a), JSON.stringify(a)).toBe(false);
-    for (const t of ['distance', 'polyline', 'area', 'height'] as const) expect(aktionErlaubt('messen', werkzeug(t)), t).toBe(true);
+    for (const t of ['distance', 'polyline', 'area', 'height', 'angle'] as const) expect(aktionErlaubt('messen', werkzeug(t)), t).toBe(true);
     expect(aktionErlaubt('messen', { type: 'delete-selection' })).toBe(true);
     expect(aktionErlaubt('messen', { type: 'toggle-snap' })).toBe(true);
   });
@@ -63,17 +63,17 @@ describe('aktionErlaubt', () => {
 });
 
 describe('Controller-Werkzeugwechsel und Tastenhilfe je Profil', () => {
-  const ALLE = ['navigate', 'distance', 'polyline', 'area', 'height', 'poi'] as const;
+  const ALLE = ['navigate', 'distance', 'polyline', 'area', 'height', 'angle', 'poi'] as const;
   it('werkzeugReihe: schlanke Profile nur Navigieren und ihre Messwerkzeuge, nie POI', () => {
     expect(werkzeugReihe('ansehen', ALLE)).toEqual(['navigate', 'distance']);
-    expect(werkzeugReihe('messen', ALLE)).toEqual(['navigate', 'distance', 'polyline', 'area', 'height']);
+    expect(werkzeugReihe('messen', ALLE)).toEqual(['navigate', 'distance', 'polyline', 'area', 'height', 'angle']);
     expect(werkzeugReihe('arbeiten', ALLE)).toEqual([...ALLE]);
     expect(aktionErlaubt('ansehen', { type: 'werkzeug-wechsel', richtung: 1 })).toBe(true);
   });
   it('hilfeZeigt: in „ansehen“ nur Navigieren, Strecke, Alles zeigen und Hilfe', () => {
     const ids = (p: Profil) => AKTIONEN.filter((a) => hilfeZeigt(p, a.id)).map((a) => a.id);
     expect(ids('ansehen')).toEqual(['werkzeug.navigate', 'werkzeug.distance', 'alles-zeigen', 'tastenhilfe']);
-    expect(ids('messen')).toEqual(['werkzeug.navigate', 'werkzeug.distance', 'werkzeug.polyline', 'werkzeug.area', 'werkzeug.height',
+    expect(ids('messen')).toEqual(['werkzeug.navigate', 'werkzeug.distance', 'werkzeug.polyline', 'werkzeug.area', 'werkzeug.height', 'werkzeug.angle',
       'kantenfang', 'alles-zeigen', 'tastenhilfe']);
     expect(ids('arbeiten')).toEqual(AKTIONEN.map((a) => a.id));
   });

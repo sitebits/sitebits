@@ -1,3 +1,5 @@
+import { erfassungHinweis } from './erfassung';
+import type { Erfassung } from './erfassung';
 // Herkunft bleibt optional: alte Daten sind unbekannt, niemals nachträglich geraten.
 import { messhinweise } from './genauigkeit';
 import type { Genauigkeit } from './genauigkeit';
@@ -27,9 +29,10 @@ const TEXTE = {
   de: { modellmass: (q: string) => `Modellmaß — Maßstab nicht belegt (Quelle: ${q})`, unbekannt: 'unbekannt', interpoliert: 'Modelloberfläche (teils interpoliert)', planmodell: PLANMODELL_HINWEIS, abgeleitet: 'Punktwolke aus Mesh abgeleitet (interpoliert)' },
   en: { modellmass: (q: string) => `Model units — scale not verified (source: ${q})`, unbekannt: 'unknown', interpoliert: 'Model surface (partly interpolated)', planmodell: 'Design model – not a measurement', abgeleitet: 'Point cloud derived from mesh (interpolated)' },
 } as const;
-export function measurementNotes(m: { pointSources?: readonly (PointSource|null)[] }, layers: readonly SourceLayer[], sprache: HinweisSprache = 'de'): string[] {
+export function measurementNotes(m: { erfassung?: Erfassung; pointSources?: readonly (PointSource|null)[] }, layers: readonly SourceLayer[], sprache: HinweisSprache = 'de'): string[] {
   const t = TEXTE[sprache];
   const notes = new Set<string>();
+  if (m.erfassung) notes.add(erfassungHinweis(m.erfassung, sprache));
   // Ebenen ohne belegten Maßstab: eine Meldung mit allen Quellen statt einer je Ebene.
   const quellen = new Set<string>(); const MODELLMASS = '\u0000modellmass';
   for (const s of m.pointSources ?? []) {

@@ -1,3 +1,4 @@
+import { parseErfassung } from './erfassung';
 import { istEintrag } from './abgleich';
 // Messungen im Plattformmodus: MeasureStore bleibt unverändert und vergibt
 // weiter lokale IDs (M1, M2 …); der Abgleich ordnet ihnen Server-IDs zu. Messungen aus dem Link werden einer
@@ -25,10 +26,14 @@ export function messungDaten(m: Measurement): MessungDaten {
     d.planarityM = m.planarityM;
   }
   if (m.pointSources) d.pointSources = m.pointSources.map((s) => s ? {...s} : null);
+  if (m.erfassung) d.erfassung = parseErfassung(m.erfassung, m.points.length);
   return d;
 }
 
 export function gleicheGeometrie(m: Measurement, d: MessungDaten): boolean {
+  // Ein lokaler VR-Beleg darf nicht durch eine geometrisch gleiche andere Erfassung verschwinden.
+  if (m.erfassung && (!d.erfassung || m.erfassung.massstab !== d.erfassung.massstab ||
+    m.erfassung.zeigeunsicherheitM.some((x, i) => x !== d.erfassung!.zeigeunsicherheitM[i]))) return false;
   return (
     m.kind === d.kind &&
     m.points.length === d.points.length &&
@@ -46,7 +51,7 @@ export function neueMessungId(): string {
  *  rundet auf mm, und eine spätere Bearbeitung schickte sonst die gerundeten Punkte per PATCH zurück. */
 function serverPunkte(store: MeasureStore, m: Measurement, d: MessungDaten): Measurement {
   let x = m;
-  try { x = store.setGeometry(m.id,d.points,d.pointSources); }
+  try { x = store.setGeometry(m.id,d.points,d.pointSources,d.erfassung); }
   catch (e) { if (!(e instanceof MeasureError)) throw e; }
   return x;
 }
@@ -107,7 +112,7 @@ export class MessungSync {
           let neu: string | null = null;
           if (aktuell) {
             try {
-              const m = store.addGeometry(aktuell.daten.kind, aktuell.daten.points, aktuell.daten.pointSources);
+              const m = store.addGeometry(aktuell.daten.kind, aktuell.daten.points, aktuell.daten.pointSources, aktuell.daten.erfassung);
               m.vorschlag = vorschlagAnzeige(aktuell);
               this.serverIds.set(m.id,aktuell.id);
               neu = m.id;
@@ -152,7 +157,7 @@ export class MessungSync {
       if (m) m = serverPunkte(this.o.store, m, e.daten);
       else {
         try {
-          m = this.o.store.addGeometry(e.daten.kind, e.daten.points, e.daten.pointSources);
+          m = this.o.store.addGeometry(e.daten.kind, e.daten.points, e.daten.pointSources, e.daten.erfassung);
         } catch (err) {
           if (!(err instanceof MeasureError)) throw err;
           verworfen++;

@@ -45,6 +45,8 @@ import/scripts/spike/textur_mehrseitig.py
 
 # Plattform-Server und MCP-Server
 server/**
+# Prüft die Demo-Auslieferung unter deploy/ (nginx.conf, Compose), die nicht öffentlich ist; läuft im privaten Repo.
+!server/tests/test_paketauslieferung.py
 !server/dist/**
 mcp-server/**
 

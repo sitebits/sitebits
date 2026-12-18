@@ -26,7 +26,7 @@ def _tabelle() -> list[dict[str, str]]:
 
 def test_endpunkte_tabelle_vorhanden_und_eindeutig() -> None:
     tabelle = _tabelle()
-    assert len(tabelle) == 33
+    assert len(tabelle) == 34
     namen = [e["werkzeug"] for e in tabelle]
     assert len(set(namen)) == len(namen)
 
@@ -47,3 +47,20 @@ def test_kein_mcp_endpunkt_ausserhalb_des_token_bereichs() -> None:
         konkret = (pfad.replace("{pid}", "ost").replace("{eid}", "P-1")
                    .replace("{aid}", "0123456789abcdef"))
         assert bearer_pfad(konkret), f"{e['werkzeug']}: {pfad} nimmt keinen Bearer an"
+
+
+def test_stabilitaet_aus_api_in_endpunkte_tabelle(client: TestClient) -> None:
+    from scanview_server.openapi_v1 import oeffentliche_beschreibung
+
+    def pruefen(tabelle: list[dict[str, str]]) -> None:
+        pfade = oeffentliche_beschreibung(client.app)["paths"]
+        for e in tabelle:
+            assert e["x-stabilitaet"] == pfade[e["pfad"]][e["methode"].lower()]["x-stabilitaet"]
+
+    import pytest
+
+    tabelle = _tabelle()
+    pruefen(tabelle)
+    tabelle[0]["x-stabilitaet"] = "experimentell"
+    with pytest.raises(AssertionError):
+        pruefen(tabelle)

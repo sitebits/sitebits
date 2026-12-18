@@ -78,3 +78,14 @@ Ergebnis weiter.
   `unknown` typisiert: erst prüfen, dann verwenden.
 - Die Instanz führt keine fremden Skripte aus. Das Skript läuft immer beim Nutzer oder in der
   Ausführungsumgebung seines Agenten.
+
+
+## Stabiler Vertrag ab 0.14.0
+
+Jede Operation nennt `x-stabilitaet: stabil|experimentell`. Stabiles wird innerhalb `/api/v1`
+nur additiv erweitert; experimentelle Funktionen können sich ändern. Abkündigungen werden
+mindestens eine Minor-Version lang angekündigt, entfernt wird frühestens in der nächsten Major.
+[ADR 0020](../entscheidungen/0020-api-1-0-stabilitaet.md) beschreibt die Regel und den
+[geprüften Schnappschuss](api/v1-stabil.json). `x-erweiterbar: true` kennzeichnet offene
+Wertelisten für Messarten und Exportformate; unbekannte Werte erhalten. Eigene Datenaufbereiter
+finden alle Paketfelder in [Paketformat](paketformat.md).

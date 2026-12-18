@@ -184,8 +184,10 @@ def _lies(request: Request, pid: str, aid: str, name: str, grenze: int) -> bytes
 
 
 @router.post("", dependencies=[Depends(csrf)], status_code=202,
-             summary="Auswertung einreihen (Projektleitung; Typ und Optionen aus fester Liste)",
-             responses=antwort(AuswertungMitWorker, 202))
+             summary=("Experimentell: "
+                "Auswertung einreihen (Projektleitung; Typ und Optionen aus fester Liste)"),
+             responses=antwort(AuswertungMitWorker, 202),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def starten(pid: str, body: AuswertungIn, request: Request,
             conn: sqlite3.Connection = Depends(db),
             jc: sqlite3.Connection | None = Depends(jobs)) -> JSONResponse:
@@ -218,8 +220,10 @@ def starten(pid: str, body: AuswertungIn, request: Request,
     )
 
 
-@router.get("", summary="Auswertungen des Projekts (neueste zuerst) und Zustand des Workers",
-            responses=antwort(Auswertungsliste))
+@router.get("", summary=("Experimentell: "
+                "Auswertungen des Projekts (neueste zuerst) und Zustand des Workers"),
+            responses=antwort(Auswertungsliste),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def auflisten(pid: str, request: Request, conn: sqlite3.Connection = Depends(db),
               jc: sqlite3.Connection | None = Depends(jobs)) -> JSONResponse:
     _z, alle = _sicht(request, conn, pid)
@@ -234,8 +238,10 @@ def auflisten(pid: str, request: Request, conn: sqlite3.Connection = Depends(db)
     })
 
 
-@router.get("/{aid}", summary="Eine Auswertung: Status, Urteil, Zählung, Freigabe",
-            responses=antwort(AuswertungMitWorker))
+@router.get("/{aid}", summary=("Experimentell: "
+                "Eine Auswertung: Status, Urteil, Zählung, Freigabe"),
+            responses=antwort(AuswertungMitWorker),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def lesen(pid: str, aid: str, request: Request, conn: sqlite3.Connection = Depends(db),
           jc: sqlite3.Connection | None = Depends(jobs)) -> JSONResponse:
     j = _an(jc)
@@ -246,8 +252,10 @@ def lesen(pid: str, aid: str, request: Request, conn: sqlite3.Connection = Depen
                          "worker": auftraege.worker_zustand(j)})
 
 
-@router.get("/{aid}/ergebnis", summary="ergebnis.json der fertigen Auswertung",
-            responses=antwort(Ergebnis))
+@router.get("/{aid}/ergebnis", summary=("Experimentell: "
+                "ergebnis.json der fertigen Auswertung"),
+            responses=antwort(Ergebnis),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def ergebnis(pid: str, aid: str, request: Request, conn: sqlite3.Connection = Depends(db),
              jc: sqlite3.Connection | None = Depends(jobs)) -> JSONResponse:
     z, a, _frei = _einer(request, conn, _an(jc), pid, aid)
@@ -262,8 +270,10 @@ def ergebnis(pid: str, aid: str, request: Request, conn: sqlite3.Connection = De
     return JSONResponse(daten)
 
 
-@router.get("/{aid}/bericht", summary="Prüfbericht als HTML-Datei (Download, ohne Skripte)",
-            response_class=HTMLResponse, responses=FEHLER_ALS_JSON)
+@router.get("/{aid}/bericht", summary=("Experimentell: "
+                "Prüfbericht als HTML-Datei (Download, ohne Skripte)"),
+            response_class=HTMLResponse, responses=FEHLER_ALS_JSON,
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def bericht(pid: str, aid: str, request: Request, conn: sqlite3.Connection = Depends(db),
             jc: sqlite3.Connection | None = Depends(jobs)) -> Response:
     z, a, _frei = _einer(request, conn, _an(jc), pid, aid)
@@ -281,8 +291,10 @@ def bericht(pid: str, aid: str, request: Request, conn: sqlite3.Connection = Dep
 
 
 @router.post("/{aid}/freigabe", dependencies=[Depends(csrf)],
-             summary="Bericht für Bearbeiter freigeben oder Freigabe entziehen (Mensch)",
-             responses=antwort(Auswertung))
+             summary=("Experimentell: "
+                "Bericht für Bearbeiter freigeben oder Freigabe entziehen (Mensch)"),
+             responses=antwort(Auswertung),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def freigeben(pid: str, aid: str, body: FreigabeIn, request: Request,
               conn: sqlite3.Connection = Depends(db),
               jc: sqlite3.Connection | None = Depends(jobs)) -> JSONResponse:
@@ -315,7 +327,9 @@ def freigeben(pid: str, aid: str, body: FreigabeIn, request: Request,
 
 
 @router.delete("/{aid}", dependencies=[Depends(csrf)], status_code=204,
-               summary="Auswertung löschen (Projektleitung; der Worker entfernt den Bericht)")
+               summary=("Experimentell: "
+                "Auswertung löschen (Projektleitung; der Worker entfernt den Bericht)"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def loeschen(pid: str, aid: str, request: Request, conn: sqlite3.Connection = Depends(db),
              jc: sqlite3.Connection | None = Depends(jobs)) -> Response:
     z = _leitung(request, conn, pid, mensch=True)

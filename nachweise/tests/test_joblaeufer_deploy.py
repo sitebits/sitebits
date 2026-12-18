@@ -191,11 +191,9 @@ UEBERGABE_SKRIPT = PLATFORM / "scanview-import-uebergabe"
 IMPORT = PLATFORM.parents[1] / "import"
 EINSCHRAENKUNGEN = PLATFORM / "import-bau-einschraenkungen.txt"
 
-#: Das Freischalt-Skript und die sudoers-Vorlage bleiben mit dem Import byte-gleich (Stand vor der
-#: Übergabe): der Importweg nutzt sie nur, er ändert sie nicht. Eine Änderung daran ist
-#: sicherheitskritisch und gehört in einen eigenen, geprüften Schritt — dann diesen Wert bewusst
-#: nachziehen.
-FREISCHALTEN_SHA256 = "580288b1b64e6594e7b28b0bcae7f2f69cbf1a8dae9a490e681eaaa6298e84f2"
+#: Freischalt-Skript nach dem Mount-/EXDEV-Fix; die Verhaltensproben stehen in
+#: test_paket_freischalten. sudoers bleibt auf dem bisherigen Stand.
+FREISCHALTEN_SHA256 = "9bbed275d2acae715d779a86b1a2e808a605d387fc3e3c9b84c9c0b669b5d932"
 SUDOERS_SHA256 = "26d37d27befbd135beef1b15ec1e2003ef2dc7286ef593f6f9367c21218d9d84"
 
 
@@ -240,8 +238,10 @@ def test_uebergabe_dienst_root_eng_gehaertet() -> None:
     assert "User" not in d  # root: ruft das Freischalt-Skript wie bisher sudo auf
     assert d["Type"] == ["oneshot"]
     assert d["ExecStart"] == ["/usr/local/sbin/scanview-import-uebergabe"]
-    assert d["ReadWritePaths"] == [
-        "/srv/scanview/eingang /srv/scanview/data /srv/scanview/uebergabe-meldungen"]
+    assert d["ReadWritePaths"] == ["/srv/scanview"]
+    assert set(" ".join(d["InaccessiblePaths"]).split()) == {
+        "-/srv/scanview/" + name
+        for name in ("state", "jobs", "uploads", "berichte", "post", "anhaenge")}
     assert d["ReadOnlyPaths"] == ["/srv/scanview/uebergabe"]
     for k, v in {"ProtectSystem": "strict", "ProtectHome": "yes", "PrivateNetwork": "yes",
                  "IPAddressDeny": "any", "RestrictAddressFamilies": "AF_UNIX",
@@ -253,6 +253,32 @@ def test_uebergabe_dienst_root_eng_gehaertet() -> None:
     t = _werte(UEBERGABE_TAKT)
     assert t["OnUnitInactiveSec"] == ["15s"] and t["WantedBy"] == ["timers.target"]
 
+
+# Die Übergabe braucht /srv/scanview als EINEN Mount (sonst wird rename zwischen Eingang und
+# Datenwurzel zur Kopie, Probelauf 17.12.). Damit der beschreibbare Elternordner nichts Neues
+# öffnet, muss jeder Ordner unter /srv/scanview, den Deploy, Server oder Betriebsdoku nennen,
+# hier ausdrücklich eingeordnet sein.
+_UEBERGABE_BRAUCHT = {"eingang", "data", "uebergabe-meldungen"}
+
+
+def test_uebergabe_dienst_ordnet_jeden_datenordner_ein() -> None:
+    d = _werte(UEBERGABE_DIENST)
+    gesperrt = {p.removeprefix("-/srv/scanview/") for p in " ".join(d["InaccessiblePaths"]).split()}
+    lesbar = {p.removeprefix("/srv/scanview/") for p in " ".join(d["ReadOnlyPaths"]).split()}
+    genannt: set[str] = set()
+    wurzel = PLATFORM.parents[1]
+    quellen = [*PLATFORM.rglob("*"), *(wurzel / "server" / "src").rglob("*.py"),
+               wurzel / "docs" / "public" / "betrieb.md"]
+    for datei in quellen:
+        if datei.is_file():
+            genannt |= set(re.findall(r"/srv/scanview/([a-z][a-z-]*)",
+                                      datei.read_text(encoding="utf-8", errors="replace")))
+    assert genannt, "keine Datenordner gefunden, Suche kaputt?"
+    unbekannt = genannt - _UEBERGABE_BRAUCHT - gesperrt - lesbar
+    assert not unbekannt, (
+        f"Neue Ordner unter /srv/scanview ohne Einordnung in {UEBERGABE_DIENST.name}: "
+        f"{sorted(unbekannt)}: in InaccessiblePaths aufnehmen oder begründet erlauben.")
+    assert not (_UEBERGABE_BRAUCHT & gesperrt)
 
 def test_uebergabe_skript_feste_pfade_ohne_umgebung() -> None:
     text = UEBERGABE_SKRIPT.read_text(encoding="utf-8")

@@ -11,10 +11,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Importaufträge der Instanz (Admin) und Zustand des Workers */
+        /** Experimentell: Importaufträge der Instanz (Admin) und Zustand des Workers */
         get: operations["importe_auflisten_api_v1_importe_get"];
         put?: never;
-        /** Neues Projekt aus einem abgeschlossenen Upload (Admin; neu_wolke, neu_mesh, neu_splats) */
+        /** Experimentell: Neues Projekt aus einem abgeschlossenen Upload (Admin; neu_wolke, neu_mesh, neu_splats) */
         post: operations["import_starten_api_v1_importe_post"];
         delete?: never;
         options?: never;
@@ -29,11 +29,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Ein Importauftrag: Status, Stufe, Fehler */
+        /** Experimentell: Ein Importauftrag: Status, Stufe, Fehler */
         get: operations["import_lesen_api_v1_importe__aid__get"];
         put?: never;
         post?: never;
-        /** Import abbrechen (wartend sofort, laufend: der Worker stoppt den Lauf) */
+        /** Experimentell: Import abbrechen (wartend sofort, laufend: der Worker stoppt den Lauf) */
         delete: operations["import_abbrechen_api_v1_importe__aid__delete"];
         options?: never;
         head?: never;
@@ -82,10 +82,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Auswertungen des Projekts (neueste zuerst) und Zustand des Workers */
+        /** Experimentell: Auswertungen des Projekts (neueste zuerst) und Zustand des Workers */
         get: operations["auflisten_api_v1_projekte__pid__auswertungen_get"];
         put?: never;
-        /** Auswertung einreihen (Projektleitung; Typ und Optionen aus fester Liste) */
+        /** Experimentell: Auswertung einreihen (Projektleitung; Typ und Optionen aus fester Liste) */
         post: operations["starten_api_v1_projekte__pid__auswertungen_post"];
         delete?: never;
         options?: never;
@@ -100,11 +100,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Eine Auswertung: Status, Urteil, Zählung, Freigabe */
+        /** Experimentell: Eine Auswertung: Status, Urteil, Zählung, Freigabe */
         get: operations["lesen_api_v1_projekte__pid__auswertungen__aid__get"];
         put?: never;
         post?: never;
-        /** Auswertung löschen (Projektleitung; der Worker entfernt den Bericht) */
+        /** Experimentell: Auswertung löschen (Projektleitung; der Worker entfernt den Bericht) */
         delete: operations["loeschen_api_v1_projekte__pid__auswertungen__aid__delete"];
         options?: never;
         head?: never;
@@ -118,7 +118,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Prüfbericht als HTML-Datei (Download, ohne Skripte) */
+        /** Experimentell: Prüfbericht als HTML-Datei (Download, ohne Skripte) */
         get: operations["bericht_api_v1_projekte__pid__auswertungen__aid__bericht_get"];
         put?: never;
         post?: never;
@@ -135,7 +135,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** ergebnis.json der fertigen Auswertung */
+        /** Experimentell: ergebnis.json der fertigen Auswertung */
         get: operations["ergebnis_api_v1_projekte__pid__auswertungen__aid__ergebnis_get"];
         put?: never;
         post?: never;
@@ -154,7 +154,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Bericht für Bearbeiter freigeben oder Freigabe entziehen (Mensch) */
+        /** Experimentell: Bericht für Bearbeiter freigeben oder Freigabe entziehen (Mensch) */
         post: operations["freigeben_api_v1_projekte__pid__auswertungen__aid__freigabe_post"];
         delete?: never;
         options?: never;
@@ -241,6 +241,23 @@ export interface paths {
         };
         /** POIs und Messungen als CSV (Bearbeiter) */
         get: operations["export_csv_api_v1_projekte__pid__export_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projekte/{pid}/export.geojson": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Geometrie im Paket-KBS (kein RFC-7946-WGS84) */
+        get: operations["export_geojson_api_v1_projekte__pid__export_geojson_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -509,7 +526,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Foto (JPEG, PNG) oder PDF an den Befund-Faden hängen: roher Körper, Content-Type, höchstens 20 MB; Bilder werden isoliert ohne Metadaten neu kodiert */
+        /** Experimentell: Foto (JPEG, PNG) oder PDF an den Befund-Faden hängen: roher Körper, Content-Type, höchstens 20 MB; Bilder werden isoliert ohne Metadaten neu kodiert */
         post: operations["anhang_hochladen"];
         delete?: never;
         options?: never;
@@ -712,10 +729,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Uploads der Instanz (Admin), Quote und Belegung */
+        /** Experimentell: Uploads der Instanz (Admin), Quote und Belegung */
         get: operations["uploads_auflisten_api_v1_uploads_get"];
         put?: never;
-        /** Upload ankündigen (Admin): Dateiliste mit relativen Pfaden und Größen */
+        /** Experimentell: Upload ankündigen (Admin): Dateiliste mit relativen Pfaden und Größen */
         post: operations["upload_anlegen_api_v1_uploads_post"];
         delete?: never;
         options?: never;
@@ -730,11 +747,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Ein Upload: Dateien, Stand, Prüfsummen */
+        /** Experimentell: Ein Upload: Dateien, Stand, Prüfsummen */
         get: operations["upload_lesen_api_v1_uploads__uid__get"];
         put?: never;
         post?: never;
-        /** Upload abbrechen bzw. löschen (räumt die Dateien weg) */
+        /** Experimentell: Upload abbrechen bzw. löschen (räumt die Dateien weg) */
         delete: operations["upload_loeschen_api_v1_uploads__uid__delete"];
         options?: never;
         head?: never;
@@ -750,7 +767,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Upload abschließen: SHA-256 nachrechnen, Endung und Kopfbytes prüfen */
+        /** Experimentell: Upload abschließen: SHA-256 nachrechnen, Endung und Kopfbytes prüfen */
         post: operations["abschliessen_api_v1_uploads__uid__abschliessen_post"];
         delete?: never;
         options?: never;
@@ -766,12 +783,12 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Ein Stück schreiben (Content-Range, Content-Digest sha-256) */
+        /** Experimentell: Ein Stück schreiben (Content-Range, Content-Digest sha-256) */
         put: operations["stueck_api_v1_uploads__uid__dateien__nr__put"];
         post?: never;
         delete?: never;
         options?: never;
-        /** Stand einer Datei (Header Upload-Offset) zum Fortsetzen */
+        /** Experimentell: Stand einer Datei (Header Upload-Offset) zum Fortsetzen */
         head: operations["stand_api_v1_uploads__uid__dateien__nr__head"];
         patch?: never;
         trace?: never;
@@ -810,7 +827,10 @@ export interface components {
         };
         /** AenderungIn */
         AenderungIn: {
-            /** Daten */
+            /**
+             * Daten
+             * @description Teiländerung: fehlende Felder bleiben erhalten; die Prüfung gilt nach dem Zusammenführen mit dem gespeicherten Stand. Je Route POI-Daten oder Messdaten. Messungen: kind und points (Weltkoordinaten [x, y, z] in Metern); distance: genau 2 Punkte; polyline: 2 bis 1000 Punkte; area: 3 bis 1000 Punkte; height: genau 2 Punkte; angle: genau 3 Punkte, Scheitel ist der mittlere. Prüfung durch inhalte.messung_pruefen.
+             */
             daten: {
                 [key: string]: unknown;
             };
@@ -971,6 +991,26 @@ export interface components {
              */
             vorlage: string | null;
         };
+        /** Erfassung */
+        Erfassung: {
+            /**
+             * Art
+             * @description vr; nur durch Viewer-Sitzungen setzbar, nicht per Token
+             * @constant
+             */
+            art: "vr";
+            /**
+             * Massstab
+             * @description Erfassungsmaßstab: 1 oder 100 (Tischmodell)
+             * @enum {integer}
+             */
+            massstab: 1 | 100;
+            /**
+             * Zeigeunsicherheitm
+             * @description RMS in Weltmetern je Eckpunkt (POI: ein Wert), endlich, 0 bis 0,05 mal massstab Weltmeter
+             */
+            zeigeunsicherheitM: number[];
+        };
         /**
          * Ergebnis
          * @description ergebnis.json des Prüfers (`auswerten_pruefen`); weitere Felder möglich.
@@ -1068,6 +1108,37 @@ export interface components {
             hinweis?: string | null;
         };
         /**
+         * FlaecheDaten
+         * @description area: 3 bis 1000 Punkte; geschlossener Umring in Weltkoordinaten.
+         */
+        FlaecheDaten: {
+            /**
+             * Aream2
+             * @description Fläche in Quadratmetern
+             */
+            areaM2?: number | null;
+            erfassung?: components["schemas"]["Erfassung"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "area";
+            /**
+             * Planaritym
+             * @description Ebenheitsabweichung in Metern
+             */
+            planarityM?: number | null;
+            /** Pointsources */
+            pointSources?: (components["schemas"]["Punktquelle"] | null)[] | null;
+            /**
+             * Points
+             * @description Weltkoordinaten [x, y, z] in Metern
+             */
+            points: number[][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * Genauigkeit
          * @description Genauigkeitsnachweis einer Ebene (Punktwolke oder Mesh).
          */
@@ -1087,6 +1158,70 @@ export interface components {
             titel: string;
             /** Zeilen */
             zeilen: string[];
+        };
+        /** GeojsonFeature */
+        GeojsonFeature: {
+            geometry: components["schemas"]["GeojsonGeometrie"];
+            /** Id */
+            id: string;
+            /** Properties */
+            properties: {
+                [key: string]: unknown;
+            };
+            /**
+             * Type
+             * @constant
+             */
+            type: "Feature";
+        };
+        /** GeojsonGeometrie */
+        GeojsonGeometrie: {
+            /** Coordinates */
+            coordinates: unknown[];
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "Point" | "LineString" | "Polygon";
+        };
+        /** GeojsonSammlung */
+        GeojsonSammlung: {
+            /** Crs */
+            crs?: {
+                [key: string]: unknown;
+            } | null;
+            /** Features */
+            features: components["schemas"]["GeojsonFeature"][];
+            /** Properties */
+            properties: {
+                [key: string]: unknown;
+            };
+            /**
+             * Type
+             * @constant
+             */
+            type: "FeatureCollection";
+        };
+        /**
+         * HoeheDaten
+         * @description height: genau 2 Punkte; Höhenunterschied zwischen den Weltkoordinaten.
+         */
+        HoeheDaten: {
+            erfassung?: components["schemas"]["Erfassung"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "height";
+            /** Pointsources */
+            pointSources?: (components["schemas"]["Punktquelle"] | null)[] | null;
+            /**
+             * Points
+             * @description Weltkoordinaten [x, y, z] in Metern
+             */
+            points: number[][];
+        } & {
+            [key: string]: unknown;
         };
         /** ImportIn */
         ImportIn: {
@@ -1108,13 +1243,8 @@ export interface components {
         };
         /** Messung */
         Messung: {
-            /**
-             * Daten
-             * @description kind, points, ggf. areaM2, planarityM, pointSources
-             */
-            daten: {
-                [key: string]: unknown;
-            };
+            /** Daten */
+            daten: components["schemas"]["StreckeDaten"] | components["schemas"]["PolylinieDaten"] | components["schemas"]["FlaecheDaten"] | components["schemas"]["HoeheDaten"] | components["schemas"]["WinkelDaten"];
             /** Erstelltam */
             erstelltAm: number;
             /** Erstelltvon */
@@ -1168,7 +1298,10 @@ export interface components {
         };
         /** NeuIn */
         NeuIn: {
-            /** Daten */
+            /**
+             * Daten
+             * @description Je Route POI-Daten oder Messdaten. Messungen: kind und points (Weltkoordinaten [x, y, z] in Metern); distance: genau 2 Punkte; polyline: 2 bis 1000 Punkte; area: 3 bis 1000 Punkte; height: genau 2 Punkte; angle: genau 3 Punkte, Scheitel ist der mittlere. Prüfung durch inhalte.messung_pruefen.
+             */
             daten: {
                 [key: string]: unknown;
             };
@@ -1220,6 +1353,7 @@ export interface components {
         PoiDaten: {
             /** Category */
             category: string;
+            erfassung?: components["schemas"]["Erfassung"] | null;
             /** Note */
             note: string;
             /**
@@ -1237,6 +1371,27 @@ export interface components {
         PoiListe: {
             /** Pois */
             pois: components["schemas"]["Poi"][];
+        };
+        /**
+         * PolylinieDaten
+         * @description polyline: 2 bis 1000 Punkte; offene Folge von Weltkoordinaten.
+         */
+        PolylinieDaten: {
+            erfassung?: components["schemas"]["Erfassung"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "polyline";
+            /** Pointsources */
+            pointSources?: (components["schemas"]["Punktquelle"] | null)[] | null;
+            /**
+             * Points
+             * @description Weltkoordinaten [x, y, z] in Metern
+             */
+            points: number[][];
+        } & {
+            [key: string]: unknown;
         };
         /**
          * Projekt
@@ -1503,6 +1658,27 @@ export interface components {
             version: number;
             zustaendig: components["schemas"]["Zustaendig"] | null;
         };
+        /**
+         * StreckeDaten
+         * @description distance: genau 2 Punkte; Strecke zwischen den Weltkoordinaten.
+         */
+        StreckeDaten: {
+            erfassung?: components["schemas"]["Erfassung"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "distance";
+            /** Pointsources */
+            pointSources?: (components["schemas"]["Punktquelle"] | null)[] | null;
+            /**
+             * Points
+             * @description Weltkoordinaten [x, y, z] in Metern
+             */
+            points: number[][];
+        } & {
+            [key: string]: unknown;
+        };
         /** UploadIn */
         UploadIn: {
             /** Dateien */
@@ -1512,6 +1688,27 @@ export interface components {
         Version: {
             /** Version */
             version: string;
+        };
+        /**
+         * WinkelDaten
+         * @description angle: genau 3 Punkte, Scheitel ist der mittlere; Innenwinkel in Grad (0 bis 180).
+         */
+        WinkelDaten: {
+            erfassung?: components["schemas"]["Erfassung"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "angle";
+            /** Pointsources */
+            pointSources?: (components["schemas"]["Punktquelle"] | null)[] | null;
+            /**
+             * Points
+             * @description Weltkoordinaten [x, y, z] in Metern
+             */
+            points: number[][];
+        } & {
+            [key: string]: unknown;
         };
         /** Zustaendig */
         Zustaendig: {
@@ -2197,6 +2394,37 @@ export interface operations {
                 };
                 content: {
                     "text/csv": string;
+                };
+            };
+            /** @description Fehler */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fehler"];
+                };
+            };
+        };
+    };
+    export_geojson_api_v1_projekte__pid__export_geojson_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/geo+json": components["schemas"]["GeojsonSammlung"];
                 };
             };
             /** @description Fehler */

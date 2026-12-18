@@ -1,10 +1,11 @@
+import { beobachteStartEbenen, messhaken, type ErsterEindruck } from './ersterEindruck';
+import type { Modus } from './platform';
+import type { Project } from './manifest';
+import { MESSART_LISTE } from './messarten';
 import './spleenStart';
 import { freieSpanne } from './freiraum';
-import { createSplatLayer } from './splatLayer';
 import type { SplatHandle } from './splatLayer';
-import { createMeshLayer } from './meshLayer';
 import type { MeshLayerHandle } from './meshLayer';
-import { createTilesLayer } from './tilesLayer';
 import type { TilesLayerHandle } from './tilesLayer';
 import { TilesetFehler } from './tilesMath';
 import { KachelPickSource } from './tilesPick';
@@ -23,7 +24,7 @@ import './styles/bedienung.css';
 import './styles/begehen.css';
 import './styles/fadenkreuz.css';
 import './styles/befund.css';
-import { loadManifest, resolveUrl } from './manifest';
+import { resolveUrl } from './manifest';
 import { probeRange } from './rangeProbe';
 import { createViewer } from './viewer';
 import { addFensterControls, addKlassenControls, addPanoramaControls, addPoiControls, buildUi } from './ui';
@@ -40,7 +41,7 @@ import { attachMeasureList } from './measureList';
 import type { MeasureList } from './measureList';
 import { createToolbar } from './toolbar';
 import { anschlagMoeglich, oeffneAnschlag, trifftAnschlag } from './anschlag';
-import { erkenneModus, gastFetch, gastHinweisText, starteDebug, zeigeGastHinweis, zeigeZurueck } from './platform';
+import { gastHinweisText, starteDebug, zeigeGastHinweis, zeigeZurueck } from './platform';
 import { debugAn, setzeDebug, viewerVersion } from './debug';
 import { GERAET, QUALITAET } from './geraet';
 import { maximalWarnung } from './qualitaet';
@@ -94,13 +95,12 @@ import { zoomStoppAnbinden } from './zoomStopp';
 import { createRayPicker } from './rayPick';
 import { scanFilterFor, scanFilterHint } from './scanFilter';
 import type { ScanFilter } from './scanFilter';
-import { PoiStore, RUECKMELDUNG } from './poiStore';
+import { POI_CATEGORIES, PoiStore, RUECKMELDUNG } from './poiStore';
 import { attachPois } from './pois';
 import type { PoiPanel } from './pois';
 import { createLayerRegistry, initialVisibility, layerForKey, lyParam, visibleBounds } from './layers';
 import type { LayerRegistry } from './layers';
 import { attachLayersPanel } from './layersPanel';
-import { standardPaketPfad } from './standardpaket';
 import { createRueckfrage } from './rueckfrage';
 import { FORMULAR_OFFEN } from './zielpunkt';
 import type { Rueckfrage, Wahl } from './zielpunkt';
@@ -125,7 +125,7 @@ import './styles/zeigen.css';
 const HASH_THROTTLE_MS = 300;
 /** Ebene je Aktion: „Einzeltasten aus“ schaltet nur die Ebene „global“ ab, die Begehen-Tasten wirken weiter. */
 /** Werkzeugwechsel im Begehen: Reihenfolge der Werkzeugleiste. */
-const WERKZEUG_REIHENFOLGE: readonly ToolId[] = ['navigate', 'distance', 'polyline', 'area', 'height', 'poi'];
+const WERKZEUG_REIHENFOLGE: readonly ToolId[] = ['navigate', ...MESSART_LISTE, 'poi'];
 /** Werkzeug der Leiste → Messart (Navigieren und POI anlegen messen nicht). */
 const KIND_OF: Record<ToolId, MeasureKind | null> = {
   navigate: null,
@@ -133,6 +133,7 @@ const KIND_OF: Record<ToolId, MeasureKind | null> = {
   polyline: 'polyline',
   area: 'area',
   height: 'height',
+  angle: 'angle',
   poi: null,
 };
 
@@ -151,11 +152,19 @@ const say = (t: string): void => meldungen.setze(t);
 /** Vorübergehende Meldung; danach wieder die Grundzeile. */
 const notify = (t: string): void => meldungen.kurz(t);
 
-async function start(): Promise<void> {
-  // Viewer-Naht zur Plattform (platform.ts): einmalig erkennen, ob ein Plattform-Server
-  // dahinter läuft. Ohne Paket dorthin weiterleiten statt ihn im Einzelmodus zu erraten.
-  const modus = await erkenneModus();
-  if (modus.art === 'weiterleiten') { location.replace(modus.ziel); return; }
+export async function start(o: Parameters<typeof startViewer>[0]): Promise<void> {
+  try {
+    await startViewer(o);
+  } catch (e) {
+    o.eindruck.ausblenden();
+    throw e;
+  }
+  o.eindruck.startAbgeschlossen();
+}
+
+async function startViewer({ modus, base, p, eindruck }: {
+  modus: Exclude<Modus, { art: 'weiterleiten' }>; base: string; p: Project; eindruck: ErsterEindruck;
+}): Promise<void> {
   // Debug-Overlay (Leistungsanzeige) in Einzel- und Plattformmodus, wenn debugAn(); der Schalter im
   // Einstellungsdialog baut es ab und wieder auf.
   let leistungAn = debugAn();
@@ -170,29 +179,51 @@ async function start(): Promise<void> {
   const zeigen = schlank(profil);
   document.body.dataset.profil = profil;
   if (zeigen) document.body.classList.add('sv-zeigen');
-  const pkg = new URLSearchParams(location.search).get('p') ?? (modus.art === 'einzeln' ? standardPaketPfad(import.meta.env.VITE_STANDARDPAKET) : '');
-  const base = new URL(pkg, location.href).toString();
-  say('Lade Projekt …');
-  // Fehlerpfade (kein Paket, HTML statt JSON, Server weg, ungültiges Manifest) mit klarer Meldung (I3).
-  const p = await loadManifest(base, gast ? gastFetch() : undefined);
+  // Ebenencode parallel zu COPC-Kopf/Hierarchie laden, nicht erst nach dem fertigen Viewer.
+  // Ablehnungen sofort behandeln; die jeweilige Ebenenbehandlung meldet sie später lokal.
+  const vorladen = <T>(abruf: Promise<T>): Promise<T> => {
+    void abruf.catch(() => undefined);
+    return abruf;
+  };
+  const meshCode = p.meshes.length ? vorladen(import('./meshLayer')) : null;
+  const tilesCode = p.tiles.length ? vorladen(import('./tilesLayer')) : null;
+  const splatCode = p.splats.length ? vorladen(import('./splatLayer')) : null;
+  // Kleine Metadaten ebenfalls vor den Punkt-/Mesh-Abrufen starten. Die vorhandenen
+  // Fehler- und Rechteprüfungen bleiben an ihren Verwendungsstellen.
+  const stationStart = vorladen(loadStations(base, p));
+  const imagesStart = p.images ? vorladen(loadImages(base, p.images)) : null;
+  const paketPoisStart = gast ? undefined : vorladen(fetch(resolveUrl(base, 'pois.json')));
   const cloud = p.cloud;
   let cloudSize = 0;
   if (cloud) {
     const probe = await probeRange(resolveUrl(base, cloud.url));
-    if (!probe.ok) { say(`Punktwolke kann nicht gestreamt werden: ${probe.reason}`); return; }
+    if (!probe.ok) { eindruck.abbrechen(); say(`Punktwolke kann nicht gestreamt werden: ${probe.reason}`); return; }
     cloudSize = probe.size;
   }
   const bounds = visibleBounds(p, () => true);
-  if (!bounds) { say('Paket enthält keine darstellbare räumliche Ebene.'); return; }
-  const startLayers = decodeHash(location.hash, p.originWorld).ly ?? p.initialView.layers;
+  if (!bounds) { eindruck.abbrechen(); say('Paket enthält keine darstellbare räumliche Ebene.'); return; }
+  const initial = decodeHash(location.hash, p.originWorld);
+  const startLayers = initial.ly ?? p.initialView.layers;
   // Startsichtbarkeit je Ebene: ausgeblendete Ebenen laden beim Start nur das Nötigste (Meshes die Vorschau, Kacheln
   // tileset.json für die Vertragsprüfung, keine Kachel). Die Punktwolke lädt beim Anmelden Kopf, Hierarchie und
   // Wurzelknoten (Giro3D COPCSource), danach nichts.
   const startSicht = initialVisibility(p.layers, startLayers);
-  const v = await createViewer(document.getElementById('view') as HTMLDivElement, p, cloud, base, cloudSize);
+  const v = await createViewer(document.getElementById('view') as HTMLDivElement, p, cloud, base, cloudSize, eindruck.erstesBild);
+  messhaken(window as Window & { __scanview?: object }, { viewer: v, manifest: p });
   if (cloud && v.cloud && startSicht[cloud.id] === false) {
     v.cloud.visible = false; v.cloud.frozen = true;
   }
+  // Grenzen kommen aus dem Manifest, nicht aus vollständig geladenen Knoten. Die Gast-/Hashpose
+  // gilt vor dem ersten Bild; späteres Laden darf eine schon bediente Kamera nicht zurücksetzen.
+  if (!p.initialViewDeclared) v.frameAll(visibleBounds(p, (id) => startSicht[id] !== false));
+  const initialPoseAngewandt = !initial.st && !!initial.cam && !!initial.tgt;
+  if (initialPoseAngewandt) {
+    v.instance.view.camera.position.set(...initial.cam!);
+    v.controls.target.set(...initial.tgt!);
+    v.controls.update();
+    v.instance.notifyChange(v.instance.view.camera);
+  }
+  if (cloud && (initial.kx || initial.ec)) v.setPunktfilter(filterVonLink(initial, cloud));
   const meshHandles: MeshLayerHandle[] = [];
   const meshMessages: string[] = [];
   let meshReady = false;
@@ -216,14 +247,16 @@ async function start(): Promise<void> {
   const failedMeshes = new Set<string>();
   // Splat-Ebenen zuerst anstoßen: Spark-Import, RAD-Metadaten und erster Chunk laufen neben den Mesh-Vorschauen und
   // dem Tileset, statt auf beide zu warten. Meldungen puffert meshNotify bis meshReady.
-  const splatsStart = Promise.allSettled(p.splats.map((layer) => createSplatLayer({
-    instance: v.instance, layer, originWorld: p.originWorld, pkgBase: base, notify: meshNotify,
+  const splatsStart = Promise.allSettled(p.splats.map(async (layer) => (await splatCode)!.createSplatLayer({
+    instance: v.instance, layer, originWorld: p.originWorld, pkgBase: base, notify: meshNotify, erstesBild: eindruck.erstesBild,
+    sichtbar: startSicht[layer.id] !== false,
+    xrVersuch: new URLSearchParams(location.search).get('xr') === '1',
     loading: (active) => splatLoading(layer.id, active), fortschritt: (text) => splatFortschritt(layer.id, text),
   })));
-  // Alle Vorschauen parallel; jede hat ein eigenes Zeitlimit (meshLayer.PREVIEW_TIMEOUT_MS), der Start
-  // wartet also höchstens so lange wie die langsamste Vorschau, nie unbegrenzt.
-  const geladen = await Promise.allSettled(p.meshes.map((mesh) => createMeshLayer({ instance: v.instance, layer: mesh,
-    originWorld: p.originWorld, pkgBase: base, wasmBase: `${import.meta.env.BASE_URL}wasm/`, notify: meshNotify, sichtbar: startSicht[mesh.id] !== false })));
+  // Nur Modul und Bediengriffe abwarten. Die GLB-Vorschauen laden im Hintergrund;
+  // Messen, Sonne und Zoom lesen ihren aktuellen Zustand und folgen onChange.
+  const geladen = await Promise.allSettled(p.meshes.map(async (mesh) => (await meshCode)!.createMeshLayer({ instance: v.instance, layer: mesh,
+    originWorld: p.originWorld, pkgBase: base, wasmBase: `${import.meta.env.BASE_URL}wasm/`, notify: meshNotify, erstesBild: eindruck.erstesBild, sichtbar: startSicht[mesh.id] !== false })));
   geladen.forEach((r, i) => {
     const mesh = p.meshes[i]!;
     if (r.status === 'fulfilled') meshHandles.push(r.value);
@@ -232,8 +265,8 @@ async function start(): Promise<void> {
   // Gekachelte Meshes (3D Tiles): Ebene mit Blattabruf zum Messen (tilesLayer.ts, tilesPick.ts). Ein Vertragsfehler
   // (CRS, Lage, Hierarchie) sperrt nur diese Ebene und sagt warum.
   const tilesHandles: TilesLayerHandle[] = [];
-  const tilesGeladen = await Promise.allSettled(p.tiles.map((layer) => createTilesLayer({ instance: v.instance, layer, frameWkt: p.crs.wkt,
-    pkgBase: base, wasmBase: `${import.meta.env.BASE_URL}wasm/`, notify: meshNotify, sichtbar: startSicht[layer.id] !== false })));
+  const tilesGeladen = await Promise.allSettled(p.tiles.map(async (layer) => (await tilesCode)!.createTilesLayer({ instance: v.instance, layer, frameWkt: p.crs.wkt,
+    pkgBase: base, wasmBase: `${import.meta.env.BASE_URL}wasm/`, notify: meshNotify, erstesBild: eindruck.erstesBild, sichtbar: startSicht[layer.id] !== false })));
   tilesGeladen.forEach((r, i) => {
     const layer = p.tiles[i]!;
     if (r.status === 'fulfilled') tilesHandles.push(r.value);
@@ -276,28 +309,25 @@ async function start(): Promise<void> {
   // Deep-Link: Kamera/Standpunkt + Messungen aus dem URL-Hash übernehmen, relativ zu originWorld
   // (st hat Vorrang vor cam/tgt — siehe Verdrahtung nach attachPanorama unten).
   const store = new MeasureStore();
-  const initial = decodeHash(location.hash, p.originWorld);
   let vorschlaegeSichtbar = initial.kv !== false;
   // Befund aus dem Link getrennt gelesen: eine kaputte Pose verwirft initial ganz, den Befund nicht. Jetzt, bevor
   // das erste gedrosselte Schreiben die Adresszeile ersetzt.
   const befundImHash = decodeBefund(location.hash);
-  // Klassen-/Echofilter aus dem Link (F30) sofort, damit die ersten Knoten schon gefiltert dekodiert werden;
-  // nur, was das Paket hergibt (filterVonLink).
-  if (cloud && (initial.kx || initial.ec)) v.setPunktfilter(filterVonLink(initial, cloud));
   // Reihenfolge wie beim Anlegen (o=); ohne o= erst die Strecken (m=), dann g=.
   const hashM = [...(initial.m ?? [])];
   const hashG = [...(initial.g ?? [])];
   const order: OrderKind[] = initial.order ?? [...hashM.map((): OrderKind => 'distance'), ...hashG.map((x) => x.kind)];
   let dropped = 0;
-  for (const k of order) {
+  for (const [index, k] of order.entries()) {
+    const vr = initial.vr?.[index];
     if (k === 'distance') {
       const [a, b] = hashM.shift()!;
-      store.add(a, b);
+      store.addGeometry('distance', vr?.points ?? [a, b], vr?.pointSources, vr?.erfassung);
       continue;
     }
     const x = hashG.shift()!;
     try {
-      store.addGeometry(x.kind, x.points);
+      store.addGeometry(x.kind, vr?.points ?? x.points, vr?.pointSources, vr?.erfassung);
     } catch {
       dropped++;
     }
@@ -316,7 +346,7 @@ async function start(): Promise<void> {
   let hashTimer: ReturnType<typeof setTimeout> | undefined;
   // Strecken weiter in m= (alte Links), übrige Arten in g=, Anlegereihenfolge in o= (hash.ts).
   // Plattformmodus: nur nicht am Server gebundene Messungen (hashGeometrie.ts, Final-Fix C/D).
-  const geometryState = (): Pick<ViewState, 'm' | 'g' | 'order'> => hashGeometrie(store.list(), plattform?.messungImLink);
+  const geometryState = (): Pick<ViewState, 'm' | 'g' | 'order' | 'vr'> => hashGeometrie(store.list(), plattform?.messungImLink);
   // Befundlink (b/rev) in der Adresszeile: nur solange die Empfängeransicht einen Befund zeigt, liefert
   // `befund.imLink` dessen ID und Revision. In der Werkzeugansicht ist die Adresszeile kein Befundlink —
   // ein mitgebrachtes b/rev fällt beim ersten gedrosselten Schreiben weg, damit Neuladen mit Auswahl
@@ -586,7 +616,10 @@ async function start(): Promise<void> {
     anfangs: initial.ko ?? false,
   });
   toolbar.onSnapChange((on) => notify(on ? 'Kanten einrasten an' : 'Kanten einrasten aus'));
+  const poiSpeicher = new PoiStore(p.projectId);
   list = attachMeasureList({
+    pois: () => poiSpeicher.list(),
+    geojsonUrl: plattform?.geojsonUrl,
     root: document.getElementById('measure-panel')!,
     pruefen: plattform?.messungPruefen,
     store,
@@ -741,7 +774,7 @@ async function start(): Promise<void> {
   // Standpunkte. Ein Ladefehler lässt die Punktwolke bedienbar: Hinweis statt Abbruch.
   let stationSet: StationSet = { schemaVersion: 2, stations: [] };
   try {
-    stationSet = await loadStations(base, p);
+    stationSet = await stationStart;
     // Server-Tor (F20): ohne Freigabe für diese Rolle keine Panoramabilder anfragen.
     if (plattform && !plattform.panoramenSichtbar) stationSet = ohnePanoramen(stationSet);
   } catch (e) {
@@ -756,7 +789,7 @@ async function start(): Promise<void> {
   let imageSet: ImageSet | null = null;
   if (p.images) {
     try {
-      imageSet = await loadImages(base, p.images);
+      imageSet = await imagesStart;
     } catch (e) {
       msg.dataset.base = [msg.dataset.base, e instanceof Error ? e.message : String(e)].filter(Boolean).join(' · ');
       say(msg.dataset.base);
@@ -787,8 +820,8 @@ async function start(): Promise<void> {
   attachLayersPanel(layersHost, reg, plattform?.rechte.alleAendern ? { an: vorschlaegeSichtbar, aendern: an => { vorschlaegeSichtbar = an; currentPois?.refresh(); tool.sync(); list?.refresh(); scheduleHashUpdate(); } } : undefined);
   // Unter der Ebenenliste statt in der oberen Leiste (Andre 07.10.: nahm dort zu viel Platz ein).
   if (p.meshes.length || p.tiles.length) attachPickPreference(layersHost, pickPreference, (value) => { pickPreference = value; });
-  if (!p.initialViewDeclared) v.frameAll(visibleBounds(p, reg.isVisible));
   reg.onChange(scheduleHashUpdate);
+  beobachteStartEbenen(reg, eindruck);
 
   let activeStation: string | null = null;
   const systemReduziert = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -1018,13 +1051,14 @@ async function start(): Promise<void> {
     v,
     pkgBase: base,
     m: p,
-    store: new PoiStore(p.projectId),
+    store: poiSpeicher,
     picker,
     pano,
     stations,
     notify,
     hiddenCloudMessage,
     paketPois: !gast,
+    paketAntwort: paketPoisStart,
     persistenz: plattform?.poiPersistenz,
     vorschlaegeSichtbar: () => vorschlaegeSichtbar,
     kategorieFest: plattform?.rechte.nurRueckmeldung ? RUECKMELDUNG : undefined,
@@ -1124,7 +1158,7 @@ async function start(): Promise<void> {
     v.instance.notifyChange(v.instance.view.camera);
     return true;
   };
-  const poseAngewandt = wendePoseAn(initial);
+  const poseAngewandt = initialPoseAngewandt || wendePoseAn(initial);
   // Lokaler Befundentwurf (je Konto und Projekt; Plattform ohne Konto-ID: keiner) — Angebot vor dem Befundlink.
   const bestaetigt = plattform?.rechte.poisAnlegen ? plattform.poiPersistenz.bestaetigt : undefined;
   void attachEntwurfSteuerung({
@@ -1438,7 +1472,8 @@ async function start(): Promise<void> {
     fps.frames++;
     if (fps.samples.length > 2000) fps.samples.shift();
   });
-  (window as unknown as { __scanview: unknown }).__scanview = {
+  messhaken(window as Window & { __scanview?: object }, {
+    ersterEindruck: eindruck.marken,
     viewer: v,
     get meshes() { return meshHandles.map((h) => ({ id: h.id, stage: h.stage, failure: h.failure, textur: h.textur, bytes: h.bytes,
       worldBox: h.worldBox, visible: h.visible, clippingPlaneCounts: h.clippingPlaneCounts,
@@ -1478,7 +1513,26 @@ async function start(): Promise<void> {
     befund: befundSteuerung,
     empfang,
     koordinaten: koZeile,
-  };
+  });
+  if (new URLSearchParams(location.search).get('xr') === '1') {
+    void import('./xr').then(({ installiereXr }) => installiereXr({ v, walk, pano, durch, pad: padSt, sonne, melde: notify,
+      messen: {
+        store, kategorien: plattform?.rechte.nurRueckmeldung ? [RUECKMELDUNG] : plattform?.kategorien ?? POI_CATEGORIES,
+        poi: d => pois.anlegen(d),
+        geaendert: () => { tool.sync(); scheduleHashUpdate(); list?.refresh(); messwerteGeaendert(); plattform?.messungenGeaendert(); },
+        vorbereiten: () => { tool.cancelDrawing(); for (const h of meshHandles) if (h.visible && !h.planmodell) h.requestFull(); },
+        messNetze: () => meshHandles.filter(h => !h.planmodell).flatMap(h => [...h.occluderMeshes]),
+        kacheln: () => tilesHandles,
+        meshQuelle: mesh => {
+          const h = meshHandles.find(h => !h.planmodell && h.visible && h.stage === 'full' && h.pickMeshes.includes(mesh));
+          return h ? { source: 'mesh', layerId: h.id } : null;
+        },
+        wolkenQuelle: () => cloud && cloud.provenance?.kind !== 'design' ? { source: 'pointcloud', layerId: cloud.id } : null,
+      },
+      betrachten: { stationen: stations, ebenen: reg!, paketBasis: base, mitte: () => v.controls.target.clone() },
+      meshes: () => [...meshHandles, ...tilesHandles].flatMap((h) => [...h.occluderMeshes]),
+      erlaubt: (punkt) => pointAllowed(clip.getState(), punkt.toArray()),
+    }))
+      .catch((e: unknown) => notify(`VR nicht verfügbar: ${e instanceof Error ? e.message : String(e)}`));
+  }
 }
-
-start().catch((e: unknown) => say(e instanceof Error ? e.message : String(e)));

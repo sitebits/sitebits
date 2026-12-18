@@ -178,7 +178,7 @@ handle /ansicht {
 	header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
 	# Fenster-Effekt (F32): Webcam nur hier und nur für die eigene Herkunft; der Browser fragt trotzdem
 	# jedes Mal nach, das Bild bleibt im Browser. Wirkt nur mit `?Permissions-Policy` im äußeren Block.
-	header Permissions-Policy "geolocation=(), microphone=(), camera=(self)"
+	header Permissions-Policy "geolocation=(), microphone=(), camera=(self), xr-spatial-tracking=(self)"
 	file_server
 }
 

@@ -42,6 +42,7 @@ export const einstellungenLink = (p: Projekt): HTMLAnchorElement =>
 
 export const exportLinks = (p: Projekt): HTMLAnchorElement[] => [
   link('Export CSV', `${projektPfad(p.id)}/export.csv`, true),
+  link('Export GeoJSON', `${projektPfad(p.id)}/export.geojson`, true),
   link('Export JSON', `${projektPfad(p.id)}/export.json`, true),
   link('Mängelliste XLSX', `${projektPfad(p.id)}/maengelliste.xlsx`, true),
   link('Mängelliste drucken', `/maengelliste?p=${encodeURIComponent(p.id)}`),

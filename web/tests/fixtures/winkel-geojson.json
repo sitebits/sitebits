@@ -1,0 +1,246 @@
+{
+  "winkel": [
+    {
+      "name": "recht",
+      "punkte": [
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          1,
+          0
+        ]
+      ],
+      "grad": 90,
+      "neigungen": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "gestreckt",
+      "punkte": [
+        [
+          -1,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          0
+        ]
+      ],
+      "grad": 180,
+      "neigungen": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "spitz in 3D",
+      "punkte": [
+        [
+          1,
+          0,
+          1
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          1,
+          1
+        ]
+      ],
+      "grad": 60,
+      "neigungen": [
+        45,
+        45
+      ]
+    },
+    {
+      "name": "nach unten",
+      "punkte": [
+        [
+          1,
+          0,
+          -1
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          1
+        ]
+      ],
+      "grad": 135,
+      "neigungen": [
+        -45,
+        90
+      ]
+    },
+    {
+      "name": "UTM",
+      "punkte": [
+        [
+          370000.125,
+          5800000.125,
+          43.125
+        ],
+        [
+          370000.125,
+          5800000.125,
+          42.125
+        ],
+        [
+          370001.125,
+          5800000.125,
+          42.125
+        ]
+      ],
+      "grad": 90,
+      "neigungen": [
+        90,
+        0
+      ]
+    },
+    {
+      "name": "null Grad",
+      "punkte": [
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          2,
+          0,
+          0
+        ]
+      ],
+      "grad": 0,
+      "neigungen": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "UTM Millimeter",
+      "punkte": [
+        [
+          370000.130456,
+          5800000.654321,
+          42.5
+        ],
+        [
+          370000.123456,
+          5800000.654321,
+          42.5
+        ],
+        [
+          370000.123456,
+          5800000.665321,
+          42.5
+        ]
+      ],
+      "grad": 90,
+      "neigungen": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "MIN_EDGE Grenze",
+      "punkte": [
+        [
+          0.0001,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0.0001,
+          0
+        ]
+      ],
+      "grad": 90,
+      "neigungen": [
+        0,
+        0
+      ]
+    }
+  ],
+  "crs": [
+    {
+      "wkt": "EPSG:25833",
+      "epsg": "25833"
+    },
+    {
+      "wkt": "PROJCS[\"UTM\",GEOGCS[\"ETRS\",AUTHORITY[\"EPSG\",\"4258\"]],AUTHORITY[\"EPSG\",\"25833\"]]",
+      "epsg": "25833"
+    },
+    {
+      "wkt": "PROJCRS[\"UTM\",BASEGEOGCRS[\"ETRS\",ID[\"EPSG\",4258]],ID[\"EPSG\",25832]]",
+      "epsg": "25832"
+    },
+    {
+      "wkt": "PROJCS[\"Ohne ID\",GEOGCS[\"ETRS\",AUTHORITY[\"EPSG\",\"4258\"]]]",
+      "epsg": null
+    },
+    {
+      "wkt": "LOCAL_CS[\"Lokal\"]",
+      "epsg": null
+    },
+    {
+      "wkt": "",
+      "epsg": null
+    }
+  ],
+  "hinweise": {
+    "erfassung": {
+      "art": "vr",
+      "massstab": 1,
+      "zeigeunsicherheitM": [
+        0.001,
+        0.002,
+        0.003
+      ]
+    },
+    "erwartet": [
+      "in VR gemessen ± 3,0 mm (Zeigeunsicherheit) · 1:1",
+      "Modellmaß — Maßstab nicht belegt (Quelle: Längenmaß)",
+      "Modelloberfläche (teils interpoliert)"
+    ]
+  }
+}

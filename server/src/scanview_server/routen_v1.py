@@ -64,7 +64,8 @@ _SICHERHEIT = {
 }
 
 
-@router.get("/openapi.json", include_in_schema=False)
+@router.get("/openapi.json", include_in_schema=False,
+             openapi_extra={"x-stabilitaet": "stabil"})
 def openapi(request: Request, conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     n = angemeldet(request, conn)
     schema: dict[str, Any] = request.app.openapi()
@@ -86,7 +87,8 @@ def openapi(request: Request, conn: sqlite3.Connection = Depends(db)) -> JSONRes
     )
 
 
-@router.get("/version", summary="Produktversion (nur angemeldet)", responses=antwort(Version))
+@router.get("/version", summary="Produktversion (nur angemeldet)", responses=antwort(Version),
+             openapi_extra={"x-stabilitaet": "stabil"})
 def version(request: Request, conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     """Version des installierten Pakets `scanview-server`, wie alle API-Routen nur für
     Angemeldete (401 sonst). Das ausgelieferte Web-Bundle trägt die Version ohnehin für die
@@ -101,7 +103,8 @@ def _karte(conn: sqlite3.Connection, z: Zugriff, meta: sqlite3.Row | None) -> di
 
 
 @router.get("/projekte/{pid}", summary="Ein Projekt: Karte, eigene Rolle, Metadaten-Version",
-            responses=antwort(Projekt))
+            responses=antwort(Projekt),
+             openapi_extra={"x-stabilitaet": "stabil"})
 def projekt_lesen(pid: str, request: Request,
                   conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     z = projekt(request, conn, pid)
@@ -119,7 +122,8 @@ def projekt_lesen(pid: str, request: Request,
     return JSONResponse(karte)
 
 
-@router.get("/projekte/{pid}/paket", summary="Paketinhalt: Ebenen, Koordinaten, Höhe, Klassen")
+@router.get("/projekte/{pid}/paket", summary="Paketinhalt: Ebenen, Koordinaten, Höhe, Klassen",
+             openapi_extra={"x-stabilitaet": "stabil"})
 def paket_lesen(pid: str, request: Request, conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     """Paketinhalt für Agenten. Fotos-Ebene nur, wenn die Rolle die Fotos laden dürfte.
 
@@ -142,7 +146,8 @@ def paket_lesen(pid: str, request: Request, conn: sqlite3.Connection = Depends(d
 
 @router.patch("/projekte/{pid}", dependencies=[Depends(csrf)],
               summary="Titel/Beschreibung ändern (Bearbeiter; version = zuletzt gelesene)",
-              responses=antwort(ProjektBasis))
+              responses=antwort(ProjektBasis),
+             openapi_extra={"x-stabilitaet": "stabil"})
 def projekt_aendern(pid: str, body: MetaIn, request: Request,
                     conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     z = projekt(request, conn, pid, mindestens="bearbeiter")

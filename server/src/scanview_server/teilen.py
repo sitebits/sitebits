@@ -10,7 +10,10 @@ Ein Gast ist keine Rolle: `zugriff.projekt()` kennt ihn nicht (alle /api/v1-Wege
 `/api/authz` lässt ihn nur an die Dateien der Positivliste (`gast_paket`) und nur im Projekt des
 Links. Die Positivliste entsteht exakt aus `pointcloud`, `mesh` und `mesh-tiles` (glTF-Verweise
 rekursiv aufgelöst), `splats` (spz/ply: die eine Datei; rad: Kopfdatei plus die `.radc`-Chunks, die
-ihr Kopf nennt) plus der Draufsicht — keine Präfixe, keine Verzeichnislisten. Eine Wolke ist nicht
+ihr Kopf nennt) plus der Draufsicht und der optionalen regulären Datei `vorschau.webp` — keine
+Präfixe, keine Verzeichnislisten. Diese Betreiberansicht wird Gästen gezeigt. Der Betreiber ist
+verantwortlich, dass sie keine sonst für Gäste verborgenen Panorama-, Foto- oder Ortho-Inhalte
+zeigt; der Bildinhalt wird nicht automatisch geprüft. Eine Wolke ist nicht
 nötig: Ein reines Mesh- oder Splat-Paket hat eine Gast-Ansicht; ohne jede zulässige Ebene gibt es
 keine (`gast_paket` → None). Ein Verweis, der das Paket verlässt oder kodiert ist, und ein kaputter
 RAD-Kopf nehmen die ganze Ebene aus der Gast-Ansicht (fail closed). Von jeder Ebene und von der
@@ -35,7 +38,7 @@ from typing import Any, Literal, get_args
 
 from . import freigabe, protokoll
 from .db import transaktion
-from .katalog import MAX_PROJECT_JSON
+from .katalog import MAX_PROJECT_JSON, VORSCHAU
 from .tokens import hash_token, new_token
 
 log = logging.getLogger("scanview.teilen")
@@ -637,21 +640,30 @@ def _bauen(paket: Path) -> GastPaket | None:
     if tv is not None and ziel is not None:
         manifest["topview"] = tv
         dateien.add(ziel)
+    # Optionales Sofortbild wie auf der Projektkarte; nur der feste Paketname, nie ein Symlink.
+    if _ohne_symlink(paket, VORSCHAU):
+        dateien.add(VORSCHAU)
     return GastPaket(manifest=manifest, dateien=frozenset(dateien))
 
 
-_cache: dict[Path, tuple[tuple[int, int], GastPaket | None]] = {}
+_Paketstand = tuple[int, int, tuple[int, int, int] | None]
+_cache: dict[Path, tuple[_Paketstand, GastPaket | None]] = {}
 _sperre = threading.Lock()
 
 
 def gast_paket(paket: Path) -> GastPaket | None:
-    """Bereinigtes Manifest und Positivliste eines Pakets; zwischengespeichert nach (mtime, Größe)
-    von project.json — ein neu eingespieltes Paket ersetzt project.json immer mit."""
+    """Bereinigtes Manifest und Positivliste: project.json nach mtime/Größe, die unabhängig
+    austauschbare vorschau.webp nach Existenz und lstat (mtime_ns, Größe, Inode)."""
     try:
         st = (paket / "project.json").stat()
     except OSError:
         return None
-    stand = (st.st_mtime_ns, st.st_size)
+    try:
+        bild = (paket / VORSCHAU).lstat()
+        vorschau = (bild.st_mtime_ns, bild.st_size, bild.st_ino)
+    except OSError:
+        vorschau = None
+    stand = (st.st_mtime_ns, st.st_size, vorschau)
     with _sperre:
         alt = _cache.get(paket)
         if alt is not None and alt[0] == stand:

@@ -145,6 +145,11 @@ csp=$(feld "$k" Content-Security-Policy)
 if [[ $n -eq 1 && $csp == *"'wasm-unsafe-eval'"* ]]; then ok "/ansicht: genau eine CSP, mit wasm-unsafe-eval"
 else nok "/ansicht CSP" "$n Header: $csp"; fi
 
+pp=$(feld "$k" Permissions-Policy)
+if [[ $pp == "geolocation=(), microphone=(), camera=(self), xr-spatial-tracking=(self)" ]]; then
+	ok "/ansicht Permissions-Policy: XR nur eigene Herkunft"
+else nok "/ansicht Permissions-Policy" "$pp"; fi
+
 cc=$(feld "$k" Cache-Control)
 [[ $cc == no-cache ]] && ok "/ansicht Cache-Control: $cc" || nok "/ansicht Cache-Control" "'$cc' (erwartet no-cache)"
 
@@ -287,7 +292,7 @@ else
 fi
 # 9h Dokumentablage (@dokument_upload, POST /api/v1/projekte/<id>/dokumente, roher Körper bis
 # 200 MiB): Grenze aus scanview.caddy (`request_body @dokument_upload { max_size … }`). Fehlt der
-# Zweig auf dem Host (Handschritt beim Update, docs/public/betrieb.md), greift die allgemeine
+# Zweig auf dem Host (bei Fremd-Caddy den Update-Diff übernehmen, docs/public/betrieb.md), greift die allgemeine
 # 1-MB-Grenze: Caddy antwortet auf 1,1 MB mit einem leeren 413. Mit DOKUMENT_LEITUNG=1 (Nutzer ist
 # Projektleitung/Admin in PROJEKT) liest der Dienst die 1,1 MB Nullbytes und lehnt sie mit 415 ab
 # (keine erlaubte Signatur, nichts wird abgelegt) — das belegt den Zweig. Grenze + 1 Byte lehnt
@@ -313,7 +318,7 @@ elif [[ ${DOKUMENT_LEITUNG:-} == 1 ]]; then
 	if [[ $s == 415 ]]; then
 		ok "Dokument 1,1 MB erreicht den Dienst → 415 (Caddy-Zweig @dokument_upload ausgerollt)"
 	elif [[ $s == 413 ]]; then
-		nok "Dokument 1,1 MB" "leeres 413 von Caddy: Zweig @dokument_upload fehlt auf dem Host (Handschritt beim Update)"
+		nok "Dokument 1,1 MB" "leeres 413 von Caddy: Zweig @dokument_upload fehlt auf dem Host (Update-Protokoll bzw. Fremd-Caddy prüfen)"
 	else
 		nok "Dokument 1,1 MB" "Status $s (erwartet 415 vom Dienst; Recht Projektleitung/Admin in PROJEKT?)"
 	fi

@@ -200,7 +200,9 @@ def _datei(u: U.Upload, nr: int) -> U.Datei:
 
 
 @router.post("/uploads", dependencies=[Depends(csrf)], status_code=201,
-             summary="Upload ankündigen (Admin): Dateiliste mit relativen Pfaden und Größen")
+             summary=("Experimentell: "
+                "Upload ankündigen (Admin): Dateiliste mit relativen Pfaden und Größen"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def upload_anlegen(body: UploadIn, request: Request, conn: sqlite3.Connection = Depends(db),
                    jc: sqlite3.Connection | None = Depends(jobs)) -> JSONResponse:
     n = _admin(request, conn)
@@ -228,10 +230,12 @@ def upload_anlegen(body: UploadIn, request: Request, conn: sqlite3.Connection = 
                            token_name=token_name(request), now=jetzt)
     try:
         U.anlegen(wurzel, uid, pfade)
-    except BaseException:
+    except BaseException as e:
         with transaktion(conn):
             U.austragen(conn, uid)
         U.entfernen(wurzel, uid)
+        if isinstance(e, U.UploadFehler):
+            raise Ungueltig(str(e)) from None
         raise
     return JSONResponse(_upload(conn, uid).als_json(), status_code=201)
 
@@ -240,7 +244,9 @@ def _frei(wurzel: Path) -> int:
     return shutil.disk_usage(wurzel).free
 
 
-@router.get("/uploads", summary="Uploads der Instanz (Admin), Quote und Belegung")
+@router.get("/uploads", summary=("Experimentell: "
+                "Uploads der Instanz (Admin), Quote und Belegung"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def uploads_auflisten(request: Request, conn: sqlite3.Connection = Depends(db),
                       jc: sqlite3.Connection | None = Depends(jobs)) -> JSONResponse:
     _admin(request, conn)
@@ -253,7 +259,9 @@ def uploads_auflisten(request: Request, conn: sqlite3.Connection = Depends(db),
                          "stueckBytes": U.STUECK})
 
 
-@router.get("/uploads/{uid}", summary="Ein Upload: Dateien, Stand, Prüfsummen")
+@router.get("/uploads/{uid}", summary=("Experimentell: "
+                "Ein Upload: Dateien, Stand, Prüfsummen"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def upload_lesen(uid: str, request: Request,
                  conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     _admin(request, conn)
@@ -261,8 +269,10 @@ def upload_lesen(uid: str, request: Request,
 
 
 @router.head("/uploads/{uid}/dateien/{nr}", status_code=204,
-             summary="Stand einer Datei (Header Upload-Offset) zum Fortsetzen",
-             responses=FEHLER_OHNE_KOERPER)
+             summary=("Experimentell: "
+                "Stand einer Datei (Header Upload-Offset) zum Fortsetzen"),
+             responses=FEHLER_OHNE_KOERPER,
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def stand(uid: str, nr: int, request: Request, conn: sqlite3.Connection = Depends(db),
           ) -> Response:
     _admin(request, conn)
@@ -305,7 +315,9 @@ def _put_eintragen(request: Request, uid: str, d: U.Datei, a: int, laenge: int) 
 
 
 @router.put("/uploads/{uid}/dateien/{nr}", dependencies=[Depends(csrf)],
-            summary="Ein Stück schreiben (Content-Range, Content-Digest sha-256)")
+            summary=("Experimentell: "
+                "Ein Stück schreiben (Content-Range, Content-Digest sha-256)"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 async def stueck(uid: str, nr: int, request: Request) -> JSONResponse:
     d, a, laenge, digest = await run_in_threadpool(_put_vorbereiten, request, uid, nr)
     wurzel, _ = _an(request)
@@ -344,7 +356,9 @@ async def stueck(uid: str, nr: int, request: Request) -> JSONResponse:
 
 
 @router.post("/uploads/{uid}/abschliessen", dependencies=[Depends(csrf)],
-             summary="Upload abschließen: SHA-256 nachrechnen, Endung und Kopfbytes prüfen")
+             summary=("Experimentell: "
+                "Upload abschließen: SHA-256 nachrechnen, Endung und Kopfbytes prüfen"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def abschliessen(uid: str, request: Request, body: AbschliessenIn | None = None,
                  conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     n = _admin(request, conn)
@@ -380,7 +394,9 @@ def abschliessen(uid: str, request: Request, body: AbschliessenIn | None = None,
 
 
 @router.delete("/uploads/{uid}", dependencies=[Depends(csrf)], status_code=204,
-               summary="Upload abbrechen bzw. löschen (räumt die Dateien weg)")
+               summary=("Experimentell: "
+                "Upload abbrechen bzw. löschen (räumt die Dateien weg)"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def upload_loeschen(uid: str, request: Request, conn: sqlite3.Connection = Depends(db),
                     jc: sqlite3.Connection | None = Depends(jobs)) -> Response:
     n = _admin(request, conn)
@@ -414,8 +430,10 @@ def _import_json(a: auftraege.Auftrag, jc: sqlite3.Connection) -> dict[str, Any]
 
 
 @router.post("/importe", dependencies=[Depends(csrf)], status_code=202,
-             summary="Neues Projekt aus einem abgeschlossenen Upload (Admin; neu_wolke, neu_mesh, "
-                     "neu_splats)")
+             summary=("Experimentell: "
+                "Neues Projekt aus einem abgeschlossenen Upload (Admin; neu_wolke, neu_mesh, "
+                     "neu_splats)"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def import_starten(body: ImportIn, request: Request, conn: sqlite3.Connection = Depends(db),
                    jc: sqlite3.Connection | None = Depends(jobs)) -> JSONResponse:
     n = _admin(request, conn)
@@ -464,7 +482,9 @@ def import_starten(body: ImportIn, request: Request, conn: sqlite3.Connection = 
                         status_code=202)
 
 
-@router.get("/importe", summary="Importaufträge der Instanz (Admin) und Zustand des Workers")
+@router.get("/importe", summary=("Experimentell: "
+                "Importaufträge der Instanz (Admin) und Zustand des Workers"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def importe_auflisten(request: Request, conn: sqlite3.Connection = Depends(db),
                       jc: sqlite3.Connection | None = Depends(jobs)) -> JSONResponse:
     _admin(request, conn)
@@ -473,7 +493,9 @@ def importe_auflisten(request: Request, conn: sqlite3.Connection = Depends(db),
                          "worker": auftraege.worker_zustand(jc)})
 
 
-@router.get("/importe/{aid}", summary="Ein Importauftrag: Status, Stufe, Fehler")
+@router.get("/importe/{aid}", summary=("Experimentell: "
+                "Ein Importauftrag: Status, Stufe, Fehler"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def import_lesen(aid: str, request: Request, conn: sqlite3.Connection = Depends(db),
                  jc: sqlite3.Connection | None = Depends(jobs)) -> JSONResponse:
     _admin(request, conn)
@@ -485,7 +507,9 @@ def import_lesen(aid: str, request: Request, conn: sqlite3.Connection = Depends(
 
 
 @router.delete("/importe/{aid}", dependencies=[Depends(csrf)], status_code=202,
-               summary="Import abbrechen (wartend sofort, laufend: der Worker stoppt den Lauf)")
+               summary=("Experimentell: "
+                "Import abbrechen (wartend sofort, laufend: der Worker stoppt den Lauf)"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def import_abbrechen(aid: str, request: Request, conn: sqlite3.Connection = Depends(db),
                      jc: sqlite3.Connection | None = Depends(jobs)) -> JSONResponse:
     n = _admin(request, conn)

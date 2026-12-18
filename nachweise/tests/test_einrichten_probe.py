@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -42,6 +43,7 @@ GROUP = ("root:x:0:\nnogroup:x:65534:\nscanview:x:990:scanview-import\ncaddy:x:9
 #: Protokollierende Stubs; `rsync` kopiert wirklich (einrichten.sh prüft danach nichts davon),
 #: `systemctl` sabotiert auf Wunsch das Update-Protokoll (P2-14).
 STUBS = {
+    "c++": "#!/bin/sh\nexit 0\n",  # Compiler nur als Vorbedingung, uv ist die Bau-Attrappe.
     "protokoll": "#!/bin/sh\nprintf '%s %s\\n' \"$(basename \"$0\")\" \"$*\" >>/tmp/aufrufe\n",
     "rsync": ("#!/bin/bash\nprintf 'rsync %s\\n' \"$*\" >>/tmp/aufrufe\n"
               "quelle=${@: -2:1}; ziel=${@: -1}\n"
@@ -193,7 +195,8 @@ for f in scanview-server.service scanview-backup.service scanview-backup.timer \
   scanview-joblaeufer.env.beispiel scanview-server.service.d/joblaeufer.conf \\
   scanview-backup.service.d/joblaeufer.conf import-bau-einschraenkungen.txt \\
   scanview-import-uebergabe scanview-import-uebergabe.service scanview-import-uebergabe.timer \\
-  scanview-server.service.d/import.conf scanview-import-worker.service.d/import.conf; do
+  scanview.caddy scanview-server.service.d/import.conf \\
+  scanview-import-worker.service.d/import.conf; do
   echo x >$R/deploy/platform/$f; done
 datenbank() {  # bestehende Installation mit Datenbank (Eigentümer scanview wie auf dem Host)
     install -d -o 990 -g 990 -m 0700 /srv/scanview/state
@@ -477,9 +480,9 @@ def test_abgebrochene_ersteinrichtung_laeuft_beim_zweiten_mal_weiter(tmp_path: P
     assert lauf.rc == 0, lauf.stderr
     assert not lauf.marker
     assert lauf.protokoll is not None
-    zeilen = lauf.protokoll.splitlines()
-    assert "ergebnis=abgebrochen" in zeilen[0]
-    assert "ergebnis=ok" in zeilen[-1] and "ersteinrichtung=fortgesetzt" in zeilen[-1]
+    zeilen = lies_updates(lauf.protokoll)
+    assert zeilen[0].ergebnis == "abgebrochen"
+    assert zeilen[-1].ergebnis == "ok" and "ersteinrichtung=fortgesetzt" in zeilen[-1].zusaetze
 
 
 @pytest.mark.parametrize("marker", [
@@ -946,6 +949,16 @@ def test_import_an_richtet_uploads_und_uebergabe_ein(tmp_path: Path,
 
 @pytest.mark.docker
 @probe_da
+def test_import_update_setzt_upload_acl_erneut(tmp_path: Path, import_konten: None) -> None:
+    # Zweiter Lauf braucht eine neue Sekunde, sonst kollidiert der Sicherungsname.
+    lauf = _probe(tmp_path, "datenbank\n" + JL_HOST + IMPORT_AN, zwischen="sleep 1.1")
+    assert lauf.erster is not None and lauf.erster["rc"] == 0, lauf.erster
+    assert lauf.rc == 0, lauf.stderr
+    assert lauf.aufrufe.count("setfacl -d -m u::rwx,g::r-x,o::--- /srv/scanview/uploads") == 2
+
+
+@pytest.mark.docker
+@probe_da
 def test_import_an_baut_pdal_umgebung_ohne_root(tmp_path: Path, import_konten: None) -> None:
     """Punktwolken (U2b): pixi baut die gelockte PDAL-Umgebung als nobody am festen Ort, danach
     gehört sie root; der Drop-in nennt sie dem Worker."""
@@ -998,19 +1011,20 @@ def test_import_pdal_umgebung_unbrauchbar_kein_worker(tmp_path: Path, import_kon
 
 
 @pytest.mark.parametrize(("vorbereitung", "meldung"), [
+    ("ohne-c++", "Paket g++ (build-essential) installieren"),
     ("ohne-pixi", "pixi fehlt im PATH"),
     ("rm $R/import/pdal-umgebung/pixi.lock", "pixi.lock bzw. quellen.json fehlt"),
     ("rm $R/import/pdal-umgebung/quellen.json", "pixi.lock bzw. quellen.json fehlt"),
     ("echo SCANVIEW_PDAL_UMGEBUNG=/tmp/x >>/etc/scanview/scanview-joblaeufer.env",
      "SCANVIEW_PDAL_UMGEBUNG nicht in"),
-], ids=["ohne-pixi", "ohne-lock", "ohne-quellen", "fremder-pfad"])
+], ids=["ohne-compiler", "ohne-pixi", "ohne-lock", "ohne-quellen", "fremder-pfad"])
 @pytest.mark.docker
 @probe_da
 def test_import_pdal_vorbedingungen_vor_jeder_aenderung(
         tmp_path: Path, import_konten: None, vorbereitung: str, meldung: str,
         monkeypatch: pytest.MonkeyPatch) -> None:
-    if vorbereitung == "ohne-pixi":
-        monkeypatch.delitem(STUBS, "pixi")
+    if vorbereitung in ("ohne-pixi", "ohne-c++"):
+        monkeypatch.delitem(STUBS, vorbereitung.removeprefix("ohne-"))
         vorbereitung = "true"
     lauf = _probe(tmp_path, JL_HOST + IMPORT_AN + vorbereitung + "\n")
     assert lauf.rc != 0
@@ -1114,3 +1128,71 @@ def test_joblaeufer_aus_nimmt_import_mit(tmp_path: Path, import_konten: None) ->
     for p in (*IMPORT_DATEIEN, JL_UNIT):
         assert p not in lauf.zustand, p
     assert "systemctl disable --now scanview-import-uebergabe.timer" in lauf.aufrufe
+
+
+@pytest.mark.parametrize(("import_an", "compiler"), [(True, True), (True, False), (False, False)])
+def test_import_compiler_vorpruefung(tmp_path: Path, import_an: bool, compiler: bool) -> None:
+    """Echten Import-Vorprüfblock ausführen; ohne Compiler kein nachfolgender Schreibschritt."""
+    text = EINRICHTEN.read_text()
+    block = text.split("\tjl_import=$(jl_wert SCANVIEW_IMPORT)\n", 1)[1]
+    block = "jl_import=$(jl_wert SCANVIEW_IMPORT)\n" + block.split(
+        "\t[[ $JL_IMPORT_AN -eq 1 ]]", 1)[0]
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    # Kontrollierter PATH: kein zufällig auf dem Host vorhandener Compiler.
+    for name in ("grep", "id"):
+        quelle = shutil.which(name)
+        assert quelle is not None
+        (bin_dir / name).symlink_to(quelle)
+    for name in ("pixi", "c++") if compiler else ("pixi",):
+        (bin_dir / name).write_text("#!/bin/sh\nexit 0\n")
+        (bin_dir / name).chmod(0o755)
+    env_file = tmp_path / "env"
+    env_file.touch()
+    setup = '''
+set -eu
+fehler() { echo "$*" >&2; exit 1; }
+jl_wert() {
+    case "$1" in
+    SCANVIEW_IMPORT) echo "$IMPORT_AN";;
+    SCANVIEW_UPLOAD_QUOTE_GB) echo 10;;
+    esac
+}
+JL_IMPORT_AN=0
+jl_ram=4
+JL_PDAL_QUELLE=import/pdal-umgebung
+JL_UEBERGABE_NUTZER=scanview-test-fehlt
+'''
+    r = subprocess.run(["/bin/bash", "-c", setup + block + '\necho gebaut >"$MARKER"'],
+                       env={**os.environ, "PATH": str(bin_dir), "JL_ENV": str(env_file),
+                            "REPO": str(REPO_WURZEL), "IMPORT_AN": str(int(import_an)),
+                            "MARKER": str(tmp_path / "gebaut")},
+                       capture_output=True, text=True, check=False)
+    if import_an and not compiler:
+        assert r.returncode != 0
+        assert "Paket g++ (build-essential) installieren" in r.stderr
+        assert "Nichts verändert" in r.stderr
+        assert not (tmp_path / "gebaut").exists()
+    else:
+        assert r.returncode == 0, r.stderr
+        assert (tmp_path / "gebaut").read_text() == "gebaut\n"
+
+
+def test_upload_standard_acl_beim_erneuten_einrichten(tmp_path: Path) -> None:
+    """ACL-Zeile aus dem Installer zweimal auf Bestand anwenden, echte Kernel-Vererbung."""
+    text = EINRICHTEN.read_text()
+    befehle = [z.strip() for z in text.splitlines()
+               if z.strip().startswith("setfacl ") and '"$JL_UPLOADS"' in z]
+    tmp_path.chmod(0o2750)
+    for nr in range(2):
+        subprocess.run(["/bin/bash", "-ec", "\n".join(befehle) or ":"], check=True,
+                       env={**os.environ, "JL_UPLOADS": str(tmp_path)})
+        vorher = os.umask(0o077)
+        try:
+            kind = tmp_path / str(nr)
+            kind.mkdir(mode=0o750)
+            (kind / "unter").mkdir(mode=0o750)
+        finally:
+            os.umask(vorher)
+        assert kind.stat().st_mode & 0o7777 == 0o2750
+        assert (kind / "unter").stat().st_mode & 0o7777 == 0o2750

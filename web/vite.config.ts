@@ -187,12 +187,12 @@ const OL_PAKETE = /[\\/]node_modules[\\/](?:ol|rbush|quickselect|earcut|pbf)[\\/
 const PLAN = /[\\/]web[\\/]src[\\/]plan[\\/]/;
 const VIEWER = /[\\/]web[\\/]src[\\/]main\.ts$/;
 type ModulInfo = (id: string) => { importers: readonly string[]; dynamicImporters: readonly string[] } | null;
-function erreichbar(id: string, info: ModulInfo, von: RegExp, gesehen = new Set<string>()): boolean {
+function erreichbar(id: string, info: ModulInfo, von: RegExp, gesehen = new Set<string>(), dynamisch = true): boolean {
   if (von.test(id)) return true;
   if (gesehen.has(id)) return false;
   gesehen.add(id);
   const m = info(id);
-  return !!m && [...m.importers, ...m.dynamicImporters].some((i) => erreichbar(i, info, von, gesehen));
+  return !!m && [...m.importers, ...(dynamisch ? m.dynamicImporters : [])].some((i) => erreichbar(i, info, von, gesehen, dynamisch));
 }
 
 // /plan im Dev- und Vorschauserver wie hinter Caddy: plan.html ausliefern, mit genau der CSP aus
@@ -261,7 +261,9 @@ export default defineConfig({
           // ungenutzten Code (Probe-Build). Das Portal lädt keinen davon.
           if (OL_PAKETE.test(id) && erreichbar(id, getModuleInfo, PLAN))
             return erreichbar(id, getModuleInfo, VIEWER) ? 'ol-gemeinsam' : 'ol';
-          return /[\\/]node_modules[\\/](?:three|@giro3d[\\/]giro3d|proj4)[\\/]/.test(id) ? 'vendor' : undefined;
+          // Nur statisch benötigte Bibliotheken: optionale Mesh-/Kacheldekoder dürfen durch
+          // manualChunks nicht wieder in den frühen vendor-Chunk gezogen werden.
+          return /[\\/]node_modules[\\/](?:three|@giro3d[\\/]giro3d|proj4)[\\/]/.test(id) && erreichbar(id, getModuleInfo, VIEWER, new Set(), false) ? 'vendor' : undefined;
         },
       },
     },

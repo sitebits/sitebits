@@ -1,3 +1,6 @@
+import { istKoordinate } from './koordinaten';
+import { parseErfassung } from './erfassung';
+import type { Erfassung } from './erfassung';
 // Messspeicher (inzwischen mit mehreren Messarten): Messungen als Eckpunktlisten in
 // Weltkoordinaten (Float64), Werte daraus abgeleitet — ohne Giro3D/three, in Vitest getestet.
 // Jede Messung ist unveränderlich; jede Änderung ersetzt sie durch eine neu ausgewertete (evaluate), so
@@ -10,11 +13,15 @@ import type { Project, Vec3 } from './manifest';
 import { MIN_EDGE_M, polygonArea } from './areaMath';
 import type { AreaFailure } from './areaMath';
 
-export type MeasureKind = 'distance' | 'polyline' | 'area' | 'height';
+import { MEASURE_LABEL, POINT_RANGE } from './messarten';
+import type { MeasureKind } from './messarten';
+export { MEASURE_LABEL, POINT_RANGE } from './messarten';
+export type { MeasureKind } from './messarten';
 
 import { exportGueltig } from './vorschlagApi';
 import type { VorschlagAnzeige } from './vorschlagApi';
 interface Base {
+  erfassung?: Erfassung;
   vorschlag?: VorschlagAnzeige;
   id: string;
   points: readonly Vec3[];
@@ -51,7 +58,14 @@ export interface HeightMeasurement extends Base {
   horizontalM: number;
   slantM: number;
 }
-export type Measurement = DistanceMeasurement | PolylineMeasurement | AreaMeasurement | HeightMeasurement;
+export interface AngleMeasurement extends Base {
+  kind: 'angle';
+  angleDeg: number;
+  unit: '°';
+  /** Vom Scheitel nach außen: positiv nach oben, negativ nach unten (−90 bis 90°). */
+  inclinationsDeg: [number, number];
+}
+export type Measurement = AngleMeasurement | DistanceMeasurement | PolylineMeasurement | AreaMeasurement | HeightMeasurement;
 
 export type MeasureFailure = AreaFailure | 'points';
 export class MeasureError extends Error {
@@ -62,14 +76,6 @@ export class MeasureError extends Error {
   }
 }
 
-export const MEASURE_LABEL: Record<MeasureKind, string> = { distance: 'Strecke', polyline: 'Polylinie', area: 'Fläche', height: 'Höhe' };
-/** Erlaubte Eckpunktzahl je Art [min, max]. */
-export const POINT_RANGE: Record<MeasureKind, readonly [number, number]> = {
-  distance: [2, 2],
-  polyline: [2, Infinity],
-  area: [3, Infinity],
-  height: [2, 2],
-};
 export const UNDO_LIMIT = 100;
 
 const AREA_MSG: Record<AreaFailure, string> = {
@@ -86,6 +92,8 @@ function evaluateGeometry(id: string, kind: MeasureKind, points: readonly Vec3[]
   const [lo, hi] = POINT_RANGE[kind];
   if (points.length < lo || points.length > hi)
     throw new MeasureError(`${MEASURE_LABEL[kind]} braucht ${lo === hi ? lo : `mindestens ${lo}`} Eckpunkte`, 'points');
+  if (points.some(p => p.length !== 3 || !p.every(istKoordinate)))
+    throw new MeasureError('Eckpunkte brauchen drei endliche Zahlen mit Betrag ≤ 100.000.000 m', 'points');
   const pts = points.map((p): Vec3 => [p[0], p[1], p[2]]);
   switch (kind) {
     case 'distance':
@@ -95,6 +103,18 @@ function evaluateGeometry(id: string, kind: MeasureKind, points: readonly Vec3[]
       // Null-Teilstrecke (z. B. zweimal derselbe Punkt) wie bei der Fläche als doppelten Eckpunkt ablehnen.
       if (segmentsM.some((d) => d < MIN_EDGE_M)) throw new MeasureError(AREA_MSG.duplicate, 'duplicate');
       return { id, kind, points: pts, segmentsM, lengthM: segmentsM.reduce((s, x) => s + x, 0) };
+    }
+    case 'angle': {
+      const scheitel = pts[1]!;
+      // Erst lokale Differenzen bilden: keine Float32-Puffer bei großen UTM-Koordinaten.
+      const schenkel = [pts[0]!, pts[2]!].map(p => p.map((v, i) => v - scheitel[i]!) as Vec3);
+      const laengen = schenkel.map(v => Math.hypot(...v));
+      if (laengen.some(l => l < MIN_EDGE_M) || distance(pts[0]!, pts[2]!) === 0) throw new MeasureError(AREA_MSG.duplicate, 'duplicate');
+      const [a, b] = schenkel.map((v, i) => v.map(x => x / laengen[i]!) as Vec3) as [Vec3, Vec3];
+      const kreuz = Math.hypot(a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]);
+      const skalar = a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+      return { id, kind, points: pts, unit: '°', angleDeg: Math.atan2(kreuz, skalar) * 180 / Math.PI,
+        inclinationsDeg: schenkel.map(v => Math.atan2(v[2], Math.hypot(v[0], v[1])) * 180 / Math.PI) as [number, number] };
     }
     case 'height': {
       const a = pts[0]!;
@@ -118,12 +138,19 @@ function evaluateGeometry(id: string, kind: MeasureKind, points: readonly Vec3[]
   }
 }
 
-export function evaluate(id: string, kind: MeasureKind, points: readonly Vec3[], pointSources?: readonly (PointSource|null)[]): Measurement {
+export function evaluate(id: string, kind: MeasureKind, points: readonly Vec3[], pointSources?: readonly (PointSource|null)[], erfassung?: Erfassung): Measurement {
   const m = evaluateGeometry(id,kind,points);
+  const zahlen: unknown[] = Object.values(m).flat(2);
+  if (zahlen.some(v => typeof v === 'number' && !Number.isFinite(v)))
+    throw new MeasureError('Messwerte müssen endlich sein', 'points');
   if (pointSources !== undefined) {
     if (!Array.isArray(pointSources) || pointSources.length !== points.length) throw new MeasureError('Eine Quelle je Eckpunkt erforderlich', 'points');
     try { m.pointSources = pointSources.map(parsePointSource); }
     catch { throw new MeasureError('Ungültige Punktquelle', 'points'); }
+  }
+  if (erfassung !== undefined) {
+    try { m.erfassung = parseErfassung(erfassung, points.length); }
+    catch { throw new MeasureError('Ungültige VR-Erfassung', 'points'); }
   }
   return m;
 }
@@ -138,8 +165,8 @@ export class MeasureStore {
     return this.addGeometry('distance', [a, b]) as DistanceMeasurement;
   }
 
-  addGeometry(kind: MeasureKind, points: readonly Vec3[], sources?: readonly (PointSource|null)[]): Measurement {
-    const m = evaluate(`M${this.n + 1}`, kind, points, sources);
+  addGeometry(kind: MeasureKind, points: readonly Vec3[], sources?: readonly (PointSource|null)[], erfassung?: Erfassung): Measurement {
+    const m = evaluate(`M${this.n + 1}`, kind, points, sources, erfassung);
     this.n++;
     this.commit([...this.items, m]);
     return m;
@@ -216,9 +243,9 @@ export class MeasureStore {
     return m;
   }
 
-  setGeometry(id: string, points: readonly Vec3[], sources?: readonly (PointSource|null)[]): Measurement {
+  setGeometry(id: string, points: readonly Vec3[], sources?: readonly (PointSource|null)[], erfassung?: Erfassung): Measurement {
     const old = this.get(id); if (!old) throw new MeasureError(`Messung ${id} gibt es nicht`, 'points');
-    const m = evaluate(id,old.kind,points,sources);
+    const m = evaluate(id,old.kind,points,sources,erfassung);
     m.vorschlag = old.vorschlag;
     this.commit(this.items.map((x) => x.id === id ? m : x)); return m;
   }

@@ -1,8 +1,8 @@
 """Dokumentablage je Projekt (experimentell) — eigenes Zugriffstor.
 
 Die vier Routen sind **experimentell** (Präfix „Experimentell:“ in der Zusammenfassung,
-`x-experimentell: true` in der OpenAPI): Form und Felder können sich bis 1.0 ändern, sie gehören
-nicht zum eingefrorenen Vertrag der API v1.
+`x-stabilitaet: experimentell` in der OpenAPI): Form und Felder können sich auch nach 1.0 ändern.
+Sie gehören nicht zum eingefrorenen Vertrag der API v1.
 
 - **Liste** `GET /api/v1/projekte/{pid}/dokumente`: alle Projektrollen, auch per API-Token.
 - **Herunterladen** `GET …/dokumente/{did}`: dieselben Rechte; immer `Content-Disposition:
@@ -43,7 +43,7 @@ router = APIRouter(prefix="/api/v1/projekte/{pid}/dokumente")
 NUR_LEITUNG = "Dokumente legen nur Projektleitung und Admins ab oder entfernen sie."
 KEIN_KI_TOKEN = ("Dokumente legt ein Mensch ab oder entfernt sie – "  # noqa: RUF001 (Gedankenstrich im Nutzertext)
                  "nicht über einen Token für KI-Agenten.")
-EXPERIMENTELL: dict[str, Any] = {"x-experimentell": True}
+EXPERIMENTELL: dict[str, Any] = {"x-stabilitaet": "experimentell"}
 SICHERHEITSKOPF = {"X-Content-Type-Options": "nosniff",
                    "Content-Security-Policy": "sandbox; default-src 'none'",
                    "Cache-Control": "private, no-store",

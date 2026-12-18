@@ -63,7 +63,9 @@ def _export(request: Request, conn: sqlite3.Connection, admin_id: int, pid: str 
 
 
 @router.get("/projekte/{pid}/lesezugriffe",
-            summary="Lesezugriffe eines Projekts (neueste zuerst, Admin)")
+            summary=("Experimentell: "
+                "Lesezugriffe eines Projekts (neueste zuerst, Admin)"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def projekt_lesezugriffe(pid: str, request: Request, vor: Vor = None, limit: Limit = 50,
                          konto: Konto = None,
                          conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
@@ -74,8 +76,10 @@ def projekt_lesezugriffe(pid: str, request: Request, vor: Vor = None, limit: Lim
 
 
 @router.get("/projekte/{pid}/lesezugriffe.jsonl",
-            summary="Lesezugriffe eines Projekts als JSON Lines (Admin)",
-            response_class=JsonLinesAntwort, responses=FEHLER_ALS_JSON)
+            summary=("Experimentell: "
+                "Lesezugriffe eines Projekts als JSON Lines (Admin)"),
+            response_class=JsonLinesAntwort, responses=FEHLER_ALS_JSON,
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def projekt_lesezugriffe_jsonl(pid: str, request: Request, konto: Konto = None,
                                conn: sqlite3.Connection = Depends(db)) -> Response:
     a = admin(request, conn)
@@ -83,7 +87,9 @@ def projekt_lesezugriffe_jsonl(pid: str, request: Request, konto: Konto = None,
     return _export(request, conn, a.id, _pid(pid), konto, f"lesezugriffe-{pid}")
 
 
-@router.get("/lesezugriffe", summary="Lesezugriffe aller Projekte (neueste zuerst, Admin)")
+@router.get("/lesezugriffe", summary=("Experimentell: "
+                "Lesezugriffe aller Projekte (neueste zuerst, Admin)"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def lesezugriffe_alles(request: Request, vor: Vor = None, limit: Limit = 50,
                        projekt_id: Annotated[str | None, Query(alias="projekt")] = None,
                        konto: Konto = None,
@@ -95,8 +101,10 @@ def lesezugriffe_alles(request: Request, vor: Vor = None, limit: Limit = 50,
     return _seite(request, conn, a.id, liste, limit)
 
 
-@router.get("/lesezugriffe.jsonl", summary="Lesezugriffe aller Projekte als JSON Lines (Admin)",
-            response_class=JsonLinesAntwort, responses=FEHLER_ALS_JSON)
+@router.get("/lesezugriffe.jsonl", summary=("Experimentell: "
+                "Lesezugriffe aller Projekte als JSON Lines (Admin)"),
+            response_class=JsonLinesAntwort, responses=FEHLER_ALS_JSON,
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def lesezugriffe_alles_jsonl(request: Request,
                              projekt_id: Annotated[str | None, Query(alias="projekt")] = None,
                              konto: Konto = None,

@@ -6,6 +6,7 @@ Zeilenformat (eine je Lauf, der den Host verändert):
   `<zeit> <version> <manifest-sha256> <quellcommit> sicherung=<pfad> artefakte=<name:sha256,…>
   ergebnis=ok|abgebrochen|abgelehnt[ grund=<regel>][ warnung=<kennung>]…`
 (null oder mehr Warnkennungen, z. B. Barrierefreiheit und Impressum/Datenschutz zugleich).
+Zusätzliche Diagnosezeilen `# caddy <zeit> <ausgabe>` sind keine Release-Ergebniszeilen.
 Der Repo-Modus (nur lokale Tests) trägt die Version `ungeprüft`, `-` als Manifest, Quellcommit
 und Artefakte. Jede `ok`-Zeile muss zu einem archivierten, signierten Release passen; wer im
 Repo-Modus läuft, läuft ohne geprüftes Release."""
@@ -80,12 +81,15 @@ def _artefakte(nummer: int, roh: str) -> dict[str, str]:
 
 
 def lies_updates(text: str) -> list[UpdateZeile]:
-    """Protokolltext lesen; leere Zeilen werden übersprungen. Jede andere Zeile muss dem Format
+    """Protokolltext lesen; leere Zeilen und `# caddy …`-Diagnosen werden übersprungen.
+    Jede Ergebniszeile muss dem Format
     entsprechen — sonst `NachweisFehler("updates-format", "Zeile n: …")`. Bei `ok` müssen
     Manifest-Prüfsumme, Quellcommit und Artefakte gesetzt sein (oder die Version `ungeprüft`)."""
     zeilen: list[UpdateZeile] = []
-    for nummer, roh in enumerate(text.splitlines(), start=1):
-        if not roh.strip():
+    # splitlines() würde auch CR/Unicode-Trenner aus fremden Diagnosen als neue
+    # Ergebniszeilen deuten; das Protokollformat kennt ausschließlich LF.
+    for nummer, roh in enumerate(text.split("\n"), start=1):
+        if not roh.strip() or roh.startswith("# caddy "):
             continue
         t = _ZEILE.fullmatch(roh)
         if t is None:

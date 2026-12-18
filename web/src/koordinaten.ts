@@ -91,3 +91,10 @@ export function koordinateKopie(p: Vec3, b: Beschriftung): string {
 export function einheitKopf(b: Beschriftung): string {
   return b.lokal ? '[m, lokal]' : `[m, ${b.crs}, ${b.hoehe ?? 'Höhe ?'}]`;
 }
+
+/** ±10.000 km je Achse: UTM (inkl. südlichem Hochwert), deutsche Gauß-Krüger-Zonen
+ *  und lokale Projekte; wie inhalte.MAX_KOORDINATE_M am Server. Verhindert Rechenüberläufe. */
+// 1e8 statt 1e7: UTM mit Zonenvorsatz (EPSG:5650 u. a., Rechtswert ≈ 33 500 000 m) muss passen.
+export const MAX_KOORDINATE_M = 1e8;
+export const istKoordinate = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= MAX_KOORDINATE_M;

@@ -27,6 +27,7 @@
         "properties": {
           "daten": {
             "additionalProperties": true,
+            "description": "Teiländerung: fehlende Felder bleiben erhalten; die Prüfung gilt nach dem Zusammenführen mit dem gespeicherten Stand. Je Route POI-Daten oder Messdaten. Messungen: kind und points (Weltkoordinaten [x, y, z] in Metern); distance: genau 2 Punkte; polyline: 2 bis 1000 Punkte; area: 3 bis 1000 Punkte; height: genau 2 Punkte; angle: genau 3 Punkte, Scheitel ist der mittlere. Prüfung durch inhalte.messung_pruefen.",
             "title": "Daten",
             "type": "object"
           },
@@ -531,6 +532,43 @@
         "title": "Einstellungen",
         "type": "object"
       },
+      "Erfassung": {
+        "additionalProperties": false,
+        "properties": {
+          "art": {
+            "const": "vr",
+            "description": "vr; nur durch Viewer-Sitzungen setzbar, nicht per Token",
+            "title": "Art",
+            "type": "string"
+          },
+          "massstab": {
+            "description": "Erfassungsmaßstab: 1 oder 100 (Tischmodell)",
+            "enum": [
+              1,
+              100
+            ],
+            "title": "Massstab",
+            "type": "integer"
+          },
+          "zeigeunsicherheitM": {
+            "description": "RMS in Weltmetern je Eckpunkt (POI: ein Wert), endlich, 0 bis 0,05 mal massstab Weltmeter",
+            "items": {
+              "maximum": 5.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            "title": "Zeigeunsicherheitm",
+            "type": "array"
+          }
+        },
+        "required": [
+          "art",
+          "zeigeunsicherheitM",
+          "massstab"
+        ],
+        "title": "Erfassung",
+        "type": "object"
+      },
       "Ergebnis": {
         "additionalProperties": true,
         "description": "ergebnis.json des Prüfers (`auswerten_pruefen`); weitere Felder möglich.",
@@ -777,6 +815,94 @@
         "title": "Fehler",
         "type": "object"
       },
+      "FlaecheDaten": {
+        "additionalProperties": true,
+        "description": "area: 3 bis 1000 Punkte; geschlossener Umring in Weltkoordinaten.",
+        "properties": {
+          "areaM2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fläche in Quadratmetern",
+            "title": "Aream2"
+          },
+          "erfassung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Erfassung"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-stabilitaet": "experimentell"
+          },
+          "kind": {
+            "const": "area",
+            "enum": [
+              "area"
+            ],
+            "title": "Kind",
+            "type": "string",
+            "x-erweiterbar": true
+          },
+          "planarityM": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ebenheitsabweichung in Metern",
+            "title": "Planaritym"
+          },
+          "pointSources": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Punktquelle"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pointsources"
+          },
+          "points": {
+            "description": "Weltkoordinaten [x, y, z] in Metern",
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "title": "Points",
+            "type": "array"
+          }
+        },
+        "required": [
+          "points",
+          "kind"
+        ],
+        "title": "FlaecheDaten",
+        "type": "object"
+      },
       "Genauigkeit": {
         "additionalProperties": false,
         "description": "Genauigkeitsnachweis einer Ebene (Punktwolke oder Mesh).",
@@ -822,6 +948,166 @@
           "nachweis"
         ],
         "title": "Genauigkeit",
+        "type": "object"
+      },
+      "GeojsonFeature": {
+        "additionalProperties": false,
+        "properties": {
+          "geometry": {
+            "$ref": "#/components/schemas/GeojsonGeometrie"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "properties": {
+            "additionalProperties": true,
+            "title": "Properties",
+            "type": "object"
+          },
+          "type": {
+            "const": "Feature",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id",
+          "geometry",
+          "properties"
+        ],
+        "title": "GeojsonFeature",
+        "type": "object"
+      },
+      "GeojsonGeometrie": {
+        "additionalProperties": false,
+        "properties": {
+          "coordinates": {
+            "items": {},
+            "title": "Coordinates",
+            "type": "array"
+          },
+          "type": {
+            "enum": [
+              "Point",
+              "LineString",
+              "Polygon"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "coordinates"
+        ],
+        "title": "GeojsonGeometrie",
+        "type": "object"
+      },
+      "GeojsonSammlung": {
+        "additionalProperties": false,
+        "properties": {
+          "crs": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crs"
+          },
+          "features": {
+            "items": {
+              "$ref": "#/components/schemas/GeojsonFeature"
+            },
+            "title": "Features",
+            "type": "array"
+          },
+          "properties": {
+            "additionalProperties": true,
+            "title": "Properties",
+            "type": "object"
+          },
+          "type": {
+            "const": "FeatureCollection",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "features",
+          "properties"
+        ],
+        "title": "GeojsonSammlung",
+        "type": "object"
+      },
+      "HoeheDaten": {
+        "additionalProperties": true,
+        "description": "height: genau 2 Punkte; Höhenunterschied zwischen den Weltkoordinaten.",
+        "properties": {
+          "erfassung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Erfassung"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-stabilitaet": "experimentell"
+          },
+          "kind": {
+            "const": "height",
+            "enum": [
+              "height"
+            ],
+            "title": "Kind",
+            "type": "string",
+            "x-erweiterbar": true
+          },
+          "pointSources": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Punktquelle"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pointsources"
+          },
+          "points": {
+            "description": "Weltkoordinaten [x, y, z] in Metern",
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "title": "Points",
+            "type": "array"
+          }
+        },
+        "required": [
+          "points",
+          "kind"
+        ],
+        "title": "HoeheDaten",
         "type": "object"
       },
       "ImportIn": {
@@ -874,10 +1160,35 @@
         "additionalProperties": false,
         "properties": {
           "daten": {
-            "additionalProperties": true,
-            "description": "kind, points, ggf. areaM2, planarityM, pointSources",
+            "discriminator": {
+              "mapping": {
+                "angle": "#/components/schemas/WinkelDaten",
+                "area": "#/components/schemas/FlaecheDaten",
+                "distance": "#/components/schemas/StreckeDaten",
+                "height": "#/components/schemas/HoeheDaten",
+                "polyline": "#/components/schemas/PolylinieDaten"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StreckeDaten"
+              },
+              {
+                "$ref": "#/components/schemas/PolylinieDaten"
+              },
+              {
+                "$ref": "#/components/schemas/FlaecheDaten"
+              },
+              {
+                "$ref": "#/components/schemas/HoeheDaten"
+              },
+              {
+                "$ref": "#/components/schemas/WinkelDaten"
+              }
+            ],
             "title": "Daten",
-            "type": "object"
+            "x-erweiterbar": true
           },
           "erstelltAm": {
             "title": "Erstelltam",
@@ -1068,6 +1379,7 @@
         "properties": {
           "daten": {
             "additionalProperties": true,
+            "description": "Je Route POI-Daten oder Messdaten. Messungen: kind und points (Weltkoordinaten [x, y, z] in Metern); distance: genau 2 Punkte; polyline: 2 bis 1000 Punkte; area: 3 bis 1000 Punkte; height: genau 2 Punkte; angle: genau 3 Punkte, Scheitel ist der mittlere. Prüfung durch inhalte.messung_pruefen.",
             "title": "Daten",
             "type": "object"
           },
@@ -1242,6 +1554,17 @@
             "title": "Category",
             "type": "string"
           },
+          "erfassung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Erfassung"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-stabilitaet": "experimentell"
+          },
           "note": {
             "title": "Note",
             "type": "string"
@@ -1307,6 +1630,70 @@
         "title": "PoiListe",
         "type": "object"
       },
+      "PolylinieDaten": {
+        "additionalProperties": true,
+        "description": "polyline: 2 bis 1000 Punkte; offene Folge von Weltkoordinaten.",
+        "properties": {
+          "erfassung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Erfassung"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-stabilitaet": "experimentell"
+          },
+          "kind": {
+            "const": "polyline",
+            "enum": [
+              "polyline"
+            ],
+            "title": "Kind",
+            "type": "string",
+            "x-erweiterbar": true
+          },
+          "pointSources": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Punktquelle"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pointsources"
+          },
+          "points": {
+            "description": "Weltkoordinaten [x, y, z] in Metern",
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "title": "Points",
+            "type": "array"
+          }
+        },
+        "required": [
+          "points",
+          "kind"
+        ],
+        "title": "PolylinieDaten",
+        "type": "object"
+      },
       "Projekt": {
         "additionalProperties": false,
         "description": "Ein Projekt mit seinen Kategorien.",
@@ -1315,7 +1702,8 @@
             "default": false,
             "description": "Experimentell (nicht Teil des eingefrorenen v1-Vertrags): Das Paket hat 2D-Ansichten (Hinweis views2d in project.json und gültiges ansichten2d.json mit mindestens einem Blatt; Orthofotos ohne Freigabe zählen mit); Inhalt über GET /projekte/{pid}/paket, Feld ansichten2d",
             "title": "Ansichten2D",
-            "type": "boolean"
+            "type": "boolean",
+            "x-stabilitaet": "experimentell"
           },
           "ausdehnung": {
             "anyOf": [
@@ -1382,7 +1770,8 @@
             "default": false,
             "description": "Experimentell: Orthofotos der 2D-Ansichten für diese Rolle freigegeben (F20); Pläne sind immer sichtbar",
             "title": "Orthofotos Sichtbar",
-            "type": "boolean"
+            "type": "boolean",
+            "x-stabilitaet": "experimentell"
           },
           "panoramen_sichtbar": {
             "description": "Panoramen für diese Rolle freigegeben (F20)",
@@ -1474,7 +1863,8 @@
             "default": false,
             "description": "Experimentell (nicht Teil des eingefrorenen v1-Vertrags): Das Paket hat 2D-Ansichten (Hinweis views2d in project.json und gültiges ansichten2d.json mit mindestens einem Blatt; Orthofotos ohne Freigabe zählen mit); Inhalt über GET /projekte/{pid}/paket, Feld ansichten2d",
             "title": "Ansichten2D",
-            "type": "boolean"
+            "type": "boolean",
+            "x-stabilitaet": "experimentell"
           },
           "ausdehnung": {
             "anyOf": [
@@ -1613,7 +2003,8 @@
             "default": false,
             "description": "Experimentell (nicht Teil des eingefrorenen v1-Vertrags): Das Paket hat 2D-Ansichten (Hinweis views2d in project.json und gültiges ansichten2d.json mit mindestens einem Blatt; Orthofotos ohne Freigabe zählen mit); Inhalt über GET /projekte/{pid}/paket, Feld ansichten2d",
             "title": "Ansichten2D",
-            "type": "boolean"
+            "type": "boolean",
+            "x-stabilitaet": "experimentell"
           },
           "ausdehnung": {
             "anyOf": [
@@ -1934,6 +2325,70 @@
         "title": "Stand",
         "type": "object"
       },
+      "StreckeDaten": {
+        "additionalProperties": true,
+        "description": "distance: genau 2 Punkte; Strecke zwischen den Weltkoordinaten.",
+        "properties": {
+          "erfassung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Erfassung"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-stabilitaet": "experimentell"
+          },
+          "kind": {
+            "const": "distance",
+            "enum": [
+              "distance"
+            ],
+            "title": "Kind",
+            "type": "string",
+            "x-erweiterbar": true
+          },
+          "pointSources": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Punktquelle"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pointsources"
+          },
+          "points": {
+            "description": "Weltkoordinaten [x, y, z] in Metern",
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "title": "Points",
+            "type": "array"
+          }
+        },
+        "required": [
+          "points",
+          "kind"
+        ],
+        "title": "StreckeDaten",
+        "type": "object"
+      },
       "UploadIn": {
         "additionalProperties": false,
         "properties": {
@@ -1965,6 +2420,70 @@
           "version"
         ],
         "title": "Version",
+        "type": "object"
+      },
+      "WinkelDaten": {
+        "additionalProperties": true,
+        "description": "angle: genau 3 Punkte, Scheitel ist der mittlere; Innenwinkel in Grad (0 bis 180).",
+        "properties": {
+          "erfassung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Erfassung"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-stabilitaet": "experimentell"
+          },
+          "kind": {
+            "const": "angle",
+            "enum": [
+              "angle"
+            ],
+            "title": "Kind",
+            "type": "string",
+            "x-erweiterbar": true
+          },
+          "pointSources": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Punktquelle"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pointsources"
+          },
+          "points": {
+            "description": "Weltkoordinaten [x, y, z] in Metern",
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "title": "Points",
+            "type": "array"
+          }
+        },
+        "required": [
+          "points",
+          "kind"
+        ],
+        "title": "WinkelDaten",
         "type": "object"
       },
       "Zustaendig": {
@@ -2052,7 +2571,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Importaufträge der Instanz (Admin) und Zustand des Workers"
+        "summary": "Experimentell: Importaufträge der Instanz (Admin) und Zustand des Workers",
+        "x-stabilitaet": "experimentell"
       },
       "post": {
         "operationId": "import_starten_api_v1_importe_post",
@@ -2086,7 +2606,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Neues Projekt aus einem abgeschlossenen Upload (Admin; neu_wolke, neu_mesh, neu_splats)"
+        "summary": "Experimentell: Neues Projekt aus einem abgeschlossenen Upload (Admin; neu_wolke, neu_mesh, neu_splats)",
+        "x-stabilitaet": "experimentell"
       }
     },
     "/api/v1/importe/{aid}": {
@@ -2123,7 +2644,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Import abbrechen (wartend sofort, laufend: der Worker stoppt den Lauf)"
+        "summary": "Experimentell: Import abbrechen (wartend sofort, laufend: der Worker stoppt den Lauf)",
+        "x-stabilitaet": "experimentell"
       },
       "get": {
         "operationId": "import_lesen_api_v1_importe__aid__get",
@@ -2158,7 +2680,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Ein Importauftrag: Status, Stufe, Fehler"
+        "summary": "Experimentell: Ein Importauftrag: Status, Stufe, Fehler",
+        "x-stabilitaet": "experimentell"
       }
     },
     "/api/v1/projekte": {
@@ -2186,7 +2709,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Projekte, auf die der Nutzer ein Recht hat"
+        "summary": "Projekte, auf die der Nutzer ein Recht hat",
+        "x-stabilitaet": "stabil"
       }
     },
     "/api/v1/projekte/{pid}": {
@@ -2225,7 +2749,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Ein Projekt: Karte, eigene Rolle, Metadaten-Version"
+        "summary": "Ein Projekt: Karte, eigene Rolle, Metadaten-Version",
+        "x-stabilitaet": "stabil"
       },
       "patch": {
         "operationId": "projekt_aendern_api_v1_projekte__pid__patch",
@@ -2272,7 +2797,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Titel/Beschreibung ändern (Bearbeiter; version = zuletzt gelesene)"
+        "summary": "Titel/Beschreibung ändern (Bearbeiter; version = zuletzt gelesene)",
+        "x-stabilitaet": "stabil"
       }
     },
     "/api/v1/projekte/{pid}/auswertungen": {
@@ -2311,7 +2837,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Auswertungen des Projekts (neueste zuerst) und Zustand des Workers"
+        "summary": "Experimentell: Auswertungen des Projekts (neueste zuerst) und Zustand des Workers",
+        "x-stabilitaet": "experimentell"
       },
       "post": {
         "operationId": "starten_api_v1_projekte__pid__auswertungen_post",
@@ -2358,7 +2885,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Auswertung einreihen (Projektleitung; Typ und Optionen aus fester Liste)"
+        "summary": "Experimentell: Auswertung einreihen (Projektleitung; Typ und Optionen aus fester Liste)",
+        "x-stabilitaet": "experimentell"
       }
     },
     "/api/v1/projekte/{pid}/auswertungen/{aid}": {
@@ -2399,7 +2927,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Auswertung löschen (Projektleitung; der Worker entfernt den Bericht)"
+        "summary": "Experimentell: Auswertung löschen (Projektleitung; der Worker entfernt den Bericht)",
+        "x-stabilitaet": "experimentell"
       },
       "get": {
         "operationId": "lesen_api_v1_projekte__pid__auswertungen__aid__get",
@@ -2445,7 +2974,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Eine Auswertung: Status, Urteil, Zählung, Freigabe"
+        "summary": "Experimentell: Eine Auswertung: Status, Urteil, Zählung, Freigabe",
+        "x-stabilitaet": "experimentell"
       }
     },
     "/api/v1/projekte/{pid}/auswertungen/{aid}/bericht": {
@@ -2493,7 +3023,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Prüfbericht als HTML-Datei (Download, ohne Skripte)"
+        "summary": "Experimentell: Prüfbericht als HTML-Datei (Download, ohne Skripte)",
+        "x-stabilitaet": "experimentell"
       }
     },
     "/api/v1/projekte/{pid}/auswertungen/{aid}/ergebnis": {
@@ -2541,7 +3072,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "ergebnis.json der fertigen Auswertung"
+        "summary": "Experimentell: ergebnis.json der fertigen Auswertung",
+        "x-stabilitaet": "experimentell"
       }
     },
     "/api/v1/projekte/{pid}/auswertungen/{aid}/freigabe": {
@@ -2599,7 +3131,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Bericht für Bearbeiter freigeben oder Freigabe entziehen (Mensch)"
+        "summary": "Experimentell: Bericht für Bearbeiter freigeben oder Freigabe entziehen (Mensch)",
+        "x-stabilitaet": "experimentell"
       }
     },
     "/api/v1/projekte/{pid}/befunde": {
@@ -2694,7 +3227,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Liste „Fällig/überfällig“: Befunde mit Stand, überfällig zuerst (status: offen|in_arbeit|erledigt|abgeschlossen|abgelehnt; zustaendig: alle|gewerk|ich; frist: ueberfaellig|woche|ohne)"
+        "summary": "Liste „Fällig/überfällig“: Befunde mit Stand, überfällig zuerst (status: offen|in_arbeit|erledigt|abgeschlossen|abgelehnt; zustaendig: alle|gewerk|ich; frist: ueberfaellig|woche|ohne)",
+        "x-stabilitaet": "stabil"
       }
     },
     "/api/v1/projekte/{pid}/beteiligte": {
@@ -2731,7 +3265,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Beteiligte des Projekts mit Rolle und Gewerk (E-Mail, letzte Anmeldung und Sperre nur für Projektleitung/Admin im Browser)"
+        "summary": "Beteiligte des Projekts mit Rolle und Gewerk (E-Mail, letzte Anmeldung und Sperre nur für Projektleitung/Admin im Browser)",
+        "x-stabilitaet": "stabil"
       }
     },
     "/api/v1/projekte/{pid}/dokumente": {
@@ -2769,7 +3304,7 @@
           }
         },
         "summary": "Experimentell: Dokumente des Projekts (Pläne, Zeichnungen) auflisten",
-        "x-experimentell": true
+        "x-stabilitaet": "experimentell"
       },
       "post": {
         "operationId": "dokument_hochladen",
@@ -2837,7 +3372,7 @@
           }
         },
         "summary": "Experimentell: Dokument ablegen (PDF, DXF, DWG, PNG, JPEG): roher Körper, höchstens 200 MB; nur Projektleitung und Admin",
-        "x-experimentell": true
+        "x-stabilitaet": "experimentell"
       }
     },
     "/api/v1/projekte/{pid}/dokumente/{did}": {
@@ -2879,7 +3414,7 @@
           }
         },
         "summary": "Experimentell: Dokument entfernen (weich, im Verlauf nachvollziehbar); nur Projektleitung und Admin",
-        "x-experimentell": true
+        "x-stabilitaet": "experimentell"
       },
       "get": {
         "operationId": "dokument_laden",
@@ -2926,7 +3461,7 @@
           }
         },
         "summary": "Experimentell: Datei eines Dokuments herunterladen (immer als Download)",
-        "x-experimentell": true
+        "x-stabilitaet": "experimentell"
       }
     },
     "/api/v1/projekte/{pid}/export.csv": {
@@ -2965,7 +3500,68 @@
             "description": "Fehler"
           }
         },
-        "summary": "POIs und Messungen als CSV (Bearbeiter)"
+        "summary": "POIs und Messungen als CSV (Bearbeiter)",
+        "x-exportformat": {
+          "enum": [
+            "csv",
+            "json",
+            "geojson",
+            "xlsx"
+          ],
+          "type": "string",
+          "x-erweiterbar": true
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/projekte/{pid}/export.geojson": {
+      "get": {
+        "operationId": "export_geojson_api_v1_projekte__pid__export_geojson_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/geo+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeojsonSammlung"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            },
+            "description": "Fehler"
+          }
+        },
+        "summary": "Geometrie im Paket-KBS (kein RFC-7946-WGS84)",
+        "x-exportformat": {
+          "enum": [
+            "csv",
+            "json",
+            "geojson",
+            "xlsx"
+          ],
+          "type": "string",
+          "x-erweiterbar": true
+        },
+        "x-stabilitaet": "stabil"
       }
     },
     "/api/v1/projekte/{pid}/export.json": {
@@ -3002,7 +3598,18 @@
             "description": "Fehler"
           }
         },
-        "summary": "POIs und Messungen als JSON (Bearbeiter)"
+        "summary": "POIs und Messungen als JSON (Bearbeiter)",
+        "x-exportformat": {
+          "enum": [
+            "csv",
+            "json",
+            "geojson",
+            "xlsx"
+          ],
+          "type": "string",
+          "x-erweiterbar": true
+        },
+        "x-stabilitaet": "stabil"
       }
     },
     "/api/v1/projekte/{pid}/freigaben": {
@@ -3049,7 +3656,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Stand der Freigaben (Panoramen, Fotos, Orthofotos): Anonymisierung im Paket, aktive Freigabe mit letztem Prüfstand (zuletztGeprueftAm, zuletztAbweichend); mit pruefen=true zusätzlich abweichende Dateien (hasht alle, Sekunden je GB) und speichert den Prüfstand (Bearbeiter+)"
+        "summary": "Stand der Freigaben (Panoramen, Fotos, Orthofotos): Anonymisierung im Paket, aktive Freigabe mit letztem Prüfstand (zuletztGeprueftAm, zuletztAbweichend); mit pruefen=true zusätzlich abweichende Dateien (hasht alle, Sekunden je GB) und speichert den Prüfstand (Bearbeiter+)",
+        "x-stabilitaet": "stabil"
       }
     },
     "/api/v1/projekte/{pid}/gewerke": {
@@ -3086,7 +3694,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Gewerke des Projekts"
+        "summary": "Gewerke des Projekts",
+        "x-stabilitaet": "stabil"
       }
     },
     "/api/v1/projekte/{pid}/maengelliste": {
@@ -3123,7 +3732,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Befundliste für die Druckansicht (Bearbeiter)"
+        "summary": "Befundliste für die Druckansicht (Bearbeiter)",
+        "x-stabilitaet": "stabil"
       }
     },
     "/api/v1/projekte/{pid}/maengelliste.xlsx": {
@@ -3162,7 +3772,18 @@
             "description": "Fehler"
           }
         },
-        "summary": "Befundliste als XLSX (Bearbeiter)"
+        "summary": "Befundliste als XLSX (Bearbeiter)",
+        "x-exportformat": {
+          "enum": [
+            "csv",
+            "json",
+            "geojson",
+            "xlsx"
+          ],
+          "type": "string",
+          "x-erweiterbar": true
+        },
+        "x-stabilitaet": "stabil"
       }
     },
     "/api/v1/projekte/{pid}/messungen": {
@@ -3211,7 +3832,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "messungen: alle nicht gelöschten Einträge"
+        "summary": "messungen: alle nicht gelöschten Einträge",
+        "x-stabilitaet": "stabil"
       },
       "post": {
         "operationId": "messungen_anlegen",
@@ -3258,7 +3880,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "messungen: anlegen (Bearbeiter)"
+        "summary": "messungen: anlegen (Bearbeiter)",
+        "x-stabilitaet": "stabil"
       }
     },
     "/api/v1/projekte/{pid}/messungen/{eid}": {
@@ -3320,7 +3943,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "messungen: löschen (weich, Bearbeiter; ?version=N; 202 = per KI-Agent nur vorgeschlagen)"
+        "summary": "messungen: löschen (weich, Bearbeiter; ?version=N; 202 = per KI-Agent nur vorgeschlagen)",
+        "x-stabilitaet": "stabil"
       },
       "patch": {
         "operationId": "messungen_aendern",
@@ -3376,7 +4000,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "messungen: ändern (Bearbeiter; version = zuletzt gelesene)"
+        "summary": "messungen: ändern (Bearbeiter; version = zuletzt gelesene)",
+        "x-stabilitaet": "stabil"
       }
     },
     "/api/v1/projekte/{pid}/messungen/{eid}/annehmen": {
@@ -3434,7 +4059,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "messungen: KI-Vorschlag annehmen (Bearbeiter; nicht per KI-Agent; 204 = Löschvorschlag ausgeführt)"
+        "summary": "messungen: KI-Vorschlag annehmen (Bearbeiter; nicht per KI-Agent; 204 = Löschvorschlag ausgeführt)",
+        "x-stabilitaet": "stabil"
       }
     },
     "/api/v1/projekte/{pid}/messungen/{eid}/verwerfen": {
@@ -3492,7 +4118,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "messungen: KI-Vorschlag verwerfen (Bearbeiter; nicht per KI-Agent; 204 = Vorschlag verworfen)"
+        "summary": "messungen: KI-Vorschlag verwerfen (Bearbeiter; nicht per KI-Agent; 204 = Vorschlag verworfen)",
+        "x-stabilitaet": "stabil"
       }
     },
     "/api/v1/projekte/{pid}/paket": {
@@ -3530,7 +4157,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Paketinhalt: Ebenen, Koordinaten, Höhe, Klassen"
+        "summary": "Paketinhalt: Ebenen, Koordinaten, Höhe, Klassen",
+        "x-stabilitaet": "stabil"
       }
     },
     "/api/v1/projekte/{pid}/pois": {
@@ -3579,7 +4207,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "pois: alle nicht gelöschten Einträge"
+        "summary": "pois: alle nicht gelöschten Einträge",
+        "x-stabilitaet": "stabil"
       },
       "post": {
         "operationId": "pois_anlegen",
@@ -3626,7 +4255,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "pois: anlegen (Bearbeiter; Rückmelder nur eigene Rückmeldungen)"
+        "summary": "pois: anlegen (Bearbeiter; Rückmelder nur eigene Rückmeldungen)",
+        "x-stabilitaet": "stabil"
       }
     },
     "/api/v1/projekte/{pid}/pois/{eid}": {
@@ -3688,7 +4318,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "pois: löschen (weich, Bearbeiter; Rückmelder nur eigene Rückmeldungen; ?version=N; 202 = per KI-Agent nur vorgeschlagen)"
+        "summary": "pois: löschen (weich, Bearbeiter; Rückmelder nur eigene Rückmeldungen; ?version=N; 202 = per KI-Agent nur vorgeschlagen)",
+        "x-stabilitaet": "stabil"
       },
       "patch": {
         "operationId": "pois_aendern",
@@ -3744,7 +4375,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "pois: ändern (Bearbeiter; Rückmelder nur eigene Rückmeldungen; version = zuletzt gelesene)"
+        "summary": "pois: ändern (Bearbeiter; Rückmelder nur eigene Rückmeldungen; version = zuletzt gelesene)",
+        "x-stabilitaet": "stabil"
       }
     },
     "/api/v1/projekte/{pid}/pois/{eid}/annehmen": {
@@ -3802,7 +4434,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "pois: KI-Vorschlag annehmen (Bearbeiter; Rückmelder nur eigene Rückmeldungen; nicht per KI-Agent; 204 = Löschvorschlag ausgeführt)"
+        "summary": "pois: KI-Vorschlag annehmen (Bearbeiter; Rückmelder nur eigene Rückmeldungen; nicht per KI-Agent; 204 = Löschvorschlag ausgeführt)",
+        "x-stabilitaet": "stabil"
       }
     },
     "/api/v1/projekte/{pid}/pois/{eid}/faden": {
@@ -3848,7 +4481,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Befund-Faden: Stand, sichtbare Einträge und eigene Rechte"
+        "summary": "Befund-Faden: Stand, sichtbare Einträge und eigene Rechte",
+        "x-stabilitaet": "stabil"
       },
       "post": {
         "operationId": "faden_eintrag_anlegen",
@@ -3946,7 +4580,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Eintrag im Befund-Faden (kommentar, link, status, zustaendig, frist; version Pflicht bei status/zustaendig/frist)"
+        "summary": "Eintrag im Befund-Faden (kommentar, link, status, zustaendig, frist; version Pflicht bei status/zustaendig/frist)",
+        "x-stabilitaet": "stabil"
       }
     },
     "/api/v1/projekte/{pid}/pois/{eid}/faden/anhaenge": {
@@ -4008,7 +4643,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Foto (JPEG, PNG) oder PDF an den Befund-Faden hängen: roher Körper, Content-Type, höchstens 20 MB; Bilder werden isoliert ohne Metadaten neu kodiert"
+        "summary": "Experimentell: Foto (JPEG, PNG) oder PDF an den Befund-Faden hängen: roher Körper, Content-Type, höchstens 20 MB; Bilder werden isoliert ohne Metadaten neu kodiert",
+        "x-stabilitaet": "experimentell"
       }
     },
     "/api/v1/projekte/{pid}/pois/{eid}/faden/anhaenge/{aid}": {
@@ -4062,7 +4698,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Datei eines Anhangs (Bild als JPEG, PDF immer als Download)"
+        "summary": "Datei eines Anhangs (Bild als JPEG, PDF immer als Download)",
+        "x-stabilitaet": "stabil"
       }
     },
     "/api/v1/projekte/{pid}/pois/{eid}/faden/anhaenge/{aid}/stand": {
@@ -4117,7 +4754,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Stand eines Anhangs: in Prüfung, bereit oder abgelehnt (mit Grund)"
+        "summary": "Stand eines Anhangs: in Prüfung, bereit oder abgelehnt (mit Grund)",
+        "x-stabilitaet": "stabil"
       }
     },
     "/api/v1/projekte/{pid}/pois/{eid}/faden/benachrichtigung": {
@@ -4163,7 +4801,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Mails zu diesem Befund für das eigene Konto: abbestellt? (nur mit eingerichtetem Postdienst)"
+        "summary": "Mails zu diesem Befund für das eigene Konto: abbestellt? (nur mit eingerichtetem Postdienst)",
+        "x-stabilitaet": "stabil"
       },
       "put": {
         "operationId": "faden_benachrichtigung_setzen",
@@ -4217,7 +4856,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Mails zu diesem Befund für das eigene Konto ab- oder wieder anbestellen"
+        "summary": "Mails zu diesem Befund für das eigene Konto ab- oder wieder anbestellen",
+        "x-stabilitaet": "stabil"
       }
     },
     "/api/v1/projekte/{pid}/pois/{eid}/faden/{schluessel}/annehmen": {
@@ -4295,7 +4935,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "KI-Vorschlag im Faden annehmen (setzt den Stand; version = aktueller Stand; nicht per KI-Agent)"
+        "summary": "KI-Vorschlag im Faden annehmen (setzt den Stand; version = aktueller Stand; nicht per KI-Agent)",
+        "x-stabilitaet": "stabil"
       }
     },
     "/api/v1/projekte/{pid}/pois/{eid}/faden/{schluessel}/verwerfen": {
@@ -4375,7 +5016,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "KI-Vorschlag im Faden verwerfen (Kommentar, Text optional; nicht per KI-Agent)"
+        "summary": "KI-Vorschlag im Faden verwerfen (Kommentar, Text optional; nicht per KI-Agent)",
+        "x-stabilitaet": "stabil"
       }
     },
     "/api/v1/projekte/{pid}/pois/{eid}/faden/{schluessel}/zurueckziehen": {
@@ -4430,7 +5072,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Eigenen Kommentar, Link oder Anhang zurückziehen (Text für alle ersetzt, Anhang-Datei gelöscht)"
+        "summary": "Eigenen Kommentar, Link oder Anhang zurückziehen (Text für alle ersetzt, Anhang-Datei gelöscht)",
+        "x-stabilitaet": "stabil"
       }
     },
     "/api/v1/projekte/{pid}/pois/{eid}/verwerfen": {
@@ -4488,7 +5131,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "pois: KI-Vorschlag verwerfen (Bearbeiter; Rückmelder nur eigene Rückmeldungen; nicht per KI-Agent; 204 = Vorschlag verworfen)"
+        "summary": "pois: KI-Vorschlag verwerfen (Bearbeiter; Rückmelder nur eigene Rückmeldungen; nicht per KI-Agent; 204 = Vorschlag verworfen)",
+        "x-stabilitaet": "stabil"
       }
     },
     "/api/v1/projekte/{pid}/protokoll": {
@@ -4555,7 +5199,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Verlauf eines Projekts (neueste zuerst)"
+        "summary": "Verlauf eines Projekts (neueste zuerst)",
+        "x-stabilitaet": "stabil"
       }
     },
     "/api/v1/projekte/{pid}/protokoll.jsonl": {
@@ -4594,7 +5239,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Verlauf eines Projekts als JSON Lines"
+        "summary": "Verlauf eines Projekts als JSON Lines",
+        "x-stabilitaet": "stabil"
       }
     },
     "/api/v1/projekte/{pid}/zu-pruefen": {
@@ -4631,7 +5277,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Offene KI-Vorschläge: POIs, Messungen (auch Löschvorschläge) und Faden (ab Bearbeiter)"
+        "summary": "Offene KI-Vorschläge: POIs, Messungen (auch Löschvorschläge) und Faden (ab Bearbeiter)",
+        "x-stabilitaet": "stabil"
       }
     },
     "/api/v1/sitzung": {
@@ -4659,7 +5306,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Angemeldeter Nutzer (401 ohne Sitzung)"
+        "summary": "Angemeldeter Nutzer (401 ohne Sitzung)",
+        "x-stabilitaet": "stabil"
       }
     },
     "/api/v1/uploads": {
@@ -4685,7 +5333,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Uploads der Instanz (Admin), Quote und Belegung"
+        "summary": "Experimentell: Uploads der Instanz (Admin), Quote und Belegung",
+        "x-stabilitaet": "experimentell"
       },
       "post": {
         "operationId": "upload_anlegen_api_v1_uploads_post",
@@ -4719,7 +5368,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Upload ankündigen (Admin): Dateiliste mit relativen Pfaden und Größen"
+        "summary": "Experimentell: Upload ankündigen (Admin): Dateiliste mit relativen Pfaden und Größen",
+        "x-stabilitaet": "experimentell"
       }
     },
     "/api/v1/uploads/{uid}": {
@@ -4751,7 +5401,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Upload abbrechen bzw. löschen (räumt die Dateien weg)"
+        "summary": "Experimentell: Upload abbrechen bzw. löschen (räumt die Dateien weg)",
+        "x-stabilitaet": "experimentell"
       },
       "get": {
         "operationId": "upload_lesen_api_v1_uploads__uid__get",
@@ -4786,7 +5437,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Ein Upload: Dateien, Stand, Prüfsummen"
+        "summary": "Experimentell: Ein Upload: Dateien, Stand, Prüfsummen",
+        "x-stabilitaet": "experimentell"
       }
     },
     "/api/v1/uploads/{uid}/abschliessen": {
@@ -4840,7 +5492,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Upload abschließen: SHA-256 nachrechnen, Endung und Kopfbytes prüfen"
+        "summary": "Experimentell: Upload abschließen: SHA-256 nachrechnen, Endung und Kopfbytes prüfen",
+        "x-stabilitaet": "experimentell"
       }
     },
     "/api/v1/uploads/{uid}/dateien/{nr}": {
@@ -4874,7 +5527,8 @@
             "description": "Fehler (HEAD: nur Status und Kopfzeilen, kein Körper)"
           }
         },
-        "summary": "Stand einer Datei (Header Upload-Offset) zum Fortsetzen"
+        "summary": "Experimentell: Stand einer Datei (Header Upload-Offset) zum Fortsetzen",
+        "x-stabilitaet": "experimentell"
       },
       "put": {
         "operationId": "stueck_api_v1_uploads__uid__dateien__nr__put",
@@ -4918,7 +5572,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Ein Stück schreiben (Content-Range, Content-Digest sha-256)"
+        "summary": "Experimentell: Ein Stück schreiben (Content-Range, Content-Digest sha-256)",
+        "x-stabilitaet": "experimentell"
       }
     },
     "/api/v1/version": {
@@ -4947,7 +5602,8 @@
             "description": "Fehler"
           }
         },
-        "summary": "Produktversion (nur angemeldet)"
+        "summary": "Produktversion (nur angemeldet)",
+        "x-stabilitaet": "stabil"
       }
     }
   },

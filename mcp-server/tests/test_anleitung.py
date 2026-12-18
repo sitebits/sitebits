@@ -6,6 +6,7 @@ from pathlib import Path
 
 import anyio
 import httpx
+import pytest
 from mcp import Client as McpClient
 
 from scanview_mcp import api, server
@@ -30,6 +31,28 @@ def test_skill_enthaelt_die_anleitung_ab_den_grundregeln() -> None:
     assert skill.startswith("---\nname: sitebits\n")
     rumpf = QUELLE[QUELLE.index("## Grundregeln"):]
     assert rumpf in skill, "Skill neu erzeugen: Anleitung ab „## Grundregeln“ einsetzen"
+
+
+def _vertragsverweise_pruefen(text: str) -> None:
+    for pfad in ("docs/entscheidungen/0020-api-1-0-stabilitaet.md",
+                 "docs/public/paketformat.md"):
+        assert f"`{pfad}`" in text, "Vertrag als Pfad relativ zum Repository nennen"
+        assert (REPO / pfad).is_file()
+    assert "(../entscheidungen/0020-" not in text
+    assert "(paketformat.md)" not in text
+
+
+def test_vertragsverweise_funktionieren_in_allen_kopien_und_negativprobe() -> None:
+    skill = (REPO / "clients/sitebits/skill/SKILL.md").read_text(encoding="utf-8")
+    for text in (QUELLE, server.anleitung(), skill):
+        _vertragsverweise_pruefen(text)
+        for pfad, link in (
+            ("docs/entscheidungen/0020-api-1-0-stabilitaet.md",
+             "[ADR 0020](../entscheidungen/0020-api-1-0-stabilitaet.md)"),
+            ("docs/public/paketformat.md", "[Paketformat](paketformat.md)"),
+        ):
+            with pytest.raises(AssertionError, match="Repository"):
+                _vertragsverweise_pruefen(text.replace(f"`{pfad}`", link))
 
 
 def test_ressource_ist_lesbar_und_hinweise_verweisen_darauf() -> None:

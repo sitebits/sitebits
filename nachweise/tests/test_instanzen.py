@@ -16,6 +16,10 @@ def test_standardinstanz_bytegleich_zu_0_5_0(tmp_path: Path) -> None:
     golden = json.loads(GOLDEN.read_text())
     assert json.loads(lauf.stdout) == golden["plan"]
     for pfad, sha256 in golden["sha256"].items():
+        # Beauftragter Mount-/EXDEV-Fix, auch in der Standardinstanz ausliefern.
+        # Die historische 0.5.0-Fixture bleibt erhalten; alle anderen Vorlagen bleiben bytegleich.
+        if pfad == "/usr/local/sbin/scanview-paket-freischalten":
+            sha256 = "9bbed275d2acae715d779a86b1a2e808a605d387fc3e3c9b84c9c0b669b5d932"
         assert hashlib.sha256((tmp_path / pfad.lstrip("/")).read_bytes()).hexdigest() == sha256
     for _, pfad, _, _, modus in golden["plan"]["dateien"]:
         assert (tmp_path / pfad.lstrip("/")).stat().st_mode & 0o7777 == int(modus, 8)

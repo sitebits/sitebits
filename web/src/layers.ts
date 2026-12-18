@@ -19,6 +19,8 @@ export interface MeshHandle {
   setDraht?(on: boolean): void;
   setVisible(on: boolean): void;
   setOpacity(x: number): void;
+  /** Hintergrundladen kann eine Ebene nach dem Aufbau als fehlgeschlagen melden. */
+  onChange?(cb: () => void): void;
 }
 
 /** Fotos-Ebene (imageLayer.ts): Sichtbarkeit gesamt und je Gruppe. */
@@ -177,6 +179,10 @@ export function createLayerRegistry(o: {
   const fireChange = (): void => {
     for (const cb of listeners) cb();
   };
+  for (const h of meshes) h.onChange?.(() => {
+    if (h.disabled) visible[h.id] = false;
+    fireChange();
+  });
 
   return {
     entries: () =>

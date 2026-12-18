@@ -1,3 +1,4 @@
+import { MEASURE_LABEL } from '../messarten';
 // Verlauf: Ereignisse des Bearbeitungsprotokolls lesbar machen — Art, Gegenstand,
 // Vorher/Nachher je Feld. Reine Logik (Vitest); die Seite selbst baut verlauf.ts.
 import { artText as eintragArtText, fristText, statusText } from '../fadenModell';
@@ -80,7 +81,7 @@ for (const [art,wort] of Object.entries(VORSCHLAG_ARTEN)) {
 ARTEN['eintrag.vorgeschlagen'] = 'Änderung im Befund-Faden vorgeschlagen (KI)';
 ARTEN['eintrag.vorschlag_verworfen'] = 'Vorschlag im Befund-Faden verworfen';
 
-const MESSART: Record<string, string> = { distance: 'Strecke', polyline: 'Polylinie', area: 'Fläche', height: 'Höhe' };
+const MESSART: Record<string, string> = MEASURE_LABEL;
 
 const FELD: Record<string, string> = {
   title: 'Titel',

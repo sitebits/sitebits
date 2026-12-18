@@ -8,6 +8,7 @@ import base64
 import hashlib
 import json
 import sqlite3
+import subprocess
 from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -156,6 +157,8 @@ def baue_welt(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, an: bool = Tru
     data, state, jobs, up = (tmp_path / n for n in ("data", "state", "jobs", "uploads"))
     for d in (data, state, jobs, up, tmp_path / "uebergabe", tmp_path / "meldungen"):
         d.mkdir()
+    up.chmod(0o2750)
+    subprocess.run(["setfacl", "-d", "-m", "u::rwx,g::r-x,o::---", str(up)], check=True)
     s = Settings(
         data_dir=data, state_dir=state, origin=ORIGIN, rp_id="scanview.test", rp_name="scanview",
         jobs_db=jobs / "jobs.db", berichte_dir=tmp_path / "berichte",

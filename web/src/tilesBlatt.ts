@@ -14,7 +14,7 @@ import { PICK_CACHE_BYTES } from './rayPick';
 /** Ein Blatt-GLB über dieser Größe wird nicht geladen (Vertrag: < 3 MB; großzügig, aber begrenzt). */
 export const BLATT_MAX_BYTES = 16 * 2 ** 20;
 /** Zahl der Blätter, die der Messabruf gleichzeitig lädt (je Welle). */
-export const BLATT_PARALLEL = 6;
+export { BLATT_PARALLEL } from './tilesMath';
 /** Dekodierte Blätter im Speicher: gleiche Grenze wie die Punkt-Knoten des Messens (rayPick.PICK_CACHE_BYTES). */
 export const BLATT_CACHE_BYTES = PICK_CACHE_BYTES;
 

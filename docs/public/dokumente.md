@@ -50,13 +50,16 @@ und Größe, damit gleichlautende Links unterscheidbar bleiben. Die Inhalte der 
 ## Für Agenten und Skripte
 
 Die API liegt unter `/api/v1/projekte/{id}/dokumente` (experimentell, OpenAPI
-`x-experimentell: true`). Routen und Felder stehen in der [OpenAPI](api/openapi.json),
+`x-stabilitaet: experimentell`). Routen und Felder stehen in der [OpenAPI](api/openapi.json),
 Client-Funktionen und MCP-Werkzeuge in `docs/ki-paritaet.md`.
 
 ## Für Betreiber
 
-Ablage, Grenzen, Sicherung und der Handschritt für Caddy beim Update auf 0.13 stehen in der
+Ablage, Grenzen und Sicherung stehen in der
 [Betriebsanleitung, Abschnitt „Dokumentablage“](betrieb.md#dokumentablage-je-projekt-experimentell).
-Meldet das Portal „Caddy-Grenze nicht ausgerollt – Betreiberhinweis“, fehlt dieser Handschritt
-(Pflicht für jede Instanz ab 0.13). Kommen gerade zu viele Uploads gleichzeitig (mehr als zwei),
-meldet das Portal das; dann kurz warten und erneut hochladen.
+Eine geprüfte Skriptkopie ab 0.14.0 übernimmt die Caddy-Grenze automatisch. Updates mit einer
+älteren vorhandenen Skriptkopie (etwa 0.13.x) brauchen weiterhin den Handschritt unter
+[„Update von Versionen vor 0.14.0“](betrieb.md#update-von-versionen-vor-0140); ebenso Fremd-Caddy.
+Meldet das Portal „Caddy-Grenze nicht ausgerollt – Betreiberhinweis“, fehlt die Übernahme.
+Kommen gerade zu viele Uploads gleichzeitig (mehr als zwei), meldet das Portal das;
+dann kurz warten und erneut hochladen.

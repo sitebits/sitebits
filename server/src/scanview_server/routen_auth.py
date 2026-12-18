@@ -74,7 +74,8 @@ def _sperre_loeschen(conn: sqlite3.Connection, email: str) -> None:
     passwort.erfolg(conn, passwort.schluessel(email.strip().lower()))
 
 
-@router.post("/auth/abmelden", dependencies=[Depends(csrf)])
+@router.post("/auth/abmelden", dependencies=[Depends(csrf)],
+             openapi_extra={"x-stabilitaet": "stabil"})
 def abmelden(request: Request, conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     t = request.cookies.get(COOKIE)
     if t:
@@ -84,7 +85,8 @@ def abmelden(request: Request, conn: sqlite3.Connection = Depends(db)) -> JSONRe
     return r
 
 
-@router.post("/auth/einladung/pruefen", dependencies=[Depends(csrf)])
+@router.post("/auth/einladung/pruefen", dependencies=[Depends(csrf)],
+             openapi_extra={"x-stabilitaet": "stabil"})
 def einladung_pruefen(body: TokenIn, conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     e = konten.einladung_pruefen(conn, body.token)
     if e is None:
@@ -92,7 +94,8 @@ def einladung_pruefen(body: TokenIn, conn: sqlite3.Connection = Depends(db)) -> 
     return JSONResponse({"name": e.name, "email": e.email, "zweck": e.purpose})
 
 
-@router.post("/auth/einladung/passwort", dependencies=[Depends(csrf)])
+@router.post("/auth/einladung/passwort", dependencies=[Depends(csrf)],
+             openapi_extra={"x-stabilitaet": "stabil"})
 async def einladung_passwort(body: PasswortEinladungIn, request: Request) -> JSONResponse:
     # async + eigener Thread-Pool (WB-M3): argon2 wartet nie im gemeinsamen Pool von /api/authz.
     antwort: JSONResponse = await request.app.state.rechenplaetze.ausfuehren(
@@ -137,7 +140,8 @@ def _einladung_passwort(body: PasswortEinladungIn, request: Request) -> JSONResp
         conn.close()
 
 
-@router.post("/auth/passwort/anmelden", dependencies=[Depends(csrf)])
+@router.post("/auth/passwort/anmelden", dependencies=[Depends(csrf)],
+             openapi_extra={"x-stabilitaet": "stabil"})
 async def passwort_anmelden(body: AnmeldenIn, request: Request) -> JSONResponse:
     # Globale Bremse (WB-M2) vor allem anderen: kostet weder Thread noch DB-Zugriff.
     if request.app.state.anmeldebremse.gebremst():
@@ -179,7 +183,8 @@ def _passwort_anmelden(
         conn.close()
 
 
-@router.post("/auth/einladung/passkey/optionen", dependencies=[Depends(csrf)])
+@router.post("/auth/einladung/passkey/optionen", dependencies=[Depends(csrf)],
+             openapi_extra={"x-stabilitaet": "stabil"})
 def einladung_passkey_optionen(
     body: TokenIn, request: Request, conn: sqlite3.Connection = Depends(db),
 ) -> JSONResponse:
@@ -193,7 +198,8 @@ def einladung_passkey_optionen(
     return JSONResponse({"challengeId": cid, "optionen": json.loads(js)})
 
 
-@router.post("/auth/einladung/passkey/abschluss", dependencies=[Depends(csrf)])
+@router.post("/auth/einladung/passkey/abschluss", dependencies=[Depends(csrf)],
+             openapi_extra={"x-stabilitaet": "stabil"})
 def einladung_passkey_abschluss(
     body: EinladungPasskeyIn, request: Request, conn: sqlite3.Connection = Depends(db),
 ) -> JSONResponse:
@@ -221,13 +227,15 @@ def einladung_passkey_abschluss(
     return r
 
 
-@router.post("/auth/passkey/optionen", dependencies=[Depends(csrf)])
+@router.post("/auth/passkey/optionen", dependencies=[Depends(csrf)],
+             openapi_extra={"x-stabilitaet": "stabil"})
 def passkey_optionen(request: Request, conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     cid, js = passkey.anmelde_optionen(conn, request.app.state.settings)
     return JSONResponse({"challengeId": cid, "optionen": json.loads(js)})
 
 
-@router.post("/auth/passkey/anmelden", dependencies=[Depends(csrf)])
+@router.post("/auth/passkey/anmelden", dependencies=[Depends(csrf)],
+             openapi_extra={"x-stabilitaet": "stabil"})
 def passkey_anmelden(
     body: PasskeyAnmeldenIn, request: Request, conn: sqlite3.Connection = Depends(db),
 ) -> JSONResponse:
@@ -241,7 +249,8 @@ def passkey_anmelden(
     return r
 
 
-@router.post("/auth/passkey/hinzufuegen/optionen", dependencies=[Depends(csrf)])
+@router.post("/auth/passkey/hinzufuegen/optionen", dependencies=[Depends(csrf)],
+             openapi_extra={"x-stabilitaet": "stabil"})
 def passkey_hinzufuegen_optionen(
     request: Request, conn: sqlite3.Connection = Depends(db),
 ) -> JSONResponse:
@@ -253,7 +262,8 @@ def passkey_hinzufuegen_optionen(
     return JSONResponse({"challengeId": cid, "optionen": json.loads(js)})
 
 
-@router.post("/auth/passkey/hinzufuegen/abschluss", dependencies=[Depends(csrf)])
+@router.post("/auth/passkey/hinzufuegen/abschluss", dependencies=[Depends(csrf)],
+             openapi_extra={"x-stabilitaet": "stabil"})
 def passkey_hinzufuegen_abschluss(
     body: PasskeyAbschlussIn, request: Request, conn: sqlite3.Connection = Depends(db),
 ) -> JSONResponse:

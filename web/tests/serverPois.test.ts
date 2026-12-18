@@ -528,3 +528,14 @@ describe('Antwort des Servers auf eine im Empfang angelegte Rückmeldung (Warten
     expect(t.f.eintraege('pois').find((p) => p.id === 'P-neu')?.daten.title).toBe('fremd');
   });
 });
+
+it('POI-PATCH mit bestehendem VR-Beleg enthält auch bei Titeländerung seine Position', async () => {
+  const erfassung = { art: 'vr' as const, massstab: 1 as const, zeigeunsicherheitM: [0.002] };
+  const t = aufbau(true, { vorher: f => f.eintrag('pois', 'P-vr', { ...TUER, erfassung }) });
+  await t.sp.load(t.store);
+  let patch: unknown;
+  t.f.ablehnen = (methode, _id, daten) => { if (methode === 'PATCH') patch = daten; return null; };
+  t.store.update('P-vr', { title: 'Neuer Titel' });
+  t.sp.save(t.store, 1); await t.sp.flush();
+  expect(patch).toMatchObject({ position: TUER.position, erfassung, title: 'Neuer Titel' });
+});

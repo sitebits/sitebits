@@ -4,7 +4,7 @@ import { BackSide, BufferAttribute, BufferGeometry, CompressedTexture, DoubleSid
 import type Instance from '@giro3d/giro3d/core/Instance.js';
 import type { MeshLayer } from '../src/manifest';
 import { parseManifest } from '../src/manifest';
-import { createMeshLayer, meshSeite, PREVIEW_TIMEOUT_MS } from '../src/meshLayer';
+import { createMeshLayer as starteMeshLayer, meshSeite, PREVIEW_TIMEOUT_MS } from '../src/meshLayer';
 import planFixture from './fixtures/manifest-v2-planmodell.json';
 import { meshFeatureEdges } from '../src/meshPickMath';
 import { DESKTOP } from '../src/geraet';
@@ -35,6 +35,10 @@ function glb(): ArrayBuffer {
   new Uint8Array(b, 20).set(new TextEncoder().encode('{}  ')); return b;
 }
 const instance = () => ({ threeObjects: new Group(), renderer: {}, notifyChange: vi.fn() } as unknown as Instance);
+// Bestehende Stufentests beginnen nach der Vorschau; Starttests unten halten sie gezielt offen.
+const createMeshLayer = async (o: Parameters<typeof starteMeshLayer>[0]) => {
+  const h = starteMeshLayer(o); await h.bereit; return h;
+};
 const make = (i = instance()) => createMeshLayer({ instance: i, layer, originWorld: [31, 40, 10],
   pkgBase: 'http://localhost/data/pkg/', wasmBase: '/wasm/', notify: vi.fn() });
 beforeEach(() => {
@@ -43,6 +47,56 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async () => new Response(glb())));
 });
 afterEach(() => vi.unstubAllGlobals());
+it('Bediengriff vor Vorschau: Zustand nachziehen, kein Messfang auf der groben Stufe', async () => {
+  let release!: (r: Response) => void;
+  vi.mocked(fetch).mockImplementationOnce(() => new Promise((ja) => { release = ja; }));
+  const i = instance();
+  const h = starteMeshLayer({ instance: i, layer, originWorld: [31, 40, 10],
+    pkgBase: 'http://localhost/data/pkg/', wasmBase: '/wasm/', notify: vi.fn() });
+  expect(h.stage).toBe('none'); expect(h.disabled).toBe(false);
+  expect(h.pickMeshes).toEqual([]); expect(h.worldBox).toBeNull();
+  const change = vi.fn(); h.onChange(change);
+  h.setVisible(false); h.setOpacity(.4); h.setFlaeche('grau');
+  h.setClippingPlanes([new Plane(new Vector3(1, 0, 0), 0)]);
+  change.mockClear(); release(new Response(glb())); await h.bereit;
+  expect(change).toHaveBeenCalled(); expect(h.stage).toBe('preview');
+  expect(h.visible).toBe(false); expect(h.clippingPlaneCounts).toEqual([1]);
+  h.setVisible(true);
+  const m = h.occluderMeshes[0]!;
+  expect((m.material as MeshBasicMaterial).opacity).toBe(.4);
+  expect(h.worldBox).not.toBeNull(); expect(h.pickMeshes).toEqual([]);
+  h.dispose();
+});
+
+it('während Vorschau aktiviertes Messen lädt anschließend die Vollstufe', async () => {
+  let release!: (r: Response) => void;
+  vi.mocked(fetch).mockImplementationOnce(() => new Promise((ja) => { release = ja; }));
+  const h = starteMeshLayer({ instance: instance(), layer, originWorld: [31, 40, 10],
+    pkgBase: 'http://localhost/data/pkg/', wasmBase: '/wasm/', notify: vi.fn() });
+  h.setMeasuring(true);
+  expect(fetch).toHaveBeenCalledTimes(1); expect(h.pickMeshes).toEqual([]);
+  release(new Response(glb())); await h.bereit;
+  await vi.waitFor(() => expect(h.stage).toBe('full'));
+  expect(h.pickMeshes).toHaveLength(1); h.dispose();
+});
+
+it('Abbau während Vorschau verhindert spätes Einhängen und gibt Geometrie frei', async () => {
+  let release!: (r: { scene: Group }) => void;
+  mock.parse.mockImplementationOnce(() => new Promise((ja) => { release = ja; }));
+  const i = instance(); const notify = vi.fn();
+  const h = starteMeshLayer({ instance: i, layer, originWorld: [31, 40, 10],
+    pkgBase: 'http://localhost/data/pkg/', wasmBase: '/wasm/', notify });
+  await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+  const vorschau = scene(); const dispose = vi.spyOn((vorschau.children[0] as Mesh).geometry, 'dispose');
+  const change = vi.fn(); h.onChange(change);
+  h.dispose();
+  expect(h.disabled).toBe(true); expect(change).toHaveBeenCalledOnce();
+  release({ scene: vorschau }); await h.bereit;
+  expect(change).toHaveBeenCalledOnce();
+  expect(h.stage).toBe('none'); expect(h.bytes).toBe(0);
+  expect(i.threeObjects.children).toHaveLength(0); expect(dispose).toHaveBeenCalledOnce();
+  expect(notify).not.toHaveBeenCalled();
+});
 it('Vollstufe 404 lässt Vorschau stehen und wird nicht erneut versucht', async () => {
   const fetch = vi.mocked(globalThis.fetch);
   fetch.mockResolvedValueOnce(new Response(glb())).mockResolvedValue(new Response('', { status: 404 }));

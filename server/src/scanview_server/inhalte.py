@@ -33,8 +33,9 @@ from typing import Any, Literal
 
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import genauigkeit, protokoll
+from . import erfassung, genauigkeit, protokoll
 from .db import transaktion
+from .messarten import PUNKTE, messwerte
 from .web import Konflikt, Ungueltig
 
 Tabelle = Literal["pois", "messungen"]
@@ -48,12 +49,11 @@ ANZAHL_MAX = 5000
 PUNKTE_MAX = 1000
 ID_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
 STATION_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,32}")
-PUNKTE: dict[str, tuple[int, int]] = {
-    "distance": (2, 2), "polyline": (2, PUNKTE_MAX), "area": (3, PUNKTE_MAX), "height": (2, 2),
-}
+
 MARKIERUNG_FELDER = ("title", "category", "note", "position", "station")
-_POI_FELDER = frozenset({"title", "category", "note", "position", "station", "positionSource"})
-_MESS_FELDER = frozenset({"kind", "points", "areaM2", "planarityM", "pointSources"})
+_POI_FELDER = frozenset({"title", "category", "note", "position", "station",
+                         "positionSource", "erfassung"})
+_MESS_FELDER = frozenset({"kind", "points", "areaM2", "planarityM", "pointSources", "erfassung"})
 _FLAECHENWERTE = ("areaM2", "planarityM")
 _LABEL = {"title": "Titel", "category": "Kategorie", "note": "Notiz"}
 ID_VERGEBEN = "Diese ID ist schon vergeben – aktueller Stand anbei."  # noqa: RUF001
@@ -123,9 +123,18 @@ def _zahl(x: Any) -> bool:
     return isinstance(x, int | float) and not isinstance(x, bool) and math.isfinite(x)
 
 
+# ±10.000 km: UTM inkl. südlichem Hochwert, deutsche Gauß-Krüger-Zonen und lokale
+# Systeme passen; Differenzen/Flächen bleiben weit vom Float-Überlauf entfernt.
+# Identisch zu web/src/koordinaten.ts.
+# 1e8 statt 1e7: UTM mit Zonenvorsatz (EPSG:5650 u. a., Rechtswert ≈ 33 500 000 m) muss passen.
+MAX_KOORDINATE_M = 1e8
+
+
 def _punkt(wert: Any, wo: str) -> list[float]:
     if not isinstance(wert, list) or len(wert) != 3 or not all(_zahl(v) for v in wert):
         raise Ungueltig(f"{wo} braucht drei endliche Zahlen (Weltkoordinaten in m).")
+    if any(abs(v) > MAX_KOORDINATE_M for v in wert):
+        raise Ungueltig(f"{wo}: Koordinatenbetrag darf höchstens 100.000.000 m sein.")
     return [float(v) for v in wert]
 
 
@@ -178,6 +187,8 @@ def poi_pruefen(roh: Any) -> dict[str, Any]:
         "station": station,
     }
 
+    if "erfassung" in roh:
+        daten["erfassung"] = erfassung.pruefen(roh["erfassung"], 1)
     if "positionSource" in roh:
         daten["positionSource"] = _quelle(roh["positionSource"])
     return daten
@@ -190,7 +201,7 @@ def messung_pruefen(roh: Any) -> dict[str, Any]:
         raise Ungueltig("Unbekanntes Feld in den Messdaten.")
     kind = roh.get("kind")
     if not isinstance(kind, str) or kind not in PUNKTE:
-        raise Ungueltig("Unbekannte Messart (erlaubt: distance, polyline, area, height).")
+        raise Ungueltig(f"Unbekannte Messart (erlaubt: {', '.join(PUNKTE)}).")
     lo, hi = PUNKTE[kind]
     punkte = roh.get("points")
     if not isinstance(punkte, list) or not lo <= len(punkte) <= hi:
@@ -200,6 +211,8 @@ def messung_pruefen(roh: Any) -> dict[str, Any]:
         "kind": kind,
         "points": [_punkt(p, f"Eckpunkt {i + 1}") for i, p in enumerate(punkte)],
     }
+    if "erfassung" in roh:
+        daten["erfassung"] = erfassung.pruefen(roh["erfassung"], len(punkte))
     if "pointSources" in roh:
         sources = roh["pointSources"]
         if not isinstance(sources, list) or len(sources) != len(punkte):
@@ -214,6 +227,10 @@ def messung_pruefen(roh: Any) -> dict[str, Any]:
         if not _zahl(wert) or wert < 0:
             raise Ungueltig(f"{feld} muss eine endliche Zahl ab 0 sein.")
         daten[feld] = float(wert)
+    try:
+        messwerte(daten)
+    except (ValueError, OverflowError) as e:
+        raise Ungueltig(str(e)) from e
     return daten
 
 
@@ -264,13 +281,15 @@ _KANAL_SQL: dict[str, tuple[str, str]] = {
         " AND nachher IS NOT NULL AND (vorher IS NULL OR art LIKE '%.wiederhergestellt'"
         " OR json_extract(nachher, '$.position') IS NOT json_extract(vorher, '$.position')"
         " OR json_extract(nachher, '$.positionSource')"
-        " IS NOT json_extract(vorher, '$.positionSource'))"
+        " IS NOT json_extract(vorher, '$.positionSource')"
+        ")"
         " ORDER BY id",
         "SELECT objekt_id, kanal FROM ereignisse WHERE project_id=? AND art IN (?,?,?,?,?)"
         " AND nachher IS NOT NULL AND (vorher IS NULL OR art LIKE '%.wiederhergestellt'"
         " OR json_extract(nachher, '$.position') IS NOT json_extract(vorher, '$.position')"
         " OR json_extract(nachher, '$.positionSource')"
-        " IS NOT json_extract(vorher, '$.positionSource'))"
+        " IS NOT json_extract(vorher, '$.positionSource')"
+        ")"
         " AND objekt_id=?"
         " ORDER BY id",
     ),
@@ -278,12 +297,14 @@ _KANAL_SQL: dict[str, tuple[str, str]] = {
         "SELECT objekt_id, kanal FROM ereignisse WHERE project_id=? AND art IN (?,?,?,?,?)"
         " AND nachher IS NOT NULL AND (vorher IS NULL OR art LIKE '%.wiederhergestellt'"
         " OR json_extract(nachher, '$.points') IS NOT json_extract(vorher, '$.points')"
-        " OR json_extract(nachher, '$.pointSources') IS NOT json_extract(vorher, '$.pointSources'))"
+        " OR json_extract(nachher, '$.pointSources') IS NOT json_extract(vorher, '$.pointSources')"
+        ")"
         " ORDER BY id",
         "SELECT objekt_id, kanal FROM ereignisse WHERE project_id=? AND art IN (?,?,?,?,?)"
         " AND nachher IS NOT NULL AND (vorher IS NULL OR art LIKE '%.wiederhergestellt'"
         " OR json_extract(nachher, '$.points') IS NOT json_extract(vorher, '$.points')"
-        " OR json_extract(nachher, '$.pointSources') IS NOT json_extract(vorher, '$.pointSources'))"
+        " OR json_extract(nachher, '$.pointSources') IS NOT json_extract(vorher, '$.pointSources')"
+        ")"
         " AND objekt_id=?"
         " ORDER BY id",
     ),
@@ -384,6 +405,7 @@ def anlegen(
     token_name: str | None = None, now: int | None = None, eigen: Eigentum | None = None,
     ki: bool = False,
 ) -> Eintrag:
+    erfassung.kanal_pruefen(daten, kanal)
     if eid is None:
         eid = _PRAEFIX[tabelle] + secrets.token_hex(6)
     elif not ID_RE.fullmatch(eid):
@@ -490,6 +512,11 @@ def _ki_nur_eigener_vorschlag(alt: sqlite3.Row, nutzer_id: int | None, ki: bool)
 def _zusammenfuehren(tabelle: Tabelle, alt: dict[str, Any], patch: Any) -> dict[str, Any]:
     if not isinstance(patch, dict) or not patch:
         raise Ungueltig("Keine Änderung angegeben.")
+    geometrie = "points" if tabelle == "messungen" else "position"
+    if ("erfassung" in patch and patch["erfassung"] != alt.get("erfassung")
+            and (geometrie not in patch or patch[geometrie] == alt.get(geometrie))):
+        raise Ungueltig("Eine Änderung der Erfassung erfordert gleichzeitig "
+                        f"geänderte {geometrie}.")
     neu = {**alt, **patch}
     if tabelle == "messungen":
         if neu.get("kind") != alt.get("kind"):
@@ -497,11 +524,16 @@ def _zusammenfuehren(tabelle: Tabelle, alt: dict[str, Any], patch: Any) -> dict[
         # Neue Eckpunkte machen die alten Flächenwerte ungültig: jeden nicht mitgelieferten
         # verwerfen (auch wenn nur einer der beiden kommt — Final-Fix C/D).
         if "points" in patch:
-            for f in (*_FLAECHENWERTE, "pointSources"):
+            for f in (*_FLAECHENWERTE, "pointSources", "erfassung"):
                 if f not in patch:
                     neu.pop(f, None)
     if tabelle == "pois" and "position" in patch and "positionSource" not in patch:
         neu.pop("positionSource", None)
+    if tabelle == "pois" and "position" in patch and "erfassung" not in patch:
+        neu.pop("erfassung", None)
+    quelle = "pointSources" if tabelle == "messungen" else "positionSource"
+    if quelle in patch and "erfassung" not in patch:
+        neu.pop("erfassung", None)
     return neu
 
 
@@ -520,6 +552,7 @@ def aendern(
         # Gespeicherte Kategorie vor dem Zusammenführen: sonst verwandelt ein mitgeschicktes
         # „Rückmeldung“ einen Befund (früher eigener oder vom Bearbeiter beförderter) zurück.
         _gespeichert_rueckmeldung(vorher, eigen)
+        erfassung.kanal_pruefen(patch, kanal)
         daten = pruefen(tabelle, _zusammenfuehren(tabelle, vorher, patch))
         _kategorie(daten, eigen)
         conn.execute(

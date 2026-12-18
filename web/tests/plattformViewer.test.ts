@@ -121,6 +121,26 @@ describe('verbindePlattform', () => {
   }
   const schreibend = (f: ReturnType<typeof fakePlattform>, art: string) => f.aufrufe.filter((a) => !a.startsWith('GET') && a.includes(`/${art}`));
 
+  it.each([
+    ['betrachter', true, false], ['gast', true, false], ['rueckmelder', true, false],
+    ['bearbeiter', false, false], ['bearbeiter', true, true],
+    ['projektleitung', false, true], ['admin', false, true], ['neu', true, false],
+  ] as const)('GeoJSON-Freigabe %s / Export %s → Server %s', async (rolle, exportBearbeiter, erlaubt) => {
+    const f = fakePlattform();
+    f.rolle = rolle; f.einstellungen = { exportBearbeiter };
+    const p = await verbindePlattform({ projectId: 'p1', store: new MeasureStore(), notify: () => undefined,
+      nutzerId: 7, fetchFn: f.fetchFn, umgebung: umgebung() });
+    expect(p).not.toBeNull();
+    expect(p?.geojsonUrl).toBe(erlaubt ? '/api/v1/projekte/p1/export.geojson' : undefined);
+  });
+  it('ohne Export-Schalter bleibt GeoJSON für Bearbeiter lokal', async () => {
+    const f = fakePlattform();
+    const p = await verbindePlattform({ projectId: 'p1', store: new MeasureStore(), notify: () => undefined,
+      nutzerId: 7, fetchFn: f.fetchFn, umgebung: umgebung() });
+    expect(p).not.toBeNull();
+    expect(p?.geojsonUrl).toBeUndefined();
+  });
+
   it('Kategorien: aktive aus dem Projekt, ohne das Feld die feste Liste', async () => {
     const f = fakePlattform();
     f.kategorien = [{ name: 'Mangel', aktiv: true }, { name: 'Raum', aktiv: false }];

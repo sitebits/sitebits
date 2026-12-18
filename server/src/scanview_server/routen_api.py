@@ -64,7 +64,8 @@ def karte_json(
     }
 
 
-@router.get("/api/gesundheit", include_in_schema=False)
+@router.get("/api/gesundheit", include_in_schema=False,
+             openapi_extra={"x-stabilitaet": "stabil"})
 async def gesundheit(request: Request) -> dict[str, bool | str]:
     # async: kein Thread aus dem gemeinsamen Pool nötig (WB-M3). `ok` meint den Webdienst; der
     # Import-Worker steht daneben („aktiv“, „still“ = Herzschlag zu alt, „aus“ = nie gestartet),
@@ -90,9 +91,11 @@ def _worker_zustand(pfad: Path) -> str:
         conn.close()
 
 
-@router.get("/api/sitzung", include_in_schema=False)
+@router.get("/api/sitzung", include_in_schema=False,
+             openapi_extra={"x-stabilitaet": "stabil"})
 @router.get("/api/v1/sitzung", summary="Angemeldeter Nutzer (401 ohne Sitzung)",
-            responses=antwort(Sitzung))
+            responses=antwort(Sitzung),
+             openapi_extra={"x-stabilitaet": "stabil"})
 def sitzung(request: Request, conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     # Gast eines Nur-Lese-Links (F28): nur auf dem Browser-Weg /api/sitzung und nur ohne Konto-
     # Sitzung; der Viewer erkennt daran die Gast-Ansicht. Mit Konto zusätzlich `gast`, damit ein
@@ -146,7 +149,8 @@ def _ziel_aus_uri(uri: str) -> tuple[str, str] | None:
     return m["pid"], m["rest"]
 
 
-@router.get("/api/authz", include_in_schema=False)
+@router.get("/api/authz", include_in_schema=False,
+             openapi_extra={"x-stabilitaet": "stabil"})
 def authz(request: Request, conn: sqlite3.Connection = Depends(db)) -> Response:
     """`forward_auth`-Ziel für Caddy: Header `X-Forwarded-Uri`/`X-Forwarded-Method`.
 
@@ -227,9 +231,11 @@ def _log_authz(begonnen: float, status: int, pid: str | None) -> None:
     log.debug("authz %s %s %.1f ms", status, pid or "-", dauer_ms)
 
 
-@router.get("/api/projekte", include_in_schema=False)
+@router.get("/api/projekte", include_in_schema=False,
+             openapi_extra={"x-stabilitaet": "stabil"})
 @router.get("/api/v1/projekte", summary="Projekte, auf die der Nutzer ein Recht hat",
-            responses=antwort(Projektliste))
+            responses=antwort(Projektliste),
+             openapi_extra={"x-stabilitaet": "stabil"})
 def projekte(request: Request, conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     n = angemeldet(request, conn)
     meta = {r["project_id"]: r for r in conn.execute("SELECT * FROM project_meta")}

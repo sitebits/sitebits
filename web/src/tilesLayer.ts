@@ -1,3 +1,4 @@
+import { beobachteObjektBild } from './objektBild';
 // Gekachelte Mesh-Ebene (3D Tiles 1.1): Giro3D-Tiles3D-Entity im Paketrahmen.
 //   - Darstellung: Renderer (3d-tiles-renderer) wählt Kacheln nach Bildfehler (errorTarget) und hält sie in einem
 //     LRU-Speicher; Budget und Handy-Stufe stehen in geraet.ts.
@@ -77,6 +78,7 @@ const absolut = (u: string): string => new URL(u, location.href).href;
 
 export async function createTilesLayer(o: {
   instance: Instance; layer: TilesLayer; frameWkt: string | null; pkgBase: string; wasmBase: string;
+  erstesBild?: () => void;
   notify: (text: string) => void; grenzen?: Grenzen; lade?: LadeBytes;
   /** Startsichtbarkeit (ly= bzw. Startebenen); ausgeblendet lädt die Ebene bis zum ersten Einblenden keine Kachel. */
   sichtbar?: boolean;
@@ -146,6 +148,7 @@ export async function createTilesLayer(o: {
   });
 
   // Giro3D `add` wartet auf die erste Kachel; hängt der Server, darf der Start nicht ewig stehen. Einmal je Ebene.
+  const bildAbbauen = beobachteObjektBild(instance, ent.object3d, o.erstesBild);
   let anmeldung: Promise<void> | null = null;
   let anmeldeFehler = false; let angemeldet = false;
   /** Seit dem letzten Einblenden abgebrochene Abrufe (der Renderer fordert sie erst im nächsten update() neu an). */
@@ -157,7 +160,7 @@ export async function createTilesLayer(o: {
       await Promise.race([instance.add(ent), new Promise<never>((_, nein) => {
         timer = setTimeout(() => nein(new Error('Wurzelkachel nicht rechtzeitig geladen')), WURZEL_TIMEOUT_MS);
       })]);
-    } catch (e) { anmeldeFehler = true; try { instance.remove(ent); } catch { /* war nie angemeldet */ } ent.dispose(); throw e; }
+    } catch (e) { bildAbbauen(); anmeldeFehler = true; try { instance.remove(ent); } catch { /* war nie angemeldet */ } ent.dispose(); throw e; }
     finally { clearTimeout(timer); ladestand.anmeldungLaeuft(false); }
     angemeldet = true;
     // Während des Anmeldens ausgeblendet oder abgebaut: Giro3D hat nach der Wurzel schon weitere Kacheln angefordert.
@@ -165,8 +168,7 @@ export async function createTilesLayer(o: {
     else if (!ent.visible) abgebrochen += kachelAbrufeAbbrechen(tiles as unknown as KachelAbruf);
   })();
   const startSichtbar = o.sichtbar ?? true;
-  if (startSichtbar) await anmelden();
-  else ent.visible = false;
+  ent.visible = startSichtbar;
 
   const blaetter = new BlattSpeicher({ lade: o.lade ?? holeBytes });
   let desiredVisible = startSichtbar; let overlay = 0;
@@ -208,6 +210,7 @@ export async function createTilesLayer(o: {
   const lichtSetzen = (): void => licht.schattiert(material.schattiert || material.flaeche === 'grau');
   const handle: TilesLayerHandle = {
     kind: 'mesh-tiles', id: layer.id, tileset, blaetter, budget,
+    get disabled() { return disposed || anmeldeFehler; },
     get failure() { return anmeldeFehler ? 'nicht-ladbar' : fehlerGemeldet ? 'load-error' : null; },
     get visible() { return ent.visible; },
     get opacity() { return ent.opacity; },
@@ -256,13 +259,17 @@ export async function createTilesLayer(o: {
         drahtBytes: material.drahtBytes, lruGrenze: tiles.lruCache.maxBytesSize };
     },
     dispose() {
+      bildAbbauen();
       if (disposed) return; disposed = true;
       // Eine laufende Anmeldung baut nach ihrem Ende selbst ab (anmelden), eine gescheiterte hat schon abgebaut.
       if (angemeldet) { try { instance.remove(ent); } catch { /* schon entfernt */ } ent.dispose(); }
       else if (!anmeldung) ent.dispose();
-      material.dispose(); licht.abmelden(); blaetter.leeren(); geladen.clear(); listeners.length = 0;
+      material.dispose(); licht.abmelden(); blaetter.leeren(); geladen.clear();
+      listeners.forEach((cb) => cb()); listeners.length = 0;
     },
     onChange(cb) { listeners.push(cb); },
   };
+  // Die Wurzel lädt neben der Bedienoberfläche; zeigen() behandelt Fehler und meldet Änderungen.
+  if (startSichtbar) zeigen(true);
   return handle;
 }

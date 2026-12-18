@@ -185,6 +185,7 @@ Entscheidung vom 22.10.2026); jedes neue Lock verlangt eine Neubewertung.
 | eslint | 9.39.5 | MIT | Dev-Abhängigkeit (Linter) |
 | typescript-eslint | 8.70.1 | MIT | Dev-Abhängigkeit (Linter-Regeln für TS) |
 | @playwright/test | 1.63.0 | Apache-2.0 | Dev-Abhängigkeit (E2E-Tests) |
+| iwer (Meta Immersive Web Emulation Runtime) | 2.9.2 | MIT | Dev-Abhängigkeit (WebXR-Emulator für Playwright); ausschließlich per Init-Script im Testbrowser, nicht im Viewer-Bundle |
 | @axe-core/playwright | 4.13.0 | MPL-2.0 | Dev-Abhängigkeit (Barrierefreiheitsprüfung des Portals; Prüfsuite nicht im öffentlichen Stand); nicht im Bundle |
 | axe-core | 4.13.0 | MPL-2.0 | Dev-Abhängigkeit (Prüfregeln für @axe-core/playwright); nicht im Bundle, unverändert (Lizenzregel F10) |
 | @types/node | 22.20.4 | MIT | Dev-Abhängigkeit (Typdeklarationen für die Playwright-E2E-Tests) |

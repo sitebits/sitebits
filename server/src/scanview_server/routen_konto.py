@@ -63,7 +63,8 @@ def _git_name_zeigen(conn: sqlite3.Connection, uid: int) -> bool:
     return bool(row["git_name_zeigen"]) if row else False
 
 
-@router.get("/konto/tokens", summary="Eigene API-Tokens (nie der Wert oder Hash)")
+@router.get("/konto/tokens", summary="Eigene API-Tokens (nie der Wert oder Hash)",
+             openapi_extra={"x-stabilitaet": "stabil"})
 def tokens_liste(request: Request, conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     n = angemeldet(request, conn)
     return JSONResponse(
@@ -73,7 +74,8 @@ def tokens_liste(request: Request, conn: sqlite3.Connection = Depends(db)) -> JS
 
 
 @router.post("/konto/tokens", status_code=201, dependencies=[Depends(csrf)],
-             summary="Neuen API-Token anlegen — der Wert steht nur in dieser Antwort")
+             summary="Neuen API-Token anlegen — der Wert steht nur in dieser Antwort",
+             openapi_extra={"x-stabilitaet": "stabil"})
 def token_anlegen(body: TokenIn, request: Request,
                   conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     n = frisch_angemeldet(request, conn, WOZU_TOKEN)
@@ -89,7 +91,8 @@ def token_anlegen(body: TokenIn, request: Request,
 
 
 @router.delete("/konto/tokens/{tid}", status_code=204, dependencies=[Depends(csrf)],
-               summary="Eigenen Token widerrufen (fremd/unbekannt/schon abgelaufen -> 404)")
+               summary="Eigenen Token widerrufen (fremd/unbekannt/schon abgelaufen -> 404)",
+             openapi_extra={"x-stabilitaet": "stabil"})
 def token_widerrufen(tid: Tid, request: Request,
                      conn: sqlite3.Connection = Depends(db)) -> Response:
     n = angemeldet(request, conn)
@@ -101,15 +104,19 @@ def token_widerrufen(tid: Tid, request: Request,
     return Response(status_code=204)
 
 
-@router.get("/konto", summary="Git-Namens-Einwilligung lesen (E-G1)")
+@router.get("/konto", summary=("Experimentell: "
+                "Git-Namens-Einwilligung lesen (E-G1)"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def konto_lesen(request: Request, conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     n = angemeldet(request, conn)
     return JSONResponse({"gitNameZeigen": _git_name_zeigen(conn, n.id)})
 
 
 @router.patch("/konto", dependencies=[Depends(csrf)],
-              summary="Git-Namens-Einwilligung setzen (E-G1) — gilt ab dem nächsten Export "
-                      "für alle noch nicht exportierten Bearbeitungen")
+              summary=("Experimentell: "
+                "Git-Namens-Einwilligung setzen (E-G1) — gilt ab dem nächsten Export "
+                      "für alle noch nicht exportierten Bearbeitungen"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def konto_aendern(body: KontoIn, request: Request,
                   conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     n = angemeldet(request, conn)

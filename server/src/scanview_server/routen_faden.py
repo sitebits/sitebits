@@ -105,7 +105,8 @@ def _auswahl(wert: str | None, erlaubt: Any) -> Any:
 
 
 @router.get("/pois/{eid}/faden", operation_id="faden_lesen",
-            summary="Befund-Faden: Stand, sichtbare Einträge und eigene Rechte")
+            summary="Befund-Faden: Stand, sichtbare Einträge und eigene Rechte",
+             openapi_extra={"x-stabilitaet": "stabil"})
 def faden_lesen(pid: str, eid: str, request: Request,
                 conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     z = _zugriff(request, conn, pid)
@@ -124,7 +125,8 @@ def faden_lesen(pid: str, eid: str, request: Request,
              operation_id="faden_eintrag_anlegen",
              summary="Eintrag im Befund-Faden (kommentar, link, status, zustaendig, frist; "
              "version Pflicht bei status/zustaendig/frist)",
-             openapi_extra={"requestBody": {"required": True, "content": {
+             openapi_extra={"x-stabilitaet": "stabil",
+                            "requestBody": {"required": True, "content": {
                  "application/json": {"schema": EintragIn.model_json_schema()}}}})
 def eintrag_anlegen(pid: str, eid: str, request: Request,
                     roh: Annotated[Any, Body()] = None,
@@ -165,7 +167,8 @@ def _koerper(modell: type[BaseModel], roh: Any) -> Any:
              dependencies=[Depends(csrf)], operation_id="faden_vorschlag_annehmen",
              summary="KI-Vorschlag im Faden annehmen (setzt den Stand; version = aktueller Stand;"
              " nicht per KI-Agent)",
-             openapi_extra={"requestBody": {"required": True, "content": {
+             openapi_extra={"x-stabilitaet": "stabil",
+                            "requestBody": {"required": True, "content": {
                  "application/json": {"schema": AnnehmenIn.model_json_schema()}}}})
 def vorschlag_annehmen(pid: str, eid: str, schluessel: str, request: Request,
                        roh: Annotated[Any, Body()] = None,
@@ -182,7 +185,8 @@ def vorschlag_annehmen(pid: str, eid: str, schluessel: str, request: Request,
              dependencies=[Depends(csrf)], operation_id="faden_vorschlag_verwerfen",
              summary="KI-Vorschlag im Faden verwerfen (Kommentar, Text optional; nicht per"
              " KI-Agent)",
-             openapi_extra={"requestBody": {"required": False, "content": {
+             openapi_extra={"x-stabilitaet": "stabil",
+                            "requestBody": {"required": False, "content": {
                  "application/json": {"schema": VerwerfenIn.model_json_schema()}}}})
 def vorschlag_verwerfen(pid: str, eid: str, schluessel: str, request: Request,
                         roh: Annotated[Any, Body()] = None,
@@ -198,7 +202,8 @@ def vorschlag_verwerfen(pid: str, eid: str, schluessel: str, request: Request,
 @router.post("/pois/{eid}/faden/{schluessel}/zurueckziehen", dependencies=[Depends(csrf)],
              operation_id="faden_eintrag_zurueckziehen",
              summary="Eigenen Kommentar, Link oder Anhang zurückziehen (Text für alle ersetzt, "
-             "Anhang-Datei gelöscht)")
+             "Anhang-Datei gelöscht)",
+             openapi_extra={"x-stabilitaet": "stabil"})
 def eintrag_zurueckziehen(pid: str, eid: str, schluessel: str, request: Request,
                           conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     z = _zugriff(request, conn, pid, schreiben=True)
@@ -215,7 +220,8 @@ def eintrag_zurueckziehen(pid: str, eid: str, schluessel: str, request: Request,
 @router.get("/befunde", operation_id="befunde_lesen",
             summary="Liste „Fällig/überfällig“: Befunde mit Stand, überfällig zuerst "
             "(status: offen|in_arbeit|erledigt|abgeschlossen|abgelehnt; zustaendig: "
-            "alle|gewerk|ich; frist: ueberfaellig|woche|ohne)")
+            "alle|gewerk|ich; frist: ueberfaellig|woche|ohne)",
+             openapi_extra={"x-stabilitaet": "stabil"})
 def befunde_lesen(
     pid: str, request: Request, status: str | None = None, zustaendig: str = "alle",
     frist: str | None = None, kategorie: str | None = None,

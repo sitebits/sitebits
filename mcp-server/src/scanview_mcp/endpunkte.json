@@ -1,35 +1,206 @@
 [
-  {"werkzeug": "projekte_auflisten", "methode": "GET", "pfad": "/api/v1/projekte"},
-  {"werkzeug": "projekt_lesen", "methode": "GET", "pfad": "/api/v1/projekte/{pid}"},
-  {"werkzeug": "freigaben_lesen", "methode": "GET", "pfad": "/api/v1/projekte/{pid}/freigaben"},
-  {"werkzeug": "anhang_hochladen", "methode": "POST", "pfad": "/api/v1/projekte/{pid}/pois/{eid}/faden/anhaenge"},
-  {"werkzeug": "anhang_stand", "methode": "GET", "pfad": "/api/v1/projekte/{pid}/pois/{eid}/faden/anhaenge/{aid}/stand"},
-  {"werkzeug": "dokumente_lesen", "methode": "GET", "pfad": "/api/v1/projekte/{pid}/dokumente"},
-  {"werkzeug": "dokument_hochladen", "methode": "POST", "pfad": "/api/v1/projekte/{pid}/dokumente"},
-  {"werkzeug": "benachrichtigung_lesen", "methode": "GET", "pfad": "/api/v1/projekte/{pid}/pois/{eid}/faden/benachrichtigung"},
-  {"werkzeug": "benachrichtigung_setzen", "methode": "PUT", "pfad": "/api/v1/projekte/{pid}/pois/{eid}/faden/benachrichtigung"},
-  {"werkzeug": "beteiligte_lesen", "methode": "GET", "pfad": "/api/v1/projekte/{pid}/beteiligte"},
-  {"werkzeug": "beschreibung_setzen", "methode": "PATCH", "pfad": "/api/v1/projekte/{pid}"},
-  {"werkzeug": "pois_lesen", "methode": "GET", "pfad": "/api/v1/projekte/{pid}/pois"},
-  {"werkzeug": "poi_anlegen", "methode": "POST", "pfad": "/api/v1/projekte/{pid}/pois"},
-  {"werkzeug": "poi_aendern", "methode": "PATCH", "pfad": "/api/v1/projekte/{pid}/pois/{eid}"},
-  {"werkzeug": "messungen_lesen", "methode": "GET", "pfad": "/api/v1/projekte/{pid}/messungen"},
-  {"werkzeug": "messung_anlegen", "methode": "POST", "pfad": "/api/v1/projekte/{pid}/messungen"},
-  {"werkzeug": "protokoll_lesen", "methode": "GET", "pfad": "/api/v1/projekte/{pid}/protokoll"},
-  {"werkzeug": "export", "methode": "GET", "pfad": "/api/v1/projekte/{pid}/export.json"},
-  {"werkzeug": "faden_lesen", "methode": "GET", "pfad": "/api/v1/projekte/{pid}/pois/{eid}/faden"},
-  {"werkzeug": "kommentar_anlegen", "methode": "POST", "pfad": "/api/v1/projekte/{pid}/pois/{eid}/faden"},
-  {"werkzeug": "status_setzen", "methode": "POST", "pfad": "/api/v1/projekte/{pid}/pois/{eid}/faden"},
-  {"werkzeug": "poi_loeschen", "methode": "DELETE", "pfad": "/api/v1/projekte/{pid}/pois/{eid}"},
-  {"werkzeug": "messung_loeschen", "methode": "DELETE", "pfad": "/api/v1/projekte/{pid}/messungen/{eid}"},
-  {"werkzeug": "link_anlegen", "methode": "POST", "pfad": "/api/v1/projekte/{pid}/pois/{eid}/faden"},
-  {"werkzeug": "zustaendig_setzen", "methode": "POST", "pfad": "/api/v1/projekte/{pid}/pois/{eid}/faden"},
-  {"werkzeug": "frist_setzen", "methode": "POST", "pfad": "/api/v1/projekte/{pid}/pois/{eid}/faden"},
-  {"werkzeug": "gewerke_lesen", "methode": "GET", "pfad": "/api/v1/projekte/{pid}/gewerke"},
-  {"werkzeug": "paket_lesen", "methode": "GET", "pfad": "/api/v1/projekte/{pid}/paket"},
-  {"werkzeug": "auswertung_starten", "methode": "POST", "pfad": "/api/v1/projekte/{pid}/auswertungen"},
-  {"werkzeug": "auswertung_status", "methode": "GET", "pfad": "/api/v1/projekte/{pid}/auswertungen"},
-  {"werkzeug": "auswertung_lesen", "methode": "GET", "pfad": "/api/v1/projekte/{pid}/auswertungen/{aid}/ergebnis"},
-  {"werkzeug": "import_starten", "methode": "POST", "pfad": "/api/v1/importe"},
-  {"werkzeug": "import_status", "methode": "GET", "pfad": "/api/v1/importe"}
+  {
+    "werkzeug": "projekte_auflisten",
+    "methode": "GET",
+    "pfad": "/api/v1/projekte",
+    "x-stabilitaet": "stabil"
+  },
+  {
+    "werkzeug": "projekt_lesen",
+    "methode": "GET",
+    "pfad": "/api/v1/projekte/{pid}",
+    "x-stabilitaet": "stabil"
+  },
+  {
+    "werkzeug": "freigaben_lesen",
+    "methode": "GET",
+    "pfad": "/api/v1/projekte/{pid}/freigaben",
+    "x-stabilitaet": "stabil"
+  },
+  {
+    "werkzeug": "anhang_hochladen",
+    "methode": "POST",
+    "pfad": "/api/v1/projekte/{pid}/pois/{eid}/faden/anhaenge",
+    "x-stabilitaet": "experimentell"
+  },
+  {
+    "werkzeug": "anhang_stand",
+    "methode": "GET",
+    "pfad": "/api/v1/projekte/{pid}/pois/{eid}/faden/anhaenge/{aid}/stand",
+    "x-stabilitaet": "stabil"
+  },
+  {
+    "werkzeug": "dokumente_lesen",
+    "methode": "GET",
+    "pfad": "/api/v1/projekte/{pid}/dokumente",
+    "x-stabilitaet": "experimentell"
+  },
+  {
+    "werkzeug": "dokument_hochladen",
+    "methode": "POST",
+    "pfad": "/api/v1/projekte/{pid}/dokumente",
+    "x-stabilitaet": "experimentell"
+  },
+  {
+    "werkzeug": "benachrichtigung_lesen",
+    "methode": "GET",
+    "pfad": "/api/v1/projekte/{pid}/pois/{eid}/faden/benachrichtigung",
+    "x-stabilitaet": "stabil"
+  },
+  {
+    "werkzeug": "benachrichtigung_setzen",
+    "methode": "PUT",
+    "pfad": "/api/v1/projekte/{pid}/pois/{eid}/faden/benachrichtigung",
+    "x-stabilitaet": "stabil"
+  },
+  {
+    "werkzeug": "beteiligte_lesen",
+    "methode": "GET",
+    "pfad": "/api/v1/projekte/{pid}/beteiligte",
+    "x-stabilitaet": "stabil"
+  },
+  {
+    "werkzeug": "beschreibung_setzen",
+    "methode": "PATCH",
+    "pfad": "/api/v1/projekte/{pid}",
+    "x-stabilitaet": "stabil"
+  },
+  {
+    "werkzeug": "pois_lesen",
+    "methode": "GET",
+    "pfad": "/api/v1/projekte/{pid}/pois",
+    "x-stabilitaet": "stabil"
+  },
+  {
+    "werkzeug": "poi_anlegen",
+    "methode": "POST",
+    "pfad": "/api/v1/projekte/{pid}/pois",
+    "x-stabilitaet": "stabil"
+  },
+  {
+    "werkzeug": "poi_aendern",
+    "methode": "PATCH",
+    "pfad": "/api/v1/projekte/{pid}/pois/{eid}",
+    "x-stabilitaet": "stabil"
+  },
+  {
+    "werkzeug": "messungen_lesen",
+    "methode": "GET",
+    "pfad": "/api/v1/projekte/{pid}/messungen",
+    "x-stabilitaet": "stabil"
+  },
+  {
+    "werkzeug": "messung_anlegen",
+    "methode": "POST",
+    "pfad": "/api/v1/projekte/{pid}/messungen",
+    "x-stabilitaet": "stabil"
+  },
+  {
+    "werkzeug": "protokoll_lesen",
+    "methode": "GET",
+    "pfad": "/api/v1/projekte/{pid}/protokoll",
+    "x-stabilitaet": "stabil"
+  },
+  {
+    "werkzeug": "export_geojson",
+    "methode": "GET",
+    "pfad": "/api/v1/projekte/{pid}/export.geojson",
+    "x-stabilitaet": "stabil"
+  },
+  {
+    "werkzeug": "export",
+    "methode": "GET",
+    "pfad": "/api/v1/projekte/{pid}/export.json",
+    "x-stabilitaet": "stabil"
+  },
+  {
+    "werkzeug": "faden_lesen",
+    "methode": "GET",
+    "pfad": "/api/v1/projekte/{pid}/pois/{eid}/faden",
+    "x-stabilitaet": "stabil"
+  },
+  {
+    "werkzeug": "kommentar_anlegen",
+    "methode": "POST",
+    "pfad": "/api/v1/projekte/{pid}/pois/{eid}/faden",
+    "x-stabilitaet": "stabil"
+  },
+  {
+    "werkzeug": "status_setzen",
+    "methode": "POST",
+    "pfad": "/api/v1/projekte/{pid}/pois/{eid}/faden",
+    "x-stabilitaet": "stabil"
+  },
+  {
+    "werkzeug": "poi_loeschen",
+    "methode": "DELETE",
+    "pfad": "/api/v1/projekte/{pid}/pois/{eid}",
+    "x-stabilitaet": "stabil"
+  },
+  {
+    "werkzeug": "messung_loeschen",
+    "methode": "DELETE",
+    "pfad": "/api/v1/projekte/{pid}/messungen/{eid}",
+    "x-stabilitaet": "stabil"
+  },
+  {
+    "werkzeug": "link_anlegen",
+    "methode": "POST",
+    "pfad": "/api/v1/projekte/{pid}/pois/{eid}/faden",
+    "x-stabilitaet": "stabil"
+  },
+  {
+    "werkzeug": "zustaendig_setzen",
+    "methode": "POST",
+    "pfad": "/api/v1/projekte/{pid}/pois/{eid}/faden",
+    "x-stabilitaet": "stabil"
+  },
+  {
+    "werkzeug": "frist_setzen",
+    "methode": "POST",
+    "pfad": "/api/v1/projekte/{pid}/pois/{eid}/faden",
+    "x-stabilitaet": "stabil"
+  },
+  {
+    "werkzeug": "gewerke_lesen",
+    "methode": "GET",
+    "pfad": "/api/v1/projekte/{pid}/gewerke",
+    "x-stabilitaet": "stabil"
+  },
+  {
+    "werkzeug": "paket_lesen",
+    "methode": "GET",
+    "pfad": "/api/v1/projekte/{pid}/paket",
+    "x-stabilitaet": "stabil"
+  },
+  {
+    "werkzeug": "auswertung_starten",
+    "methode": "POST",
+    "pfad": "/api/v1/projekte/{pid}/auswertungen",
+    "x-stabilitaet": "experimentell"
+  },
+  {
+    "werkzeug": "auswertung_status",
+    "methode": "GET",
+    "pfad": "/api/v1/projekte/{pid}/auswertungen",
+    "x-stabilitaet": "experimentell"
+  },
+  {
+    "werkzeug": "auswertung_lesen",
+    "methode": "GET",
+    "pfad": "/api/v1/projekte/{pid}/auswertungen/{aid}/ergebnis",
+    "x-stabilitaet": "experimentell"
+  },
+  {
+    "werkzeug": "import_starten",
+    "methode": "POST",
+    "pfad": "/api/v1/importe",
+    "x-stabilitaet": "experimentell"
+  },
+  {
+    "werkzeug": "import_status",
+    "methode": "GET",
+    "pfad": "/api/v1/importe",
+    "x-stabilitaet": "experimentell"
+  }
 ]

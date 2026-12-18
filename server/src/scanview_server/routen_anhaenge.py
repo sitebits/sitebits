@@ -63,8 +63,10 @@ def _fehler(e: anhaenge.AnhangFehler) -> StarletteHTTPException:
 
 
 @router.post("", status_code=201, dependencies=[Depends(csrf)], operation_id="anhang_hochladen",
-             summary="Foto (JPEG, PNG) oder PDF an den Befund-Faden hängen: roher Körper, "
-             "Content-Type, höchstens 20 MB; Bilder werden isoliert ohne Metadaten neu kodiert")
+             summary=("Experimentell: "
+                "Foto (JPEG, PNG) oder PDF an den Befund-Faden hängen: roher Körper, "
+             "Content-Type, höchstens 20 MB; Bilder werden isoliert ohne Metadaten neu kodiert"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 async def hochladen(pid: str, eid: str, request: Request, name: str | None = None) -> JSONResponse:
     wurzel, jobs_db = _wurzel(request)
 
@@ -174,7 +176,8 @@ def _zeile(conn: sqlite3.Connection, request: Request, pid: str, eid: str,
 
 
 @router.get("/{aid}/stand", operation_id="anhang_stand",
-            summary="Stand eines Anhangs: in Prüfung, bereit oder abgelehnt (mit Grund)")
+            summary="Stand eines Anhangs: in Prüfung, bereit oder abgelehnt (mit Grund)",
+             openapi_extra={"x-stabilitaet": "stabil"})
 def stand(pid: str, eid: str, aid: str, request: Request,
           conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     _wurzel(request)
@@ -186,7 +189,8 @@ def stand(pid: str, eid: str, aid: str, request: Request,
 @router.get("/{aid}", operation_id="anhang_laden",
             summary="Datei eines Anhangs (Bild als JPEG, PDF immer als Download)",
             response_class=FileResponse,
-            responses={200: {"content": {"image/jpeg": {}, "application/pdf": {}}}})
+            responses={200: {"content": {"image/jpeg": {}, "application/pdf": {}}}},
+             openapi_extra={"x-stabilitaet": "stabil"})
 def laden(pid: str, eid: str, aid: str, request: Request,
           conn: sqlite3.Connection = Depends(db)) -> FileResponse:
     wurzel, _ = _wurzel(request)

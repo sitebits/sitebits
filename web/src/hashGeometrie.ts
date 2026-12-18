@@ -11,11 +11,12 @@ import type { Measurement } from './measureStore';
 export function hashGeometrie(
   alle: readonly Measurement[],
   imLink?: (m: Measurement) => boolean,
-): Pick<ViewState, 'm' | 'g' | 'order'> {
+): Pick<ViewState, 'm' | 'g' | 'order' | 'vr'> {
   const list = imLink ? alle.filter(imLink) : alle;
   return {
     m: list.flatMap((x): [Vec3, Vec3][] => (x.kind === 'distance' ? [[x.a, x.b]] : [])),
     g: list.flatMap((x): HashGeometry[] => (x.kind === 'distance' ? [] : [{ kind: x.kind, points: [...x.points] }])),
+    ...(list.some(m => m.erfassung) ? { vr: list.map(m => m.erfassung ? { erfassung: m.erfassung, pointSources: [...(m.pointSources ?? m.points.map(() => null))], points: [...m.points] } : null) } : {}),
     order: list.map((x): OrderKind => x.kind),
   };
 }

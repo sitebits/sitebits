@@ -78,3 +78,26 @@ def test_validator_lehnt_falschen_koerper_ab() -> None:
     w = _validator("poi_aendern")
     assert w is not None
     assert list(w.iter_errors({"daten": {"title": "x"}, "version": "zwei"}))
+
+
+def test_werkzeug_stabilitaet_aus_tabelle_und_openapi_ohne_transport() -> None:
+    from test_werkzeuge import client_mit, standard_antwort
+
+    from scanview_mcp import server
+
+    c, _ = client_mit(standard_antwort)
+    tools = server.baue_server(c)._tool_manager.list_tools()
+
+    def pruefen() -> None:
+        for tool in tools:
+            e = TABELLE[tool.name]
+            status = OPENAPI["paths"][e["pfad"]][e["methode"].lower()]["x-stabilitaet"]
+            assert e["x-stabilitaet"] == status
+            assert tool.meta == {"x-stabilitaet": status}
+            assert tool.description.startswith(
+                "Experimentell:" if status == "experimentell" else "Stabil:")
+
+    pruefen()
+    tools[0].meta = {"x-stabilitaet": "falsch"}
+    with pytest.raises(AssertionError):
+        pruefen()

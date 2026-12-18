@@ -8,7 +8,7 @@ export type Ebene = 'global' | 'begehen';
 export interface Akkord { taste: string; strg: boolean; alt: boolean }
 
 export type AktionId =
-  | 'werkzeug.navigate' | 'werkzeug.distance' | 'werkzeug.polyline' | 'werkzeug.area' | 'werkzeug.height' | 'werkzeug.poi'
+  | 'werkzeug.navigate' | 'werkzeug.distance' | 'werkzeug.polyline' | 'werkzeug.area' | 'werkzeug.angle' | 'werkzeug.height' | 'werkzeug.poi'
   | 'panel.ansicht' | 'panel.pois' | 'panel.karte' | 'panel.ebenen'
   | 'messliste' | 'kantenfang' | 'alles-zeigen' | 'schnittbox.verschieben' | 'schnittbox.skalieren'
   | 'begehen' | 'tastenhilfe' | 'standpunkt.voriger' | 'standpunkt.naechster' | 'teilen'
@@ -41,6 +41,7 @@ export const AKTIONEN: readonly AktionDef[] = [
   def('werkzeug.polyline', 'global', 'Polylinie messen', 'l'),
   def('werkzeug.area', 'global', 'Fläche messen', 'a'),
   def('werkzeug.height', 'global', 'Höhe messen', 'h'),
+  def('werkzeug.angle', 'global', 'Winkel messen', ''),
   def('werkzeug.poi', 'global', 'Markieren (Befund setzen per Klick)', 'p'),
   def('panel.ansicht', 'global', 'Panel Ansicht', 'i'),
   def('panel.pois', 'global', 'Panel POIs', 'o'),

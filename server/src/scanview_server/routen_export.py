@@ -12,14 +12,26 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import export, faden, inhalte, lesezugriff, maengelliste, projektverwaltung, protokoll
-from .api_modelle import FEHLER_ALS_JSON
+from . import (
+    export,
+    faden,
+    geojson,
+    inhalte,
+    lesezugriff,
+    maengelliste,
+    projektverwaltung,
+    protokoll,
+)
+from .api_modelle import FEHLER_ALS_JSON, GeojsonSammlung
 from .katalog import PROJECT_ID_RE, Karte
 from .routen_api import karte_json
 from .routen_faden import sicht as _sicht
 from .routen_v1 import _meta
 from .web import SQLITE_GANZZAHL_MAX, Ungueltig, api_token, db
 from .zugriff import Zugriff, admin, projekt
+
+EXPORTFORMAT = {"type": "string", "enum": ["csv", "json", "geojson", "xlsx"],
+                "x-erweiterbar": True}
 
 router = APIRouter(prefix="/api/v1")
 NUR_EXPORT = "Export ist Bearbeitern vorbehalten."
@@ -42,6 +54,10 @@ def _export_erlaubt(conn: sqlite3.Connection, z: Zugriff) -> None:
 # application/json (Befund B-FUZZ-1).
 class CsvAntwort(Response):
     media_type = "text/csv"
+
+
+class GeojsonAntwort(JSONResponse):
+    media_type = "application/geo+json"
 
 
 class XlsxAntwort(Response):
@@ -68,7 +84,9 @@ def _genauigkeit_kurz(k: Karte) -> str:
 
 
 @router.get("/projekte/{pid}/export.csv", summary="POIs und Messungen als CSV (Bearbeiter)",
-            response_class=CsvAntwort, responses=FEHLER_ALS_JSON)
+            response_class=CsvAntwort, responses=FEHLER_ALS_JSON,
+             openapi_extra={"x-stabilitaet": "stabil",
+                           "x-exportformat": EXPORTFORMAT})
 def export_csv(pid: str, request: Request, conn: sqlite3.Connection = Depends(db)) -> Response:
     z = projekt(request, conn, pid, mindestens="bearbeiter", text=NUR_EXPORT)
     _export_erlaubt(conn, z)
@@ -80,11 +98,20 @@ def export_csv(pid: str, request: Request, conn: sqlite3.Connection = Depends(db
                     headers=_datei(pid, "csv"))
 
 
-@router.get("/projekte/{pid}/export.json", summary="POIs und Messungen als JSON (Bearbeiter)")
+@router.get("/projekte/{pid}/export.json", summary="POIs und Messungen als JSON (Bearbeiter)",
+             openapi_extra={"x-stabilitaet": "stabil",
+                           "x-exportformat": EXPORTFORMAT})
 def export_json(pid: str, request: Request, conn: sqlite3.Connection = Depends(db)) -> Response:
     z = projekt(request, conn, pid, mindestens="bearbeiter", text=NUR_EXPORT)
     _export_erlaubt(conn, z)
     lesezugriff.erfasse_anfrage(request, conn, z, "export", "json")
+    daten, _, _ = _json_daten(pid, request, conn, z)
+    return Response(json.dumps(daten, ensure_ascii=False, indent=2).encode("utf-8"),
+                    media_type="application/json", headers=_datei(pid, "json"))
+
+
+def _json_daten(pid: str, request: Request, conn: sqlite3.Connection, z: Zugriff
+                ) -> tuple[dict[str, Any], list[inhalte.Eintrag], list[inhalte.Eintrag]]:
     karte = karte_json(z.karte, _meta(conn, pid), z.rolle)
     pois, messungen = inhalte.liste(conn, "pois", pid), inhalte.liste(conn, "messungen", pid)
     grundlagen = {
@@ -96,12 +123,30 @@ def export_json(pid: str, request: Request, conn: sqlite3.Connection = Depends(d
         pois, messungen, int(time.time()),
         *_faden_json(request, conn, z), ebenen=z.karte.genauigkeit, grundlagen=grundlagen,
     )
-    return Response(json.dumps(daten, ensure_ascii=False, indent=2).encode("utf-8"),
-                    media_type="application/json", headers=_datei(pid, "json"))
+    return daten, pois, messungen
+
+
+@router.get("/projekte/{pid}/export.geojson",
+            summary="Geometrie im Paket-KBS (kein RFC-7946-WGS84)",
+            response_class=GeojsonAntwort, response_model=GeojsonSammlung,
+            responses=FEHLER_ALS_JSON,
+             openapi_extra={"x-stabilitaet": "stabil",
+                           "x-exportformat": EXPORTFORMAT})
+def export_geojson(pid: str, request: Request, conn: sqlite3.Connection = Depends(db)) -> Response:
+    z = projekt(request, conn, pid, mindestens="bearbeiter", text=NUR_EXPORT)
+    _export_erlaubt(conn, z)
+    lesezugriff.erfasse_anfrage(request, conn, z, "export", "geojson")
+    daten, pois, messungen = _json_daten(pid, request, conn, z)
+    sammlung = geojson.aus_export(daten, pois, messungen, z.karte.crs_wkt,
+                                  z.karte.hoehensystem, z.karte.genauigkeit)
+    return GeojsonAntwort(sammlung,
+                           headers=_datei(pid, "geojson"))
 
 
 @router.get("/projekte/{pid}/maengelliste.xlsx", summary="Befundliste als XLSX (Bearbeiter)",
-            response_class=XlsxAntwort, responses=FEHLER_ALS_JSON)
+            response_class=XlsxAntwort, responses=FEHLER_ALS_JSON,
+             openapi_extra={"x-stabilitaet": "stabil",
+                           "x-exportformat": EXPORTFORMAT})
 def maengelliste_xlsx(pid: str, request: Request,
                       conn: sqlite3.Connection = Depends(db)) -> Response:
     z = projekt(request, conn, pid, mindestens="bearbeiter", text=NUR_EXPORT)
@@ -115,7 +160,8 @@ def maengelliste_xlsx(pid: str, request: Request,
                        headers=_datei(pid, "xlsx"))
 
 
-@router.get("/projekte/{pid}/maengelliste", summary="Befundliste für die Druckansicht (Bearbeiter)")
+@router.get("/projekte/{pid}/maengelliste", summary="Befundliste für die Druckansicht (Bearbeiter)",
+             openapi_extra={"x-stabilitaet": "stabil"})
 def maengelliste_druck(pid: str, request: Request,
                        conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     z = projekt(request, conn, pid, mindestens="bearbeiter", text=NUR_EXPORT)
@@ -172,7 +218,8 @@ def _arten(request: Request, rolle: str) -> tuple[str, ...] | None:
     return BEARBEITUNGEN
 
 
-@router.get("/projekte/{pid}/protokoll", summary="Verlauf eines Projekts (neueste zuerst)")
+@router.get("/projekte/{pid}/protokoll", summary="Verlauf eines Projekts (neueste zuerst)",
+             openapi_extra={"x-stabilitaet": "stabil"})
 def projekt_protokoll(pid: str, request: Request, vor: Vor = None, limit: Limit = 50,
                       conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     z = projekt(request, conn, pid, mindestens="bearbeiter", text=NUR_VERLAUF)
@@ -183,7 +230,8 @@ def projekt_protokoll(pid: str, request: Request, vor: Vor = None, limit: Limit 
 
 
 @router.get("/projekte/{pid}/protokoll.jsonl", summary="Verlauf eines Projekts als JSON Lines",
-            response_class=JsonLinesAntwort, responses=FEHLER_ALS_JSON)
+            response_class=JsonLinesAntwort, responses=FEHLER_ALS_JSON,
+             openapi_extra={"x-stabilitaet": "stabil"})
 def projekt_protokoll_jsonl(pid: str, request: Request,
                             conn: sqlite3.Connection = Depends(db)) -> Response:
     z = projekt(request, conn, pid, mindestens="bearbeiter", text=NUR_VERLAUF)
@@ -200,7 +248,8 @@ def _projekt_filter(projekt_id: str | None) -> str | None:
     return projekt_id
 
 
-@router.get("/protokoll", summary="Gesamtes Protokoll inkl. Konten und Rechte (Admin)")
+@router.get("/protokoll", summary="Gesamtes Protokoll inkl. Konten und Rechte (Admin)",
+             openapi_extra={"x-stabilitaet": "stabil"})
 def protokoll_alles(request: Request, vor: Vor = None, limit: Limit = 50,
                     projekt_id: Annotated[str | None, Query(alias="projekt")] = None,
                     conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
@@ -210,7 +259,8 @@ def protokoll_alles(request: Request, vor: Vor = None, limit: Limit = 50,
 
 
 @router.get("/protokoll.jsonl", summary="Gesamtes Protokoll als JSON Lines (Admin)",
-            response_class=JsonLinesAntwort, responses=FEHLER_ALS_JSON)
+            response_class=JsonLinesAntwort, responses=FEHLER_ALS_JSON,
+             openapi_extra={"x-stabilitaet": "stabil"})
 def protokoll_alles_jsonl(request: Request,
                           projekt_id: Annotated[str | None, Query(alias="projekt")] = None,
                           conn: sqlite3.Connection = Depends(db)) -> Response:

@@ -9,6 +9,7 @@ import zipfile
 from datetime import UTC, datetime
 from xml.etree import ElementTree as ET
 
+from . import erfassung
 from .inhalte import Eintrag
 
 SPALTEN = ("Nr.", "Titel", "Kategorie", "Notiz", "Standpunkt", "X [m]", "Y [m]", "Z [m]",
@@ -32,11 +33,13 @@ Zusatz = tuple[tuple[str, ...], dict[str, list[str]]]
 
 
 def zeilen(pois: list[Eintrag], zusatz: Zusatz | None = None) -> list[list[str | int | float]]:
+    vr = any("erfassung" in p.daten for p in pois)
     werte = {} if zusatz is None else zusatz[1]
     leer = [] if zusatz is None else [""] * len(zusatz[0])
     return [[nr, p.daten["title"], p.daten["category"], p.daten["note"],
              p.daten["station"] or "", *p.daten["position"], zeit_utc(p.erstellt_am),
              p.erstellt_von_name or "", zeit_utc(p.geaendert_am), p.geaendert_von_name or "",
+             *(erfassung.spalten(p.daten) if vr else []),
              *(werte.get(p.id, leer) if zusatz is not None else [])]
             for nr, p in enumerate(sorted(pois, key=lambda p: (p.erstellt_am, p.id)), 1)]
 
@@ -57,7 +60,9 @@ def _el(parent: ET.Element, tag: str, **attrs: str) -> ET.Element:
 
 def _sheet(pois: list[Eintrag], titel: str, revision: int | None, stand: int,
            zusatz: Zusatz | None, einheit: str, genauigkeit: str) -> ET.Element:
-    spalten: list[str | int | float] = [*SPALTEN, *(zusatz[0] if zusatz else ())]
+    vr = any("erfassung" in p.daten for p in pois)
+    spalten: list[str | int | float] = [*SPALTEN, *(erfassung.SPALTEN if vr else ()),
+                                      *(zusatz[0] if zusatz else ())]
     breiten = [*BREITEN, *([ZUSATZ_BREITE] * (len(spalten) - len(SPALTEN)))]
     sheet = ET.Element(f"{{{_NS}}}worksheet")
     view = _el(_el(sheet, "sheetViews"), "sheetView", workbookViewId="0")

@@ -1,7 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type Instance from '@giro3d/giro3d/core/Instance.js';
 import type { SplatsLayer } from '../src/manifest';
-import { createSplatLayer } from '../src/splatLayer';
+import { createSplatLayer as starteSplatLayer } from '../src/splatLayer';
+const createSplatLayer = async (o: Parameters<typeof starteSplatLayer>[0]) => {
+  const h = starteSplatLayer(o); await h.bereit; return h;
+};
 const fake = vi.hoisted(() => ({
   rendererOptions: {} as Record<string, unknown>, meshOptions: {} as Record<string, unknown>,
   numSplats: 0, disposed: vi.fn(), rendererDisposed: vi.fn(),
@@ -50,7 +53,33 @@ function setup(weak: boolean) {
     instance: instance as unknown as Instance, notify, loading, layer, originWorld: [10, 20, 30] as [number, number, number],
     pkgBase: 'https://example.test/data/fixture/' } };
 }
-afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); vi.useRealTimers(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); vi.restoreAllMocks(); vi.useRealTimers(); });
+it('Splat-Bediengriff steht vor Initialisierung bereit und übernimmt frühe Schalter', async () => {
+  const s = setup(false);
+  let release!: (m: WebAssembly.Module) => void;
+  vi.spyOn(WebAssembly, 'compile').mockImplementationOnce(() => new Promise((ja) => { release = ja; }));
+  const h = starteSplatLayer(s.options); const change = vi.fn(); h.onChange?.(change);
+  h.setVisible(false); h.setOpacity(.4);
+  expect(s.instance.scene.add).not.toHaveBeenCalled(); expect(h.disabled).toBe(false);
+  release(new WebAssembly.Module(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])));
+  await h.bereit;
+  const mesh = (s.instance.scene.add.mock.calls[0] as unknown[])[1];
+  expect(mesh).toMatchObject({ visible: false, opacity: .4 });
+  expect(change).toHaveBeenCalledOnce(); h.dispose();
+});
+
+it('Abbau vor Splat-Initialisierung räumt verspätete Ressourcen auf, ohne späte Meldung', async () => {
+  const s = setup(false);
+  let release!: (m: WebAssembly.Module) => void;
+  vi.spyOn(WebAssembly, 'compile').mockImplementationOnce(() => new Promise((ja) => { release = ja; }));
+  const h = starteSplatLayer(s.options); const change = vi.fn(); h.onChange?.(change);
+  h.dispose();
+  expect(h.disabled).toBe(true); expect(change).toHaveBeenCalledOnce();
+  release(new WebAssembly.Module(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])));
+  await h.bereit;
+  expect(fake.disposed).toHaveBeenCalledOnce(); expect(fake.rendererDisposed).toHaveBeenCalledOnce();
+  expect(change).toHaveBeenCalledOnce(); expect(s.notify).not.toHaveBeenCalled();
+});
 it('streams RAD with bounded weak-device pages and loading until a rendered page', async () => {
   const s = setup(true);
   const handle = await createSplatLayer(s.options);
@@ -70,10 +99,12 @@ it('streams RAD with bounded weak-device pages and loading until a rendered page
   expect(fake.disposed).toHaveBeenCalledOnce();
   expect(fake.rendererDisposed).toHaveBeenCalledOnce();
 });
-it('rejects inconsistent metadata and releases renderer and mesh', async () => {
+it('sperrt widersprüchliche Metadaten und gibt Renderer und Mesh frei', async () => {
   const s = setup(false);
   fake.metadata.chunks = [{}];
-  await expect(createSplatLayer(s.options)).rejects.toThrow('RAD-Metadaten');
+  const h = await createSplatLayer(s.options);
+  expect(h.disabled).toBe(true);
+  expect(s.notify).toHaveBeenLastCalledWith(expect.stringContaining('nicht ladbar'));
   expect(s.instance.scene.add).not.toHaveBeenCalled();
   expect(fake.rendererOptions).toMatchObject({ maxPagedSplats: 1_048_576, numLodFetchers: 6 });
   expect(fake.rendererDisposed).toHaveBeenCalledOnce();

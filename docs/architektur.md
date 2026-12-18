@@ -69,11 +69,14 @@ Revision, auf der sie entstanden sind.
 
 **Ebenen.** `project.json` beschreibt einen gemeinsamen Rahmen (`frame`: Koordinatensystem,
 Einheit, `originWorld`) und eine Liste von Ebenen (`layers`) mit `kind` `pointcloud`, `mesh` oder
-`panoramas` (`images`, `splats`, `ifc` sind reserviert). Der Viewer stellt heute Punktwolken-, glTF-Mesh- und
-Panorama-Ebenen dar; andere Arten zeigt er als „nicht unterstützt“ und lädt den Rest. Jede Ebene mit Geometrie trägt eine Herkunftsangabe
+`panoramas`, außerdem `mesh-tiles`, `images` und `splats`. Punktwolken, glTF-Meshes, gekachelte
+Meshes, Panoramen, orientierte Fotos und Splats sind implementiert. `ifc` ist keine direkt unterstützte
+Ebenenart; extern konvertierte Planmodelle verwenden `mesh` mit Herkunft `design`.
+Das vollständige Format steht in [Paketformat](public/paketformat.md). Andere Arten zeigt der Viewer
+als „nicht unterstützt“ und lädt den Rest. Punktwolken- und Mesh-Ebenen tragen eine Herkunftsangabe
 (`provenance`: Scan oder Photogrammetrie, interpoliert, Maßstab belegt; `design` = Planmodell, nur bei `mesh`,
-nie messbar, siehe [ADR 0019](entscheidungen/0019-planmodell-als-ebene.md)) und das Ergebnis ihrer
-Prüfung (`verify`). Ebenen bringen keine eigene Transformation mit; der Import rechnet alles in den
+nie messbar, siehe [ADR 0019](entscheidungen/0019-planmodell-als-ebene.md)) und können das Ergebnis ihrer
+Import-Prüfung (`verify`) mitführen. Ebenen bringen keine eigene Transformation mit; der Import rechnet alles in den
 Paketrahmen ein.
 
 **Gekachelte Meshes.** Die Ebenenart `mesh-tiles` (`format: 3dtiles`) verweist auf ein `tileset.json`

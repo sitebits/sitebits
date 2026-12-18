@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { BufferAttribute, BufferGeometry, Group, Mesh, MeshBasicMaterial } from 'three';
 import type Instance from '@giro3d/giro3d/core/Instance.js';
 import type { MeshLayer } from '../src/manifest';
-import { createMeshLayer } from '../src/meshLayer';
+import { createMeshLayer as starteMeshLayer } from '../src/meshLayer';
 vi.mock('../src/geraet', async (orig) => {
   const echt = await orig<typeof import('../src/geraet')>();
   return { ...echt, GRENZEN: echt.TOUCH };
@@ -32,6 +32,10 @@ function glb(): ArrayBuffer {
   new Uint8Array(b, 20).set(new TextEncoder().encode('{}  ')); return b;
 }
 const notify = vi.fn();
+// Bestehende Stufentests beginnen nach der Vorschau; Starttests unten halten sie gezielt offen.
+const createMeshLayer = async (o: Parameters<typeof starteMeshLayer>[0]) => {
+  const h = starteMeshLayer(o); await h.bereit; return h;
+};
 const make = (sichtbar?: boolean) => createMeshLayer({ instance: { threeObjects: new Group(), renderer: {}, notifyChange: vi.fn() } as unknown as Instance,
   layer, originWorld: [31, 40, 10], pkgBase: 'http://localhost/data/pkg/', wasmBase: '/wasm/', notify, sichtbar });
 const geholt = (): string[] => vi.mocked(globalThis.fetch).mock.calls.map(([u]) => String(u).split('/').pop()!);

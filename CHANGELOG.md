@@ -10,6 +10,103 @@ Kennungen `B-…` verweisen auf das [Befundregister](docs/public/befunde.md).
 
 ## [Unreleased]
 
+## [0.14.0] – 2026-12-17
+
+Das Release macht siteBits für andere Anwendungen verlässlich: API und MCP nennen für jede Funktion „stabil“ oder
+„experimentell“, Tests schützen den stabilen Vertrag, und das Paketformat ist vollständig dokumentiert. Neu sind die
+Messart Winkel und der GeoJSON-Export für GIS- und BIM-Werkzeuge. Projekte zeigen schneller etwas: Auf einem
+langsamen Mobilnetz erscheint das Vorschaubild nach rund 5 s und die Punktwolke nach 14 s statt 45 s. Ein VR-Versuch
+hinter `?xr=1` zeigt Punktwolke, Mesh und Splats in der Brille und misst dort mit Beleg; er ist experimentell und noch
+nicht an einer echten Brille abgenommen.
+
+**Betreiber, Pflicht beim Update von 0.13.x:** Die vorhandene Skriptkopie aus 0.13 kennt die neue Caddy-Automatik noch
+nicht. Für dieses eine Update `scanview.caddy` wie bisher von Hand übernehmen (neu ist `xr-spatial-tracking=(self)` in
+der Permissions-Policy von `/ansicht`), bei einer benannten Instanz das Snippet neu rendern, dann validieren und neu
+laden (Betriebsanleitung „Update von Versionen vor 0.14.0“). Danach die neue geprüfte Skriptkopie behalten: Ab dann
+übernimmt das Update geänderte Caddy-Dateien selbst, mit Sicherung, Validierung und Rücksprung.
+
+**Betreiber, weiter:** Keine Migrationen. Python 3.13 (Debian 13) wird unterstützt. Mit Jobläufer sperrt
+`scanview-import-uebergabe.service` die übrigen Datenordner, und Uploads bekommen ihre Rechte per ACL statt setgid;
+`einrichten.sh` richtet beides ein. Mit Import (`SCANVIEW_IMPORT=1`) braucht der Host einen C++-Compiler (`g++`).
+
+```
+⡸⢌⢎⠮⢜⢜⢜⢼⢸⠼⡜⡾⢼⢕⢯⣳⣫⢯⢯⢯⡯⡿⡽⡯⣿⢽⠯⠟⡛⠝⢙⠉⡋⠍⠋⠙⠙⠙⠏⠿⠽⡽⣯⣟⣿⣻⡿⣿⢿⣻⣟⣿⢯⣟⣯⡿⣽⢽⡽⡽⣝⡽⣺⢽⢕⣯⡳
+⢌⢏⢎⢞⢕⡳⣹⢱⢳⡹⣝⢞⣗⢯⣻⣺⣞⣟⡯⣟⣞⡯⠟⡍⡅⠑⡀⡅⡂⢜⠢⠤⢐⢜⣅⡁⣅⠒⠐⠤⠀⠄⠁⠙⡚⢷⣟⣿⢿⣿⡿⣿⣟⣿⢷⣟⣯⢿⡽⣽⡳⡯⣗⡯⣯⣺⡺
+⡣⡳⡹⡜⡵⡹⣜⢭⡳⣝⣞⡽⣺⢽⣺⢵⣗⡯⡿⠝⣱⠁⠑⠂⢌⠊⠀⠠⠑⠐⡑⡉⡂⠕⢔⠮⡪⠭⡂⢌⠢⠀⢃⢡⢠⠀⠨⡙⢯⣷⡿⣿⣿⣻⣿⣽⣯⣿⡽⣗⣿⢽⣳⢽⡺⡮⣞
+⡣⡫⣎⢗⡝⣝⢼⢕⡯⣞⣞⢾⢽⢽⣺⡽⡞⠝⢈⡐⠽⠑⢈⠐⠄⢹⡔⡄⣃⢠⢡⡰⡔⡦⣵⡐⠔⡬⣊⠤⠠⠈⣎⡪⠱⣅⡐⠀⢂⠘⢻⡽⣟⣿⡿⣷⣿⢾⣻⣟⡾⣯⢯⡯⣯⡻⡮
+⡇⡯⣪⡺⣪⡳⣝⡵⣫⣞⢮⢯⢯⣻⢮⠋⣍⡰⣕⠑⡀⢢⡳⣃⠊⣰⠣⡘⡌⣾⣕⠹⢬⢷⡱⡉⡿⡻⡜⡅⢥⠂⠂⢈⣇⠱⡹⢕⡀⠀⠡⠘⢿⡽⣿⣿⢿⣿⢿⣽⢿⡽⣯⣟⡾⡽⡽
+⡎⣗⢵⡹⣜⢞⢮⢞⣗⢽⢽⢽⢽⡺⢁⡇⣆⢋⠀⠄⣰⢯⢺⢣⢺⡪⡜⢑⣵⣳⣭⣿⣎⣏⢾⡼⣝⡝⠞⡘⡐⢑⠌⠠⠪⣳⣨⢕⢇⠡⠁⠅⠂⠻⣽⣾⣿⣿⡿⣟⣿⣯⢷⡷⡯⣟⣽
+⡇⣗⢵⢝⡼⣝⢵⢯⣺⢽⢽⢝⡵⣄⢝⡊⠈⡐⠰⠱⣍⢧⢑⢨⣿⣺⣦⣗⣷⢿⣽⠷⡛⡝⡻⠿⡯⡛⡳⡲⣕⢦⡇⣌⢤⣣⢳⢳⢔⡑⣕⡀⡈⠠⠙⣾⣻⣽⣿⣿⢿⣾⣻⡽⣯⢷⣳
+⡇⣗⢵⡫⣞⢮⡫⣗⢗⡯⡯⡏⢀⠸⠘⠠⠈⠠⢂⢐⢄⣕⡴⠻⣻⢿⡻⣺⡲⡯⣿⣾⣿⢾⣿⣾⡿⣳⣳⡉⡎⣧⡛⡮⣟⣾⣝⢾⠘⠚⢗⢕⡠⠀⡁⠘⣯⣿⣿⡿⣿⣯⣿⡽⣯⢟⣞
+⢧⢳⢳⢝⢮⡳⣝⢮⢯⢞⣽⢈⠐⠕⡐⡺⠌⢶⡪⡺⡩⡈⠎⢊⢂⠣⡓⡵⣝⢜⢔⢟⢜⠐⢍⢝⢝⡵⣯⡙⡹⡳⡃⠂⠬⣞⠜⣙⠙⠮⠢⡤⣯⣁⠌⠄⢹⢷⣿⣿⡿⣷⣯⡿⣽⣫⢷
+⡳⣝⢵⣫⡳⣝⢮⡫⣗⢟⡮⣯⡢⢠⢅⡡⣨⣨⠿⡎⡖⡔⡜⡔⢕⣝⢮⣲⣱⢹⡸⡰⡱⢝⢖⢕⢵⣫⡗⡷⡽⡳⣕⢵⡸⡰⡠⣠⣉⢘⠢⠂⢅⠊⠂⡅⢈⣿⣽⣾⣿⡿⣾⣻⡽⡾⡽
+⢧⡳⡳⡵⣝⢮⡳⣝⢮⢷⡉⠈⠄⢈⢱⢘⣯⢪⢟⣞⢼⢞⢞⢾⡽⣾⣿⣣⣗⢧⡳⡵⣘⢼⣸⣸⣺⡪⣺⢩⢿⣯⢺⡻⣿⢷⢿⢶⢝⣧⢧⢧⠆⡂⣁⠄⠠⣷⣻⣽⣷⣿⢿⣽⢽⢯⣻
+⣇⢯⡺⣕⢗⢵⢝⢮⣫⣳⠁⢸⡀⠄⢂⢜⡞⡳⡱⣳⠙⠎⡇⢽⠽⡽⡯⣪⡲⣝⣞⡽⡼⣕⢧⢗⢧⡻⣎⢃⠛⡳⠝⢎⠯⠫⡣⡪⢊⡴⣗⢽⠅⠆⡊⠄⢐⣯⢿⣽⡿⣾⢿⡽⡯⣟⣞
+⢮⢺⡪⡮⡫⡮⡳⡳⡵⡽⡄⠱⢕⠠⡂⢝⡧⣑⣕⡙⢜⠠⠪⣺⢝⣮⢗⠴⡹⣺⣜⣞⣝⢮⣏⣏⣗⣕⢏⠢⣻⣜⡜⣽⡊⢝⣟⢮⠣⡊⡮⢯⠪⠡⠪⡁⢐⣯⡿⣯⡿⣟⣯⢿⡽⣳⢽
+⡳⡣⣏⢮⡫⡮⣫⢝⡮⡯⡆⠐⣝⠄⠌⠪⣟⢼⣾⢍⣂⢣⣝⡗⣗⢎⢎⢔⠬⡴⣰⢽⣺⢸⣯⢻⣟⡇⢢⢣⡗⢕⢜⡼⡲⠨⡓⢑⠠⢑⢕⠅⠀⠄⢑⠐⢸⣳⣟⣯⣿⢿⡽⡯⡯⡯⡯
+⡇⡯⡪⡧⡳⡝⣎⢗⣝⢮⢧⠈⡢⡡⠀⡑⢝⡆⡫⡳⡳⡹⣷⣟⡊⢅⠵⡔⢕⢯⣳⣽⡺⡜⡌⣗⡕⣽⡲⡑⠍⠧⣣⡫⣜⠜⡖⢔⣤⢓⠣⠂⠀⠰⢐⢀⣿⣽⡽⣟⣾⢿⢽⢯⣟⡽⡽
+⡇⣏⢗⡝⣎⢗⢵⢝⢮⡳⣝⣆⠨⢌⠄⡐⠀⢳⠨⡊⢎⢎⡺⢷⣟⣮⣫⡎⢎⢸⣲⢕⢗⢽⣽⡇⡫⡲⣽⣢⡢⡖⢬⡯⡹⡐⢕⢽⡎⡎⡃⢄⠂⡃⠆⣴⢷⡷⣿⣻⣽⣻⡽⡯⣞⡽⣝
+⡣⡳⣕⢽⡸⡵⣹⢪⡳⡝⡮⣺⣒⠑⡅⢆⠘⡪⢗⡜⢎⢕⡳⣣⢮⣩⣹⡏⡂⣣⡫⡇⡷⡹⡺⡳⡑⣽⡲⡳⣛⡪⡗⠳⢝⠀⣝⡏⡲⡸⡪⢃⠈⠈⣰⢿⡽⣯⢿⡽⣞⡷⡯⡯⣗⢯⣳
+⡣⡫⣎⢮⢺⢜⢎⢧⢳⢝⢮⡳⣕⣗⠜⡂⢄⠀⡌⢾⡰⠥⣗⡡⢁⠙⠚⡑⡆⠰⡍⡟⣜⢌⣚⢎⢎⢂⠝⡛⠝⡨⢢⠘⡈⠂⠈⢢⢚⠞⢀⠔⡁⣸⣾⣻⣽⣟⣯⢿⣫⡯⡯⡯⡯⣳⡳
+⡣⡫⣎⢮⢳⢭⢳⡹⣪⢳⢕⡽⣜⢮⣫⢎⠆⡙⠈⡄⠳⣑⠕⣍⡳⠹⢇⢷⢦⢥⠣⢽⢊⠂⢹⠨⡪⣊⢾⡎⣽⡐⢅⣔⢴⢁⠊⠒⠊⠔⡐⣠⣾⣻⣞⣷⣻⢾⡽⡯⣗⡯⡯⡯⣫⡳⣝
+⡕⣝⢜⡜⡮⡪⣇⢗⢵⡹⣪⡺⣜⡕⣗⣝⢗⢦⠨⡓⠣⠑⠵⣬⡝⠜⡐⠶⢬⠢⡱⡪⢀⢂⠈⡕⢅⠇⠪⡊⢆⣍⢕⢈⠪⡰⡀⠄⠍⣠⣞⣷⣻⣞⣷⣻⣞⣯⢯⢯⣗⢯⡫⡯⣺⢺⡪
+⢎⢮⢺⢜⡵⣝⢮⡳⡣⣏⢮⡪⡮⡺⡪⣎⢯⣫⡳⣕⣕⠕⢄⠠⠙⠡⡉⠌⠢⠱⡢⢒⠜⠀⡃⡑⡡⡐⡕⡑⢁⠐⡂⢂⢑⠀⣐⡴⣯⣟⣾⣳⣗⣿⣺⣳⣽⣺⣽⣳⣳⣽⢮⣫⢮⡳⡹
+⡣⡳⣱⡣⣟⢮⣗⣝⢮⡺⡜⡮⡺⡪⡳⡕⡧⣳⡹⣪⢮⢯⣲⡢⣌⢌⢀⠀⡂⣂⢠⠢⢤⢁⢌⠈⢄⢅⠨⠨⠄⠌⣂⣔⣴⣞⣯⣟⣗⣟⣾⣺⣳⢗⣯⣞⣞⣞⢾⣺⢮⣯⢿⢮⣟⢜⣝
+⢕⢝⢜⡜⡕⡧⡳⡕⡗⣝⢼⡱⡝⡮⡳⣹⡪⡺⣜⢵⢝⢮⡺⣺⣪⣻⢺⡲⡮⣔⣔⡨⣊⡠⣁⣅⣡⣠⣢⡵⣺⣺⣳⣳⣗⣷⣳⣻⣺⣳⢗⣯⢞⡯⣞⡞⣮⡺⣝⢵⣫⢺⡹⣕⢕⢧⢳
+```
+
+Bild der Version: `potsdampuzzleplanet` · © 2026 André Stiebitz · CC BY 4.0
+
+### Hinzugefügt
+
+- **Pakete selbst bauen:** Das Paketformat ist mit Feldern, Einheiten, Dateistruktur und Versionsregel
+  dokumentiert. Tests prüfen, dass Dokumentation und Leser zusammenpassen.
+- **Winkel messen:** Drei Punkte wählen, der mittlere ist der Scheitel. Der Viewer zeigt den räumlichen
+  Innenwinkel und die Neigung beider Schenkel in Grad – auch in VR, über API/MCP und im Export.
+- **GeoJSON herunterladen:** Messungen und Merkpunkte als 3D-Geometrie für GIS-/BIM-Werkzeuge,
+  einschließlich Messwerten, Quellenhinweisen und Prüfstand. Koordinaten bleiben unverändert im
+  Koordinatensystem des Pakets; der Export ist ausdrücklich kein RFC-7946-WGS84.
+- **VR-Ansicht, Versuch (experimentell, nur mit `?xr=1`):** Auf Geräten mit WebXR erscheint der Knopf „In VR ansehen“.
+  Punktwolke, Mesh und Gaussian Splats werden in einer `immersive-vr`-Sitzung gezeigt, Kopfbewegung wirkt; beim Ende
+  kehrt die Desktop-Ansicht unverändert zurück. Ohne den Parameter ändert sich
+  nichts, das VR-Modul wird dann nicht geladen. Tiefenschattierung ist in der Brille aus.
+- **VR: Bewegen und Bedienen (experimentell):** Teleport per Zeigestrahl auf waagerechte Flächen mit kurzer Abblendung,
+  Drehen in 30°-Schritten, Bedienung mit Controller, Handgeste (Pinch) und Blick+Pinch. Kleines Menü an der linken
+  Hand mit „VR verlassen“ und „Zurück zum Start“. In der Brille gilt ein eigenes Leistungsprofil (weniger Punkte und
+  Splats, keine Schatten); Änderungen am Desktop während der Sitzung bleiben danach erhalten.
+- **VR: Betrachten (experimentell):** Tischmodell 1:100 und zurück auf 1:1, Sprung zu Scan-Stationen mit Panorama um
+  den Kopf, Ebenen im Raum-Menü ein- und ausschalten. Gaussian Splats sitzen auch bei großen UTM-Koordinaten genau
+  (vorher bis zu rund 23 cm Rundungsfehler im Shader), Detailauswahl und Kachel-Streaming richten sich nach beiden Augen.
+- **VR: Messen mit Beleg (experimentell):** In der Brille Strecke, Höhe, Fläche und Polylinie auf Punktwolke oder Mesh
+  messen und Befunde setzen. Ein Punkt entsteht durch kurzes Halten; die Streuung dabei wird als Zeigeunsicherheit je
+  Eckpunkt gespeichert. Messungen tragen den Vermerk „in VR gemessen ± x mm“ in Liste, CSV/JSON/XLSX-Export, Git-Export,
+  API und MCP. Neues optionales Feld `erfassung` in den Mess- und POI-Daten; bestehende Daten bleiben unverändert gültig.
+
+### Geändert
+
+- **Schneller etwas sehen:** Vorhandene Vorschaubilder erscheinen schon während des Ladens und weichen
+  dem ersten 3D-Bild. Die Punktwolke beginnt mit ihrer gröbsten Ebene und verfeinert sich danach wie bisher.
+  Große Draufsichten laden erst auf Wunsch; Code für Meshes und Splats nur bei passenden Ebenen.
+- **Selbstbetrieb:** Updates übernehmen geänderte Caddy-Dateien für Standard- und benannte
+  Instanzen automatisch, als letzten Schritt nach dem Dienstneustart: Sicherung, Validierung der
+  Hauptdatei mit der Caddy-Unit-Umgebung, Reload und Gesundheitsprobe. Bei Fehlern wird die alte
+  Caddy-Datei wiederhergestellt und das Update als abgebrochen gemeldet. `SCANVIEW_CADDY=0` und Hosts ohne aktive
+  lokale Caddy-Unit erhalten einen Hinweis mit Diff; die Ersteinrichtung bleibt Betreiberschritt.
+- **Verlässliche Schnittstellen ab 0.14.0:** API und MCP nennen für jede Funktion „stabil“ oder
+  „experimentell“. Tests schützen den stabilen Vertrag vor unbeabsichtigten Brüchen. Abgekündigtes
+  bleibt mindestens eine Minor-Version verfügbar und wird frühestens in der nächsten Major entfernt.
+- API: Mess- und POI-Daten nehmen das optionale Feld `erfassung` an (`art: "vr"`, `zeigeunsicherheitM` je Eckpunkt,
+  `massstab` 1 oder 100). Nur eine Viewer-Sitzung darf es setzen, und nur zusammen mit den gemessenen Koordinaten; über
+  ein API-Token oder ohne Koordinatenänderung antwortet der Server mit 422.
+- API und Viewer: Neue Koordinaten von Messungen und Merkpunkten sind je Achse auf ±100.000.000 m begrenzt (UTM auch mit
+  Zonenvorsatz, Gauß-Krüger, lokale Systeme passen); größere Werte ergeben 422. Bestehende Daten bleiben lesbar.
+
+### Sicherheit
+
+- Keine behobenen Schwachstellen. Neue Entwicklungsabhängigkeit `iwer` (Meta, MIT) nur für Tests, nicht im Bundle.
+- Die Permissions-Policy der Viewer-Seite `/ansicht` erlaubt zusätzlich `xr-spatial-tracking=(self)`; alle anderen
+  Seiten bleiben unverändert. Betreiber übernehmen die neue `scanview.caddy` wie bei jedem Update.
+
 ## [0.13.1] – 2026-12-02
 
 Reines Doku-Release: Die Startseite des Repositorys zeigt mit Bildern, was siteBits kann. Am Programm ändert sich

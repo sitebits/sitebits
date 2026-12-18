@@ -93,6 +93,13 @@ ANTWORTEN: dict[tuple[str, str], Any] = {
          "projekt": PID, "art": "konto.gesperrt", "objekt": "7", "vorher": None,
          "nachher": None, "token": None},
     ], "weiter": None},
+    ("GET", f"/api/v1/projekte/{PID}/export.geojson"): {
+        "type": "FeatureCollection",
+        "features": [{"type": "Feature", "id": "P-1",
+                      "geometry": {"type": "Point", "coordinates": POI_A["position"]},
+                      "properties": {"id": "P-1", **POI_A}}],
+        "properties": {"hoehensystem": "dhhn2016"},
+    },
     ("GET", f"/api/v1/projekte/{PID}/export.json"): {
         "schemaVersion": 1, "projectId": PID, "revision": 1, "frame": "world", "unit": "m",
         "exportiertAm": "2026-09-28T00:00:00+00:00", "titel": "Musterhalle Nord",
@@ -130,6 +137,7 @@ def _alle_lesenden(c: api.Client) -> dict[str, Any]:
         "messungen_lesen": werkzeuge.messungen_lesen(c, PID),
         "protokoll_lesen": werkzeuge.protokoll_lesen(c, PID),
         "export": werkzeuge.export(c, PID),
+        "export_geojson": werkzeuge.export_geojson(c, PID),
         "poi_aendern": werkzeuge.poi_aendern(c, PID, "P-1", 2, titel="neu"),
         # Auch die Antworten schreibender Werkzeuge gehen an die KI.
         "poi_anlegen": werkzeuge.poi_anlegen(c, PID, "T", [0, 0, 0]),

@@ -1,8 +1,8 @@
 [project]
 name = "scanview-mcp"
-version = "0.13.1"
+version = "0.14.0"
 description = "MCP-Server (stdio) für die scanview-Plattform: Werkzeuge über die öffentliche API v1"
-requires-python = ">=3.11,<3.13"
+requires-python = ">=3.11,<3.14"
 # Exakte Top-Level-Pins (per `uv lock` mit >=-Untergrenzen ermittelt, jüngste Versionen vor dem
 # ursprünglichen Stichtag 2026-09-20; danach wurde der Stichtag in [tool.uv] exclude-newer nur für
 # pyjwt vorgezogen, die Pins unten blieben): mcp 2.2.0 (PyPI 2026-09-07), httpx 0.28.1 (wie

@@ -1,0 +1,40 @@
+{
+  "erfassung": {
+    "art": "vr",
+    "massstab": 100,
+    "zeigeunsicherheitM": [
+      0.002,
+      0.003
+    ]
+  },
+  "pointSources": [
+    {
+      "source": "mesh",
+      "layerId": "modell"
+    },
+    {
+      "source": "mesh",
+      "layerId": "modell"
+    }
+  ],
+  "layers": [
+    {
+      "id": "modell",
+      "kind": "mesh",
+      "title": "Modell",
+      "provenance": {
+        "scaleVerified": false,
+        "interpolated": false,
+        "scaleSource": "Referenz"
+      }
+    }
+  ],
+  "hinweisDe": "in VR gemessen ± 3,0 mm (Zeigeunsicherheit) · 1:100 · Modellmaß — Maßstab nicht belegt (Quelle: Referenz)",
+  "hinweisEn": "measured in VR ± 3.0 mm (pointing uncertainty) · 1:100",
+  "csv": {
+    "Hinweis": "Modellmaß — Maßstab nicht belegt (Quelle: Referenz)",
+    "Erfassung": "in VR gemessen",
+    "Zeigeunsicherheit je Punkt [m]": "0,002 | 0,003",
+    "Erfassungsmaßstab": "1:100"
+  }
+}

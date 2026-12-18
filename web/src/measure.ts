@@ -91,13 +91,13 @@ import ConstantSizeSphere from '@giro3d/giro3d/renderer/ConstantSizeSphere.js';
 import { amLetztenPunkt, klickAusgang, nearestHandle, schliesstFlaeche } from './handleMath';
 import { istTouch } from './geraet';
 import type { Handle } from './handleMath';
-import { formatM, num } from './measureCsv';
+import { formatGrad, formatM, num } from './measureCsv';
 import { KUGEL_ECKPUNKT, KUGEL_MITTELPUNKT, MAT, areaFill, localLine, makeLabel, makeMarker, mid, vec } from './measureDraw';
 import { vorschlagText } from './vorschlagApi';
 import { kugelMaterial, kugelKamera } from './markerKugel';
 import { kugelRadius } from './markerMath';
 import type { KugelGroesse } from './markerMath';
-import { MeasureError } from './measureStore';
+import { POINT_RANGE, MeasureError } from './measureStore';
 import type { Measurement, MeasureKind, MeasureStore } from './measureStore';
 import { panoPickOptions } from './rayPick';
 import type { PickInfo, PickSource, RayPickResult } from './rayPick';
@@ -324,6 +324,10 @@ export function attachMeasureTool(o: MeasureToolOptions): MeasureTool {
         addLabel(group, `${num(m.areaM2)} m² · U ${formatM(m.perimeterM)}`, m.centroid, [warn, hint].filter(Boolean).join(' · '));
         break;
       }
+      case 'angle':
+        group.add(localLine(pts, lineMat));
+        addLabel(group, formatGrad(m.angleDeg), pts[1]!, [`Neigung ${m.inclinationsDeg.map(formatGrad).join(' / ')}`, hint].filter(Boolean).join(' · '));
+        break;
       case 'height': {
         // Rechtwinkliges Dreieck: Lot vom tieferen Punkt bis auf die Höhe des höheren, von dort waagerecht
         // zum höheren Punkt; die Schräge gestrichelt.
@@ -447,7 +451,7 @@ export function attachMeasureTool(o: MeasureToolOptions): MeasureTool {
     if (!kind) return;
     const pts = [...drawing, p];
     const sources = [...drawingSources,sourceFromPick(info)];
-    if ((kind === 'distance' || kind === 'height') && pts.length === 2) {
+    if (pts.length === POINT_RANGE[kind][1]) {
       setDrawing([]);
       try {
         store.addGeometry(kind,pts,sources);

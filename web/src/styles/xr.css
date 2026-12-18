@@ -1,0 +1,17 @@
+/* Nur mit dem dynamischen XR-Modul geladen; abseits der vorhandenen Werkzeugleiste. */
+.sv-xr {
+  position: fixed;
+  bottom: 4.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  padding: .5rem .75rem;
+  border: 1px solid var(--sv-border, #555);
+  border-radius: var(--sv-radius);
+  background: var(--sv-surface);
+  color: var(--sv-fg);
+  font: var(--sv-font);
+  cursor: pointer;
+}
+.sv-xr:focus-visible { outline: 2px solid var(--sv-accent, #8cc8ff); outline-offset: 3px; }
+.sv-xr:disabled { opacity: .6; cursor: default; }

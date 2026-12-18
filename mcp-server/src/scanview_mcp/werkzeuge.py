@@ -31,7 +31,7 @@ UPLOAD_ID_RE = re.compile(r"[0-9a-f]{32}")
 IMPORTTYPEN = ("neu_wolke", "neu_mesh", "neu_splats")
 IMPORT_OPTIONEN = ("projekt", "titel", "crs", "quellHoehe", "zielHoehe", "rgb8bit")
 
-Messart = Literal["distance", "polyline", "area", "height"]
+Messart = Literal["distance", "polyline", "area", "height", "angle"]
 Status = Literal["offen", "in_arbeit", "erledigt", "abgeschlossen", "abgelehnt"]
 
 KONFLIKT = "Jemand anderes hat inzwischen geändert – bitte neu lesen."  # noqa: RUF001
@@ -39,14 +39,20 @@ KONFLIKT = "Jemand anderes hat inzwischen geändert – bitte neu lesen."  # noq
 KONFLIKT_ERNEUT = "Jemand anderes hat inzwischen geändert – bitte erneut aufrufen."  # noqa: RUF001
 
 
-def _tabelle() -> dict[str, tuple[str, str]]:
-    roh = json.loads(
+def _tabelle() -> list[dict[str, str]]:
+    roh: list[dict[str, str]] = json.loads(
         resources.files(__package__).joinpath("endpunkte.json").read_text(encoding="utf-8")
     )
-    return {e["werkzeug"]: (e["methode"], e["pfad"]) for e in roh}
+    return roh
 
 
-ENDPUNKTE = _tabelle()
+ENDPUNKTE = {e["werkzeug"]: (e["methode"], e["pfad"]) for e in _tabelle()}
+STABILITAET = {e["werkzeug"]: e["x-stabilitaet"] for e in _tabelle()}
+
+
+def beschreibung(name: str, text: str) -> str:
+    """Kennzeichnung aus derselben Endpunkte-Tabelle; Werkzeugnamen bleiben kompatibel."""
+    return ("Experimentell: " if STABILITAET[name] == "experimentell" else "Stabil: ") + text
 
 
 PLATZHALTER = (f"„{AUSGEBLENDET}“ ist nur ein Platzhalter für einen ausgeblendeten Text, kein "
@@ -257,6 +263,10 @@ def protokoll_lesen(c: Client, projekt_id: str, vor: int | None = None,
                     limit: int | None = None) -> Any:
     return _aufruf(c, "protokoll_lesen", _pfad("protokoll_lesen", projekt_id),
                    vor=vor, limit=limit)
+
+
+def export_geojson(c: Client, projekt_id: str) -> Any:
+    return _aufruf(c, "export_geojson", _pfad("export_geojson", projekt_id))
 
 
 def export(c: Client, projekt_id: str) -> Any:
@@ -524,6 +534,7 @@ WERKZEUGE: dict[str, Callable[..., Any]] = {
     "messung_anlegen": messung_anlegen,
     "protokoll_lesen": protokoll_lesen,
     "export": export,
+    "export_geojson": export_geojson,
     "faden_lesen": faden_lesen,
     "poi_loeschen": poi_loeschen,
     "messung_loeschen": messung_loeschen,

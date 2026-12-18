@@ -1,7 +1,7 @@
 /* Schlanke Profile „ansehen“/„messen“ (profil.ts, zeigen.ts; Alias ?zeigen=1): nur 3D-Ansicht, Meldungszeile und die Leiste unten. Alle übrigen Kinder des body
    (Werkzeugleiste, Panels, Karte, Hinweise, Gast-Kennzeichnung) ausblenden — Ausschlussliste statt Aufzählung, damit
    später angehängte Bedienelemente den Modus nicht wieder füllen. Dialoge bleiben (Rückfrage vorn/hinten beim Messen). */
-body.sv-zeigen > :not(#view, #msg, #ansage, .sv-zeigen-leiste, .sv-rueckfrage, dialog, script) { display: none !important; }
+body.sv-zeigen > :not(#view, #msg, #ansage, .sv-sofortbild, .sv-zeigen-leiste, .sv-rueckfrage, dialog, script) { display: none !important; }
 body.sv-zeigen #view { position: fixed; inset: 0; height: auto; touch-action: none; }
 
 .sv-zeigen-leiste { position: fixed; z-index: 20; box-sizing: border-box;

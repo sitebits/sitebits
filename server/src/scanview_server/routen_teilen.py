@@ -51,7 +51,9 @@ class AustauschIn(BaseModel):
     passwort: str | None = Field(default=None, max_length=teilen.PASSWORT_MAX)
 
 
-@router.get(_PFAD, summary="Nur-Lese-Links des Projekts (Projektleitung/Admin, nur Browser)")
+@router.get(_PFAD, summary=("Experimentell: "
+                "Nur-Lese-Links des Projekts (Projektleitung/Admin, nur Browser)"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def links(pid: str, request: Request, conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     z = leitung(request, conn, pid)
     lesezugriff.erfasse_anfrage(request, conn, z, "api", "teilen")
@@ -62,7 +64,9 @@ def links(pid: str, request: Request, conn: sqlite3.Connection = Depends(db)) ->
 
 
 @router.post(_PFAD, dependencies=[Depends(csrf)], status_code=201,
-             summary="Nur-Lese-Link anlegen (Projektleitung/Admin, frische Sitzung)")
+             summary=("Experimentell: "
+                "Nur-Lese-Link anlegen (Projektleitung/Admin, frische Sitzung)"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def link_anlegen(pid: str, body: LinkIn, request: Request,
                  conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     z = leitung(request, conn, pid)
@@ -85,7 +89,9 @@ def link_anlegen(pid: str, body: LinkIn, request: Request,
 
 
 @router.delete(_PFAD + "/{lid}", dependencies=[Depends(csrf)],
-               summary="Nur-Lese-Link widerrufen (sofort wirksam)")
+               summary=("Experimentell: "
+                "Nur-Lese-Link widerrufen (sofort wirksam)"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def link_widerrufen(pid: str, lid: Id, request: Request,
                     conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     z = leitung(request, conn, pid)
@@ -95,7 +101,8 @@ def link_widerrufen(pid: str, lid: Id, request: Request,
     return JSONResponse({"link": link.als_json()})
 
 
-@router.post("/auth/teilen", dependencies=[Depends(csrf)], include_in_schema=False)
+@router.post("/auth/teilen", dependencies=[Depends(csrf)], include_in_schema=False,
+             openapi_extra={"x-stabilitaet": "experimentell"}, summary="Experimentell: POST")
 async def austausch(body: AustauschIn, request: Request) -> JSONResponse:
     d: teilen.Drosseln = request.app.state.teilen_drosseln
     client_ip = request.client.host if request.client else None
@@ -141,7 +148,8 @@ def _austausch(body: AustauschIn, request: Request, client_ip: str | None) -> JS
         conn.close()
 
 
-@router.get("/api/teilen/manifest", include_in_schema=False)
+@router.get("/api/teilen/manifest", include_in_schema=False,
+             openapi_extra={"x-stabilitaet": "experimentell"}, summary="Experimentell: GET")
 def gast_manifest(request: Request, conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     """Bereinigtes Manifest (nur Wolke, Meshes und Gaussian Splat) für die Gast-Ansicht; das rohe
     project.json bleibt für Gäste gesperrt."""

@@ -94,6 +94,15 @@ def pruefe_pfade(pfade: Iterable[Any]) -> list[tuple[str, ...]]:
 # --- Ablage über Deskriptoren --------------------------------------------------------------
 
 
+def _ordner_pruefen(fd: int) -> None:
+    # setgid wird geerbt, die Standard-ACL erhält g:r-x trotz UMask=0077.
+    # chmod mit S_ISGID ist unter RestrictSUIDSGID auch bei schon gesetztem Bit verboten.
+    modus = os.fstat(fd).st_mode
+    if modus & (stat.S_ISGID | 0o050) != stat.S_ISGID | 0o050:
+        raise UploadFehler("Upload-Ablage nicht eingerichtet (setgid oder Gruppenrechte fehlen). "
+                           "Betreiber: einrichten.sh erneut ausführen.")
+
+
 def _ordner_fd(wurzel: Path, uid: str, teile: tuple[str, ...], *, anlegen: bool) -> int:
     """Deskriptor des Ordners `<wurzel>/<uid>/<teile…>`; jeder Schritt relativ zum vorigen mit
     O_NOFOLLOW. `anlegen` legt fehlende Ordner an (0750 bzw. mit setgid der Wurzel)."""
@@ -105,16 +114,13 @@ def _ordner_fd(wurzel: Path, uid: str, teile: tuple[str, ...], *, anlegen: bool)
             if anlegen:
                 try:
                     os.mkdir(t, 0o750, dir_fd=fd)
-                    neu = True
                 except FileExistsError:
-                    neu = False
+                    pass
             nfd = os.open(t, _ORDNER, dir_fd=fd)
             os.close(fd)
             fd = nfd
-            if anlegen and neu:
-                # Die Umask des Webdienstes (0077) ließe den Worker nicht lesen; setgid hält die
-                # Gruppe des Upload-Ordners für alles darunter.
-                os.fchmod(fd, 0o2750 if os.fstat(fd).st_mode & stat.S_ISGID else 0o750)
+            if anlegen:
+                _ordner_pruefen(fd)
         return fd
     except BaseException:
         os.close(fd)
@@ -129,8 +135,10 @@ def anlegen(wurzel: Path, uid: str, pfade: list[tuple[str, ...]]) -> None:
     try:
         os.mkdir(uid, 0o750, dir_fd=wfd)  # scheitert, wenn es ihn schon gibt (zufällige ID)
         ufd = os.open(uid, _ORDNER, dir_fd=wfd)
-        os.fchmod(ufd, 0o2750 if os.fstat(ufd).st_mode & stat.S_ISGID else 0o750)
-        os.close(ufd)
+        try:
+            _ordner_pruefen(ufd)
+        finally:
+            os.close(ufd)
     finally:
         os.close(wfd)
     for teile in pfade:

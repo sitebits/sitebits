@@ -1,3 +1,4 @@
+export const BLATT_PARALLEL = 6;
 // Reiner Rechenkern der gekachelten Mesh-Ebene (3D Tiles 1.1, REPLACE): tileset.json prüfen und in einen
 // Kachelbaum mit Welt-Hüllquadern überführen, Blätter entlang eines Strahls finden. Ohne Szene, ohne Netz.
 //

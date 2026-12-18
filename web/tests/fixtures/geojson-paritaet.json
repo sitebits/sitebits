@@ -1,0 +1,519 @@
+[
+  {
+    "daten": {
+      "id": "distance",
+      "kind": "distance",
+      "points": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          3,
+          0,
+          0
+        ]
+      ],
+      "pointSources": [
+        {
+          "source": "mesh",
+          "layerId": "modell"
+        },
+        {
+          "source": "mesh",
+          "layerId": "modell"
+        }
+      ]
+    },
+    "feature": {
+      "type": "Feature",
+      "id": "distance",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            3,
+            0,
+            0
+          ]
+        ]
+      },
+      "properties": {
+        "id": "distance",
+        "kind": "distance",
+        "pointSources": [
+          {
+            "source": "mesh",
+            "layerId": "modell"
+          },
+          {
+            "source": "mesh",
+            "layerId": "modell"
+          }
+        ],
+        "herkunft": "mensch",
+        "pruefstand": "gueltig",
+        "grundlage": "unbekannt",
+        "hinweise": [],
+        "messwerte": {
+          "laenge": {
+            "wert": 3,
+            "einheit": "m"
+          }
+        }
+      }
+    }
+  },
+  {
+    "daten": {
+      "id": "polyline",
+      "kind": "polyline",
+      "points": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          3,
+          0,
+          0
+        ],
+        [
+          3,
+          4,
+          0
+        ]
+      ],
+      "pointSources": [
+        {
+          "source": "mesh",
+          "layerId": "modell"
+        },
+        {
+          "source": "mesh",
+          "layerId": "modell"
+        },
+        {
+          "source": "mesh",
+          "layerId": "modell"
+        }
+      ]
+    },
+    "feature": {
+      "type": "Feature",
+      "id": "polyline",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            3,
+            0,
+            0
+          ],
+          [
+            3,
+            4,
+            0
+          ]
+        ]
+      },
+      "properties": {
+        "id": "polyline",
+        "kind": "polyline",
+        "pointSources": [
+          {
+            "source": "mesh",
+            "layerId": "modell"
+          },
+          {
+            "source": "mesh",
+            "layerId": "modell"
+          },
+          {
+            "source": "mesh",
+            "layerId": "modell"
+          }
+        ],
+        "herkunft": "mensch",
+        "pruefstand": "gueltig",
+        "grundlage": "unbekannt",
+        "hinweise": [],
+        "messwerte": {
+          "laenge": {
+            "wert": 7,
+            "einheit": "m"
+          }
+        }
+      }
+    }
+  },
+  {
+    "daten": {
+      "id": "height",
+      "kind": "height",
+      "points": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          3,
+          0,
+          0
+        ]
+      ],
+      "pointSources": [
+        {
+          "source": "mesh",
+          "layerId": "modell"
+        },
+        {
+          "source": "mesh",
+          "layerId": "modell"
+        }
+      ]
+    },
+    "feature": {
+      "type": "Feature",
+      "id": "height",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            3,
+            0,
+            0
+          ]
+        ]
+      },
+      "properties": {
+        "id": "height",
+        "kind": "height",
+        "pointSources": [
+          {
+            "source": "mesh",
+            "layerId": "modell"
+          },
+          {
+            "source": "mesh",
+            "layerId": "modell"
+          }
+        ],
+        "herkunft": "mensch",
+        "pruefstand": "gueltig",
+        "grundlage": "unbekannt",
+        "hinweise": [],
+        "messwerte": {
+          "dz": {
+            "wert": 0,
+            "einheit": "m"
+          },
+          "horizontal": {
+            "wert": 3,
+            "einheit": "m"
+          },
+          "schraeg": {
+            "wert": 3,
+            "einheit": "m"
+          }
+        }
+      }
+    }
+  },
+  {
+    "daten": {
+      "id": "area",
+      "kind": "area",
+      "points": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          3,
+          0,
+          0
+        ],
+        [
+          3,
+          4,
+          0
+        ]
+      ],
+      "pointSources": [
+        {
+          "source": "mesh",
+          "layerId": "modell"
+        },
+        {
+          "source": "mesh",
+          "layerId": "modell"
+        },
+        {
+          "source": "mesh",
+          "layerId": "modell"
+        }
+      ],
+      "areaM2": 6,
+      "planarityM": 0
+    },
+    "feature": {
+      "type": "Feature",
+      "id": "area",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              0,
+              0,
+              0
+            ],
+            [
+              3,
+              0,
+              0
+            ],
+            [
+              3,
+              4,
+              0
+            ],
+            [
+              0,
+              0,
+              0
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "id": "area",
+        "kind": "area",
+        "pointSources": [
+          {
+            "source": "mesh",
+            "layerId": "modell"
+          },
+          {
+            "source": "mesh",
+            "layerId": "modell"
+          },
+          {
+            "source": "mesh",
+            "layerId": "modell"
+          }
+        ],
+        "areaM2": 6,
+        "planarityM": 0,
+        "herkunft": "mensch",
+        "pruefstand": "gueltig",
+        "grundlage": "unbekannt",
+        "hinweise": [],
+        "messwerte": {
+          "flaeche": {
+            "wert": 6,
+            "einheit": "m²"
+          },
+          "umfang": {
+            "wert": 12,
+            "einheit": "m"
+          },
+          "ebenheit": {
+            "wert": 0,
+            "einheit": "m"
+          }
+        }
+      }
+    }
+  },
+  {
+    "daten": {
+      "id": "angle",
+      "kind": "angle",
+      "points": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          3,
+          0,
+          0
+        ],
+        [
+          3,
+          4,
+          0
+        ]
+      ],
+      "pointSources": [
+        {
+          "source": "mesh",
+          "layerId": "modell"
+        },
+        {
+          "source": "mesh",
+          "layerId": "modell"
+        },
+        {
+          "source": "mesh",
+          "layerId": "modell"
+        }
+      ],
+      "erfassung": {
+        "art": "vr",
+        "massstab": 1,
+        "zeigeunsicherheitM": [
+          0.001,
+          0.002,
+          0.003
+        ]
+      }
+    },
+    "feature": {
+      "type": "Feature",
+      "id": "angle",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            3,
+            0,
+            0
+          ],
+          [
+            3,
+            4,
+            0
+          ]
+        ]
+      },
+      "properties": {
+        "id": "angle",
+        "kind": "angle",
+        "pointSources": [
+          {
+            "source": "mesh",
+            "layerId": "modell"
+          },
+          {
+            "source": "mesh",
+            "layerId": "modell"
+          },
+          {
+            "source": "mesh",
+            "layerId": "modell"
+          }
+        ],
+        "angleDeg": 90,
+        "inclinationsDeg": [
+          0,
+          0
+        ],
+        "unit": "°",
+        "herkunft": "mensch",
+        "pruefstand": "gueltig",
+        "grundlage": "unbekannt",
+        "hinweise": [
+          "in VR gemessen ± 3,0 mm (Zeigeunsicherheit) · 1:1"
+        ],
+        "messwerte": {
+          "winkel": {
+            "wert": 90,
+            "einheit": "°"
+          },
+          "neigung1": {
+            "wert": 0,
+            "einheit": "°"
+          },
+          "neigung2": {
+            "wert": 0,
+            "einheit": "°"
+          }
+        },
+        "erfassung": {
+          "art": "vr",
+          "massstab": 1,
+          "zeigeunsicherheitM": [
+            0.001,
+            0.002,
+            0.003
+          ]
+        }
+      }
+    }
+  },
+  {
+    "daten": {
+      "id": "P1",
+      "title": "Tür „Süd“",
+      "category": "Befund",
+      "note": "Zeile\nzwei",
+      "station": null,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "positionSource": {
+        "source": "mesh",
+        "layerId": "modell"
+      }
+    },
+    "feature": {
+      "type": "Feature",
+      "id": "P1",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0,
+          0,
+          0
+        ]
+      },
+      "properties": {
+        "id": "P1",
+        "title": "Tür „Süd“",
+        "category": "Befund",
+        "note": "Zeile\nzwei",
+        "station": null,
+        "positionSource": {
+          "source": "mesh",
+          "layerId": "modell"
+        },
+        "kind": "poi",
+        "herkunft": "mensch",
+        "pruefstand": "gueltig",
+        "grundlage": "unbekannt",
+        "hinweise": [],
+        "messwerte": {}
+      }
+    }
+  }
+]

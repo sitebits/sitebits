@@ -16,10 +16,12 @@ ExecStart=/usr/local/sbin/scanview-import-uebergabe
 TimeoutStartSec=6h
 UMask=0077
 ProtectSystem=strict
-# Eingang (Kopie des Übergabe-Nutzers), Datenwurzel (Freischalt-Skript), Meldungen.
-ReadWritePaths=/srv/scanview/eingang /srv/scanview/data /srv/scanview/uebergabe-meldungen
+# Gemeinsamer Mount: rename zwischen Eingang und Daten darf nicht EXDEV auslösen.
+# Alle weiteren bekannten Datenverzeichnisse darunter bleiben gesperrt bzw. nur lesbar.
+# Der Elternordner selbst ist damit ebenfalls beschreibbar (bewusste Rechteerweiterung).
+ReadWritePaths=/srv/scanview
 ReadOnlyPaths=/srv/scanview/uebergabe
-InaccessiblePaths=-/srv/scanview/state -/srv/scanview/jobs -/srv/scanview/uploads -/srv/scanview/berichte
+InaccessiblePaths=-/srv/scanview/state -/srv/scanview/jobs -/srv/scanview/uploads -/srv/scanview/berichte -/srv/scanview/post -/srv/scanview/anhaenge
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes

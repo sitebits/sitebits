@@ -13,7 +13,7 @@ import { meshFeatureEdges, snapMeshHit } from './meshPickMath';
 import { strahlSchnitte } from './meshStrahl';
 import { FINE_BUDGET_MS } from './rayPick';
 import type { PickInfo, PickOptions, PickSource, RayPickResult, Vorschau } from './rayPick';
-import { BLATT_PARALLEL } from './tilesBlatt';
+import { BLATT_PARALLEL } from './tilesMath';
 import type { BlattGeo, BlattSpeicher } from './tilesBlatt';
 import { blattKandidaten } from './tilesMath';
 import type { BlattKandidat, Tileset, TilesKnoten } from './tilesMath';

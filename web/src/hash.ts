@@ -1,3 +1,10 @@
+import { istKoordinate } from './koordinaten';
+import { MESSARTEN, MESSART_LISTE, POINT_RANGE } from './messarten';
+import type { MeasureKind } from './messarten';
+import { parseErfassung } from './erfassung';
+import type { Erfassung } from './erfassung';
+import { parsePointSource } from './pointSources';
+import type { PointSource } from './pointSources';
 // URL-Hash für Deep-Links: Kameraposition/-ziel und Messungen werden relativ zu originWorld
 // (Manifest, auf ganze Meter gerundeter Bounding-Box-Mittelpunkt) mit 3 Nachkommastellen
 // kodiert — damit bleiben die Zahlen im Hash kurz (keine sechsstelligen UTM-Werte) und
@@ -34,21 +41,22 @@ import { clampFov, clampPitch, normalizeYaw } from './panoMath';
 import { POI_ID_RE } from './poiStore';
 import { STATION_ID_RE } from './stations';
 
-export type GeometryKind = 'polyline' | 'area' | 'height';
+export type GeometryKind = Exclude<MeasureKind, 'distance'>;
 export interface HashGeometry {
   kind: GeometryKind;
   points: Vec3[];
 }
 /** Schutz vor übergroßen Links (Parsen, Zeichnen): höchstens so viele Eckpunkte in g= insgesamt. */
 export const HASH_MAX_VERTICES = 1000;
-const KIND_CODE: Record<GeometryKind, string> = { polyline: 'p', area: 'a', height: 'h' };
-const CODE_KIND: Record<string, GeometryKind> = { p: 'polyline', a: 'area', h: 'height' };
-/** Erlaubte Eckpunktzahl je Art (wie measureStore.POINT_RANGE; hash.ts bleibt ohne Speicher-Import). */
-const HASH_POINTS: Record<GeometryKind, readonly [number, number]> = { polyline: [2, Infinity], area: [3, Infinity], height: [2, 2] };
+const KIND_CODE = Object.fromEntries(MESSART_LISTE.map(k => [k, MESSARTEN[k].code])) as Record<MeasureKind, string>;
+const CODE_KIND = Object.fromEntries(MESSART_LISTE.filter(k => k !== 'distance').map(k => [MESSARTEN[k].code, k])) as Record<string, GeometryKind | undefined>;
+const HASH_POINTS = POINT_RANGE;
 /** Art je Messung in Anlegereihenfolge. */
 export type OrderKind = 'distance' | GeometryKind;
 
+export interface HashErfassung { erfassung: Erfassung; pointSources: (PointSource | null)[]; points: Vec3[] }
 export interface ViewState {
+  vr?: (HashErfassung | null)[];
   kv?: boolean;
   cam?: Vec3;
   tgt?: Vec3;
@@ -84,7 +92,8 @@ const enc = (p: Vec3, o: Vec3): string => p.map((v, i) => (v - o[i]!).toFixed(3)
 
 const dec = (s: string, o: Vec3): Vec3 | null => {
   const n = s.split(',').map(Number);
-  return n.length === 3 && n.every(Number.isFinite) ? [n[0]! + o[0], n[1]! + o[1], n[2]! + o[2]] : null;
+  const welt = n.map((v, i) => v + o[i]!);
+  return welt.length === 3 && welt.every(istKoordinate) ? welt as Vec3 : null;
 };
 
 export function encodeHash(s: ViewState, origin: Vec3): string {
@@ -101,6 +110,7 @@ export function encodeHash(s: ViewState, origin: Vec3): string {
   if (s.m?.length) parts.push(`m=${s.m.map(([a, b]) => `${enc(a, origin)};${enc(b, origin)}`).join('|')}`);
   if (s.g?.length) parts.push(`g=${s.g.map((x) => `${KIND_CODE[x.kind]}:${x.points.map((p) => enc(p, origin)).join(';')}`).join('|')}`);
   if (s.order && s.m?.length && s.g?.length) parts.push(`o=${s.order.map((k) => (k === 'distance' ? 'd' : KIND_CODE[k])).join('')}`);
+  if (s.vr?.some(Boolean)) parts.push(`vr=${encodeURIComponent(JSON.stringify(s.vr))}`);
   if (s.ly !== undefined) parts.push(`ly=${s.ly.join(',')}`);
   if (s.kv === false) parts.push('kv=0');
   if (s.ko) parts.push('ko=1');
@@ -139,9 +149,10 @@ export function decodeHash(h: string, origin: Vec3): ViewState {
     const out2: HashGeometry[] = [];
     let total = 0;
     for (const part of g.split('|')) {
-      const hit = /^([pah]):(.+)$/.exec(part);
+      const hit = /^([a-z]):(.+)$/.exec(part);
       if (!hit) return {};
-      const kind = CODE_KIND[hit[1]!]!;
+      const kind = CODE_KIND[hit[1]!];
+      if (!kind) return {};
       const points = hit[2]!.split(';').map((x) => dec(x, origin));
       const [lo, hi] = HASH_POINTS[kind];
       if (points.length < lo || points.length > hi || points.some((p) => !p)) return {};
@@ -153,6 +164,27 @@ export function decodeHash(h: string, origin: Vec3): ViewState {
   }
   const order = decodeOrder(q.get('o'), out);
   if (order) out.order = order;
+  const vr = q.get('vr');
+  if (vr && vr.length <= 250000) {
+    try {
+      const roh: unknown = JSON.parse(vr);
+      const paare = [...(out.m ?? [])], andere = [...(out.g ?? [])];
+      const folge = order ?? [...paare.map((): OrderKind => 'distance'), ...andere.map(x => x.kind)];
+      if (Array.isArray(roh) && roh.length === folge.length && roh.length <= HASH_MAX_VERTICES) {
+        out.vr = folge.map(k => {
+          const punkte = k === 'distance' ? paare.shift()! : andere.shift()!.points;
+          const r: unknown = roh.shift();
+          if (r === null) return null;
+          if (!r || typeof r !== 'object') throw new Error('VR-Link');
+          const d = r as HashErfassung;
+          if (!Array.isArray(d.points) || d.points.length !== punkte.length ||
+            !d.points.every((p, i) => Array.isArray(p) && p.length === 3 && p.every((v, j) => istKoordinate(v) && Math.abs(v - punkte[i]![j]!) <= 0.00051)) ||
+            !Array.isArray(d.pointSources) || d.pointSources.length !== punkte.length) throw new Error('VR-Link');
+          return { erfassung: parseErfassung(d.erfassung, punkte.length), pointSources: d.pointSources.map(parsePointSource), points: d.points };
+        });
+      }
+    } catch { delete out.vr; } // Ungültiger Zusatz ändert keine alte Geometrie.
+  }
   const st = q.get('st');
   if (st !== null) {
     if (!STATION_ID_RE.test(st)) return {};

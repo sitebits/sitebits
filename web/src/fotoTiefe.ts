@@ -20,7 +20,6 @@ export function fotoTiefenquelle(v: Viewer, meshes: readonly Pick<MeshLayerHandl
     const { width, height, focalPx } = bild.intrinsics;
     if (x < 0 || y < 0 || x > width || y > height) return null;
     const { instance } = v;
-    const alt = instance.view.camera;
     const [w, qx, qy, qz] = bild.pose.rotationQuat;
     camera.position.set(...bild.pose.translation);
     camera.quaternion.copy(new Quaternion(qx, qy, qz, w));
@@ -36,6 +35,9 @@ export function fotoTiefenquelle(v: Viewer, meshes: readonly Pick<MeshLayerHandl
       const cpu = root ? yield* punktStrahl(root, caster.ray, Math.max(width, height) / (1024 * focalPx), far, stichprobe) : null;
       treffer = cpu?.point ?? null;
       if (cpu === null) {
+        // Erst unmittelbar vor dem Tausch lesen: `yield* punktStrahl` gibt über mehrere Frames ab, in denen
+        // xr.ts die Kamera der Ansicht austauschen kann. Zwischen Tausch und finally liegt kein yield.
+        const alt = instance.view.camera;
         try {
           instance.view.camera = camera;
           // Fixes virtuelles Fotobild (lange Seite 1024 px): das Pickfenster

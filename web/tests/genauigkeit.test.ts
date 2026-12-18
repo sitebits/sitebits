@@ -79,3 +79,19 @@ describe('Genauigkeitsnachweis (F15)', () => {
       'Lage nicht unabhängig geprüft (nur Drohnen-GNSS)']);
   });
 });
+
+it('VR-Hinweise und CSV entsprechen derselben Server-Paritätsfixture, ohne doppelte Erfassung', async () => {
+  const { default: f } = await import('./fixtures/vr-paritaet.json');
+  const { parseErfassung } = await import('../src/erfassung');
+  const { parsePointSource } = await import('../src/pointSources');
+  const { evaluate } = await import('../src/measureStore');
+  const { measurementsCsv } = await import('../src/measureCsv');
+  const m = evaluate('M-vr', 'distance', [[0, 0, 0], [3, 4, 0]], f.pointSources.map(parsePointSource), parseErfassung(f.erfassung, 2));
+  expect(measurementNotes(m, f.layers).join(' · ')).toBe(f.hinweisDe);
+  expect(measurementNotes({ erfassung: m.erfassung }, [], 'en').join(' · ')).toBe(f.hinweisEn);
+  expect(measurementNotes(m, f.layers, 'en').join(' · ')).toBe(`${f.hinweisEn} · Model units — scale not verified (source: Referenz)`);
+  const csv = measurementsCsv([m], f.layers);
+  const [kopf, zeile] = csv.trim().split('\r\n').map(s => s.split(';'));
+  for (const [k, v] of Object.entries(f.csv)) expect(zeile![kopf!.indexOf(k)]).toBe(v);
+  expect(csv.match(/in VR gemessen/g)).toHaveLength(1);
+});

@@ -1,3 +1,5 @@
+import { beobachteObjektBild } from './objektBild';
+import { Vector3 } from 'three';
 // Spark wird erst bei vorhandenem Gaussian Splat importiert: WASM/CSP-Fehler bleiben lokal behandelbar.
 import type Instance from '@giro3d/giro3d/core/Instance.js';
 import type { MeshHandle } from './layers';
@@ -21,10 +23,49 @@ export function splatBudget(layer: Pick<SplatsLayer, 'splatCount' | 'sizeBytes'>
   return layer.splatCount <= g.maxAnzahl && layer.sizeBytes + layer.splatCount * (192 + (layer.shDegree ?? 3) * 48) <= g.dateiBytes;
 }
 
-export async function createSplatLayer(o: { instance: Instance; layer: SplatsLayer;
-  originWorld: Vec3; pkgBase: string; notify: (text: string) => void; loading?: (active: boolean) => void;
+type SplatOptionen = { instance: Instance; layer: SplatsLayer;
+  erstesBild?: () => void; sichtbar?: boolean;
+  xrVersuch?: boolean; originWorld: Vec3; pkgBase: string; notify: (text: string) => void; loading?: (active: boolean) => void;
   /** RAD: Detailstand für diese Ansicht als dauerhafte Zeile (splatFortschritt.ts); null = nichts anzeigen. */
-  fortschritt?: (text: string | null) => void }): Promise<SplatHandle> {
+  fortschritt?: (text: string | null) => void };
+
+/** Bediengriff vor Spark/Netz: Schalter gelten sofort und werden beim Eintreffen übernommen. */
+export function createSplatLayer(o: SplatOptionen): SplatHandle & { readonly bereit: Promise<void> } {
+  let geladen: SplatHandle | undefined;
+  let fehlgeschlagen = false; let beendet = false;
+  let sichtbar = o.sichtbar ?? true; let deckkraft = 1;
+  const listeners: (() => void)[] = [];
+  const bereit = ladeSplatLayer({ ...o,
+    notify: (text) => { if (!beendet) o.notify(text); },
+    loading: (an) => { if (!beendet) o.loading?.(an); },
+    fortschritt: (text) => { if (!beendet) o.fortschritt?.(text); },
+  }).then((h) => {
+    geladen = h;
+    if (beendet) { h.dispose(); return; }
+    h.setVisible(sichtbar); h.setOpacity(deckkraft);
+    listeners.forEach((cb) => cb());
+  }, () => {
+    fehlgeschlagen = true; o.loading?.(false);
+    if (beendet) return;
+    o.notify('Gaussian Splat nicht ladbar – Grafikspeicher oder Sicherheitsrichtlinie prüfen.');
+    listeners.forEach((cb) => cb());
+  });
+  return {
+    id: o.layer.id, bereit,
+    get disabled() { return beendet || fehlgeschlagen || (geladen?.disabled ?? false); },
+    setVisible(on) { sichtbar = on; geladen?.setVisible(on); },
+    setOpacity(x) { deckkraft = x; geladen?.setOpacity(x); },
+    onChange(cb) { listeners.push(cb); },
+    dispose() {
+      if (beendet) return;
+      beendet = true; geladen?.dispose();
+      listeners.forEach((cb) => cb()); listeners.length = 0;
+      o.loading?.(false); o.fortschritt?.(null);
+    },
+  };
+}
+
+async function ladeSplatLayer(o: SplatOptionen): Promise<SplatHandle> {
   const { instance, layer, notify } = o;
   // Schwach wie bisher: Touch oder ≤ 4 GB gemeldeter Speicher, beim Anlegen der Ebene abgefragt (qualitaet.ts istSchwach).
   const geraet = { touch: istTouch(), speicherGb: geraeteSpeicherGb() };
@@ -41,12 +82,16 @@ export async function createSplatLayer(o: { instance: Instance; layer: SplatsLay
   // Pager: eine Seite (65 536 Plätze) je Schicht einer Array-Textur; jede Stufe bleibt bei höchstens 256 Seiten, der
   // WebGL2-Garantie für MAX_ARRAY_TEXTURE_LAYERS (qualitaet.ts SPLAT_SEITEN_MAX). Spark legt den Pager voll an.
   const maxPagedSplats = g.seitenPlaetze;
+  const xrVersuch = o.xrVersuch ?? false;
   const spark = new SparkRenderer({ renderer: instance.renderer, onDirty: () => instance.notifyChange(),
-    enableLod: true, pagedExtSplats: true, maxPagedSplats, lodSplatCount: g.lodAnzahl, lodRenderScale: g.lodPixel,
+    // spark.module.js:12435: nur der Kovarianzpfad nutzt die inverse Rig-Skala (renderToViewBasis).
+    covSplats: xrVersuch, enableLod: true, pagedExtSplats: true, maxPagedSplats, lodSplatCount: g.lodAnzahl, lodRenderScale: g.lodPixel,
     numLodFetchers: g.abrufe });
+  let bezugBeenden: (() => void) | undefined;
   let mesh: InstanceType<typeof SplatMesh> | undefined;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 30_000);
+  let erstesBildBeenden: (() => void) | undefined;
   let firstFrame: (() => void) | undefined;
   let firstFrameTimer: ReturnType<typeof setTimeout> | undefined;
   let armFirstFrame: (() => void) | undefined;
@@ -97,10 +142,16 @@ export async function createSplatLayer(o: { instance: Instance; layer: SplatsLay
       // Spark consumes SPZ coordinates directly (unlike our source reader), so undo that here.
       if (layer.format === 'spz') mesh.rotation.x = Math.PI;
     }
+    mesh.visible = o.sichtbar ?? true;
     mesh.position.set(...o.originWorld);
-    instance.scene.add(spark, mesh);
+    if (xrVersuch) {
+      const { lokalerSplatBezug } = await import('./xrSplat');
+      bezugBeenden = lokalerSplatBezug(spark, mesh, new Vector3(...o.originWorld), notify);
+      instance.scene.add(spark);
+    } else instance.scene.add(spark, mesh);
     instance.notifyChange();
     const loaded = mesh;
+    erstesBildBeenden = beobachteObjektBild(instance, spark, o.erstesBild);
     if (layer.format === 'rad') {
       firstFrame = () => {
         if (!loaded.visible || (loaded.paged?.getNumSplats() ?? 0) === 0) return;
@@ -154,15 +205,17 @@ export async function createSplatLayer(o: { instance: Instance; layer: SplatsLay
         if (!on) verbergen?.();
         instance.notifyChange(); },
       setOpacity: (opacity) => { loaded.opacity = opacity; instance.notifyChange(); },
-      dispose: () => { o.loading?.(false); clearInterval(fortschrittTimer); o.fortschritt?.(null); if (firstFrame) instance.removeEventListener('after-render', firstFrame);
+      dispose: () => { erstesBildBeenden?.(); o.loading?.(false); clearInterval(fortschrittTimer); o.fortschritt?.(null); if (firstFrame) instance.removeEventListener('after-render', firstFrame);
         if (wecken) instance.removeEventListener('after-render', wecken);
         clearTimeout(firstFrameTimer);
         instance.renderer.domElement.removeEventListener('webglcontextlost', contextLost);
-        instance.scene.remove(loaded, spark); loaded.dispose(); spark.dispose(); } };
+        bezugBeenden?.(); instance.scene.remove(loaded, spark); loaded.dispose(); spark.dispose(); } };
   } catch (error) {
+    erstesBildBeenden?.();
     clearInterval(fortschrittTimer);
     o.loading?.(false);
     controller.abort();
+    bezugBeenden?.();
     if (mesh) { const failed = mesh; failed.dispose();
       void failed.initialized.then(() => failed.dispose(), () => undefined); }
     spark.dispose();

@@ -12,7 +12,7 @@ export function zeigenAn(search: string): boolean {
 
 /** Kinder des body, die in den schlanken Profilen bleiben. Dieselbe Liste steht in styles/zeigen.css im `:not(…)`
  *  (CSS kann sie nicht einbinden; tests/zeigen.test.ts hält beide gleich). */
-export const ZEIGEN_BLEIBT = '#view, #msg, #ansage, .sv-zeigen-leiste, .sv-rueckfrage, dialog, script';
+export const ZEIGEN_BLEIBT = '#view, #msg, #ansage, .sv-sofortbild, .sv-zeigen-leiste, .sv-rueckfrage, dialog, script';
 
 /** Zweite Sicherung neben display:none (zeigen.css): alle übrigen Kinder von `body` werden `inert`, also nicht
  *  fokussierbar und für Hilfstechnik nicht da — auch später angehängte (Beobachter auf die Kinderliste). */
@@ -28,11 +28,12 @@ export function sichereAusgeblendete(body: HTMLElement, Beobachter: typeof Mutat
   return b;
 }
 
-export type Messwerkzeug = 'distance' | 'polyline' | 'area' | 'height';
+export type Messwerkzeug = import('./messarten').MeasureKind;
 const WERKZEUG_TEXT: Record<Messwerkzeug, [string, string]> = {
   distance: ['Strecke', 'Zwei Punkte antippen: Strecke in Metern'],
   polyline: ['Linienzug', 'Punkte antippen, mit Enter oder Doppeltipp abschließen'],
   area: ['Fläche', 'Eckpunkte antippen, mit Enter oder Doppeltipp abschließen'],
+  angle: ['Winkel', 'Drei Punkte antippen: der mittlere Punkt ist der Scheitel'],
   height: ['Höhe', 'Zwei Punkte antippen: Höhenunterschied in Metern'],
 };
 

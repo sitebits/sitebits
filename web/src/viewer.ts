@@ -1,3 +1,4 @@
+import { wurzelZuerst } from './punktStart';
 // Giro3D-Viewer: lädt die COPC-Punktwolke eines Pakets, richtet Kamera/Navigation ein und bietet
 // die Darstellungs-Schalter für die Bedienleiste. Nur über den Bundler ladbar (Giro3D), daher ohne
 // Vitest-Test — abgesichert über typecheck/build und die Sichtprüfung per Playwright.
@@ -84,9 +85,13 @@ export async function createViewer(
   cloudLayer: PointcloudLayer | null,
   pkgBase: string,
   cloudSize: number,
+  erstesBild?: () => void,
 ): Promise<Viewer> {
   const { crs, local, hint: crsHint } = resolveCrs(m);
-  const instance = new Instance({ target: el, crs, backgroundColor: '#111' });
+  // c3DEngine.js:59 erzwingt sonst MSAA; im XR-Versuch wegen Spark/Headset-Readbacks aus.
+  const instance = new Instance({ target: el, crs, backgroundColor: '#111',
+    ...(new URLSearchParams(location.search).get('xr') === '1' ? { renderer: { antialias: false } } : {}),
+  });
   // Eigener Getter statt URL: gleiche Range-Anfrage wie Giro3Ds createGetter (Fetcher → Warteschlange
   // je Host, Fehlerereignisse), aber die Hierarchie kommt in einer Anfrage statt ~145 nacheinander.
   // Vorgeschaltete Schranke: hält neue Bereichsanfragen an, solange ein Panorama lädt.
@@ -155,7 +160,22 @@ export async function createViewer(
   cloud?.setColoringMode('attribute');
   instance.renderingOptions.enableEDL = cloud !== null;
   // Qualitätsstufe (qualitaet.ts): Verfeinerung der Wolke. Standard = 1 = Giro3D-Vorgabe (der Setter tut dann nichts).
-  if (cloud) cloud.subdivisionThreshold = GRENZEN.punktVerfeinerung;
+  if (cloud) {
+    cloud.subdivisionThreshold = GRENZEN.punktVerfeinerung;
+    const wolke = cloud;
+    const start = wurzelZuerst(wolke, () => instance.notifyChange(wolke));
+    const nachBild = (): void => {
+      if (wolke.visible && wolke.opacity > 0 && wolke.displayedPointCount > 0) {
+        erstesBild?.();
+        instance.removeEventListener('after-render', nachBild);
+      }
+      start.nachBild();
+    };
+    instance.addEventListener('after-render', nachBild);
+    // Rückfall bei leerer Wurzel, Filtern oder Startkamera außerhalb des Objekts.
+    const timer = setTimeout(start.freigeben, 5000);
+    window.addEventListener('pagehide', () => { clearTimeout(timer); start.freigeben(); }, { once: true });
+  }
   // Pixelverhältnis: Giro3D 2.0.4 rendert mit Tiefenschattierung (EDL; ebenso Inpainting, Verdeckung) in ein Ziel der
   // CSS-Größe (c3DEngine → RenderPipeline mit width/height) und skaliert es nur hoch — ein höheres Verhältnis kostete
   // dort Füllrate ohne Schärfe. Deshalb gilt das Stufenverhältnis nur ohne diese Kette (EDL aus, reine Mesh-/Splat-Pakete);
@@ -191,6 +211,7 @@ export async function createViewer(
   controls.enableDamping = false;
   instance.view.setControls(controls);
   const updateNearFloor = (): void => {
+    if (instance.renderer.xr.isPresenting) return; // XR besitzt eigene Clip-Ebenen; Rig-Position ist lokal.
     instance.view.minNearPlane = nearPlaneFor(camera.position.distanceTo(controls.target));
   };
   // before-camera-update läuft vor resetPlanes()/Near-Berechnung jedes Frames (MainLoop.step).

@@ -38,7 +38,8 @@ def _konflikt(e: freigabe.FreigabeFehler) -> StarletteHTTPException:
             "aktive "
             "Freigabe mit letztem Prüfstand (zuletztGeprueftAm, zuletztAbweichend); mit "
             "pruefen=true zusätzlich abweichende Dateien (hasht alle, Sekunden je GB) und "
-            "speichert den Prüfstand (Bearbeiter+)")
+            "speichert den Prüfstand (Bearbeiter+)",
+             openapi_extra={"x-stabilitaet": "stabil"})
 def freigaben_lesen(pid: str, request: Request, pruefen: bool = False,
                     conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     z = projekt(request, conn, pid, mindestens="bearbeiter")
@@ -51,8 +52,10 @@ def freigaben_lesen(pid: str, request: Request, pruefen: bool = False,
 
 
 @router.post("/{ebene}", dependencies=[Depends(csrf)], status_code=201,
-             summary="Ebene freigeben: Server hasht die Dateien und bindet die Freigabe daran "
-             "(Projektleitung/Admin, nur Browser; „personenfrei“ nur Admin)")
+             summary=("Experimentell: "
+                "Ebene freigeben: Server hasht die Dateien und bindet die Freigabe daran "
+             "(Projektleitung/Admin, nur Browser; „personenfrei“ nur Admin)"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def freigeben(pid: str, ebene: Ebene, body: FreigabeIn, request: Request,
               conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     z = leitung(request, conn, pid)
@@ -68,7 +71,9 @@ def freigeben(pid: str, ebene: Ebene, body: FreigabeIn, request: Request,
 
 
 @router.delete("/{ebene}", dependencies=[Depends(csrf)],
-               summary="Freigabe zurücknehmen (Projektleitung/Admin, nur Browser)")
+               summary=("Experimentell: "
+                "Freigabe zurücknehmen (Projektleitung/Admin, nur Browser)"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def zuruecknehmen(pid: str, ebene: Ebene, request: Request,
                   conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     z = leitung(request, conn, pid)

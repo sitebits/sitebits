@@ -248,7 +248,9 @@ def _readme(settings: Settings, pid: str) -> str:
         "- `messungen/<id>.json` – Messungen\n"  # noqa: RUF001
         "- `faeden/<poi>/<schluessel>.json` – Befund-Fäden (alle Einträge, auch interne)\n"  # noqa: RUF001
         "- `genauigkeit.json` – Genauigkeitsnachweis je Punktwolke/Mesh des Pakets beim\n"  # noqa: RUF001
-        "  Export der Bearbeitung; `pointSources[].layerId` einer Messung verweist auf `ebene`\n\n"
+        "  Export der Bearbeitung; `pointSources[].layerId` einer Messung verweist auf `ebene`\n"
+        "  Optionales `erfassung` bleibt erhalten: art=vr, zeigeunsicherheitM je Punkt, "
+        "massstab=1|100.\n\n"
         "Autoren erscheinen pseudonym als „Nutzer <Nummer>“, mit Namen nur, wenn die Person das\n"
         "in ihrem Konto eingeschaltet hat. Punktwolken und Pakete sind nicht enthalten.\n"
         "Bitte hier nichts von Hand ändern — der nächste Export baut darauf auf.\n"

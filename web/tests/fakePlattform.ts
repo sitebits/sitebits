@@ -11,6 +11,7 @@ export interface FakePlattform {
   aufrufe: string[];
   offline: boolean;
   rolle: string;
+  einstellungen?: { exportBearbeiter: boolean };
   /** Kategorien des Projekts in der Projektantwort; undefined = Feld fehlt (älterer Server). */
   kategorien?: unknown;
   /** Schreibende Anfrage ablehnen (422 mit diesem Grund), z. B. eine Regel des Dienstes; null = annehmen. */
@@ -66,7 +67,7 @@ export function fakePlattform(pid = 'p1'): FakePlattform {
       const m = /^\/api\/v1\/projekte\/([^/]+)(?:\/(pois|messungen)(?:\/([^/]+))?)?$/.exec(url.pathname);
       if (!m || m[1] !== pid) return antwort(404, { dienst: 'scanview', fehler: 'nicht gefunden' });
       const t = m[2] as Tabelle | undefined;
-      if (!t) return antwort(200, { id: pid, titel: pid, beschreibung: '', rolle: f.rolle, version: 0, ...(f.kategorien === undefined ? {} : { kategorien: f.kategorien }) });
+      if (!t) return antwort(200, { id: pid, titel: pid, beschreibung: '', rolle: f.rolle, einstellungen: f.einstellungen, version: 0, ...(f.kategorien === undefined ? {} : { kategorien: f.kategorien }) });
       const tab = daten[t];
       const id = m[3] ? decodeURIComponent(m[3]) : undefined;
       const body = init?.body ? (JSON.parse(String(init.body)) as { id?: string | null; daten?: unknown; version?: number }) : null;

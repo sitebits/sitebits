@@ -280,3 +280,27 @@ def test_selbstbezug_im_mesh_framecheck_sichtbar() -> None:
     assert e[0].zeilen[:-1] == e[1].zeilen  # Gegenprobe: fremde Wolke ohne die Zeile
     assert genauigkeit.SELBSTBEZUG not in e[1].zeilen
     assert e[0].als_json()["zeilen"][-1] == genauigkeit.SELBSTBEZUG
+
+
+def test_vr_hinweis_csv_paritaet_mit_viewer():
+    import csv
+    import io
+    import json
+    from pathlib import Path
+
+    from scanview_server import export
+    from scanview_server.inhalte import Eintrag
+
+    f = json.loads((Path(__file__).parents[2] / "web/tests/fixtures/vr-paritaet.json").read_text())
+    je = {e.id: e.hinweise for e in genauigkeit.ebenen(f["layers"])}
+    assert genauigkeit.mess_hinweis(f["pointSources"], je, f["erfassung"]) == f["hinweisDe"]
+    assert genauigkeit.mess_hinweis([], {}, f["erfassung"], "en") == f["hinweisEn"]
+    daten = {"kind": "distance", "points": [[0, 0, 0], [3, 4, 0]],
+             "pointSources": f["pointSources"], "erfassung": f["erfassung"]}
+    e = Eintrag(id="M-vr", version=1, daten=daten, paket_revision=1,
+                erstellt_von=None, erstellt_am=1, geaendert_von=None,
+                geaendert_am=1, geaendert_von_name=None)
+    text = export.csv_text([], [e], hinweise=je)
+    zeile = next(csv.DictReader(io.StringIO(text.lstrip("\ufeff")), delimiter=";"))
+    assert {k: zeile[k] for k in f["csv"]} == f["csv"]
+    assert text.count("in VR gemessen") == 1

@@ -79,6 +79,7 @@ def test_authz_200_erfasst_paket(mit_paketen: TestClient) -> None:  # noqa: F811
     (f"/api/v1/projekte/{PID}", "oeffnen", ""),
     (f"/api/v1/projekte/{PID}/export.csv", "export", "csv"),
     (f"/api/v1/projekte/{PID}/export.json", "export", "json"),
+    (f"/api/v1/projekte/{PID}/export.geojson", "export", "geojson"),
     (f"/api/v1/projekte/{PID}/protokoll.jsonl", "export", "verlauf"),
     (f"/api/v1/projekte/{PID}/pois", "api", "pois"),
     (f"/api/v1/projekte/{PID}/messungen", "api", "messungen"),

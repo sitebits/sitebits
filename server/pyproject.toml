@@ -1,7 +1,7 @@
 [project]
 name = "scanview-server"
-version = "0.13.1"
-requires-python = ">=3.11,<3.13"
+version = "0.14.0"
+requires-python = ">=3.11,<3.14"
 # Exakte Top-Level-Pins (per `uv lock` mit >=-Untergrenzen ermittelt);
 # keine Extras wie fastapi[standard] / uvicorn[standard] — jedes Extra ist Angriffsfläche.
 # webauthn 3.0.1 (PyPI 2026-09-25) ist am Stichtag < 7 Tage alt und fällt darum auf 3.0.0

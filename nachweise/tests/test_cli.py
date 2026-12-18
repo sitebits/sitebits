@@ -14,7 +14,7 @@ def test_fehler_format():
 
 def test_version_befehl(capsys):
     assert main(["version"]) == 0
-    assert capsys.readouterr().out.strip() == "scanview-nachweise 0.13.1"
+    assert capsys.readouterr().out.strip() == "scanview-nachweise 0.14.0"
 
 
 def test_handler_fehler_exit_2(monkeypatch, capsys):

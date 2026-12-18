@@ -983,10 +983,19 @@ def selbsttest(s: Einstellungen, laeufer: Laeufer) -> dict[str, str]:
 def _geraete_text(pfad: Path) -> str:
     """Geräteliste der Probe (netzraum.txt), gekürzt und nur druckbar; sonst „unbekannt“."""
     try:
-        text = pfad.read_text(encoding="utf-8", errors="replace")[:500]
+        text = pfad.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return "unbekannt"
-    return text if text.isprintable() and text else "unbekannt"
+    if not text or not text.isprintable():
+        return "unbekannt"
+    proc, trenner, sysfs = text.partition(", /sys/class/net: ")
+    if not trenner:
+        return text[:500]
+    # Jede Quelle bekommt ihr eigenes Budget; viele veths dürfen sysfs nie verdrängen.
+    def kuerzen(teil: str) -> str:
+        return teil if len(teil) <= 230 else teil[:230] + "…"
+
+    return kuerzen(proc) + trenner + kuerzen(sysfs)
 
 
 def main(argv: list[str] | None = None) -> int:

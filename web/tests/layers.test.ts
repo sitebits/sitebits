@@ -41,6 +41,21 @@ const meshL = { id: 'mesh', kind: 'mesh', title: 'Mesh', format: 'gltf',
   provenance: { kind: 'other', interpolated: true, scaleVerified: false, scaleSource: 'cli' } };
 const mp = parseManifest({ ...v2, layers: [meshL, v2.layers[0]] });
 describe('Mesh im Ebenen-Register', () => {
+  it('späterer Ladefehler sperrt die betroffene Ebene und informiert das vorhandene Panel', () => {
+    let disabled = false; let geaendert!: () => void;
+    const h = { id: 'mesh', get disabled() { return disabled; }, setVisible: vi.fn(), setOpacity: vi.fn(),
+      onChange: (cb: () => void) => { geaendert = cb; } };
+    const v = { cloud: { visible: true }, instance: { notifyChange() {} } };
+    const reg = createLayerRegistry({ project: mp, viewer: v as unknown as import('../src/viewer').Viewer,
+      stationLayer: null, initial: { punkte: true, mesh: true }, meshes: [h] });
+    const panel = vi.fn(); reg.onChange(panel);
+    geaendert();
+    expect(reg.entries().find(e => e.id === 'mesh')).toMatchObject({ supported: true, visible: true });
+    disabled = true; geaendert();
+    expect(panel).toHaveBeenCalledTimes(2);
+    expect(reg.entries().find(e => e.id === 'mesh')).toMatchObject({ supported: false, visible: false });
+    expect(reg.entries().find(e => e.id === 'punkte')).toMatchObject({ supported: true, visible: true });
+  });
   it('ist sichtbar und zählt vor der Wolke', () => {
     expect(initialVisibility(mp.layers, undefined)).toEqual({ mesh: true, punkte: true });
     expect(layerForKey(mp.layers, 1)).toBe('mesh');

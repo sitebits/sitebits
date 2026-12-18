@@ -99,6 +99,7 @@ AUFRUFE: dict[str, tuple[dict[str, Any], Any, dict[str, str]]] = {
     "protokoll_lesen": ({"projekt_id": PID, "vor": 17, "limit": 5}, None,
                         {"vor": "17", "limit": "5"}),
     "export": ({"projekt_id": PID}, None, {}),
+    "export_geojson": ({"projekt_id": PID}, None, {}),
     "faden_lesen": ({"projekt_id": PID, "poi_id": EID}, None, {}),
     "kommentar_anlegen": (
         {"projekt_id": PID, "poi_id": EID, "text": "Bitte prüfen"},
@@ -160,10 +161,11 @@ def standard_antwort(request: httpx.Request) -> httpx.Response:
 # --- Tabelle -------------------------------------------------------------------------------------
 
 def test_endpunkte_tabelle_vollstaendig() -> None:
-    assert len(ENDPUNKTE) == 33
+    assert len(ENDPUNKTE) == 34
     assert set(TABELLE) == set(werkzeuge.WERKZEUGE) == set(AUFRUFE)
     for e in ENDPUNKTE:
-        assert set(e) == {"werkzeug", "methode", "pfad"}
+        assert set(e) == {"werkzeug", "methode", "pfad", "x-stabilitaet"}
+        assert e["x-stabilitaet"] in ("stabil", "experimentell")
         assert e["methode"] in {"GET", "POST", "PUT", "PATCH", "DELETE"}
         assert e["pfad"].startswith(("/api/v1/projekte", "/api/v1/importe"))
 
@@ -418,6 +420,11 @@ def test_mcp_werkzeugliste_in_process() -> None:
         async with McpClient(mcp) as k:
             tools = (await k.list_tools()).tools
             assert sorted(t.name for t in tools) == sorted(TABELLE)
+            for tool in tools:
+                stabilitaet = werkzeuge.STABILITAET[tool.name]
+                assert tool.meta == {"x-stabilitaet": stabilitaet}
+                prefix = "Experimentell:" if stabilitaet == "experimentell" else "Stabil:"
+                assert (tool.description or "").startswith(prefix)
             beschreibung = {t.name: t.description or "" for t in tools}
             for name in ("beschreibung_setzen", "poi_anlegen", "poi_aendern", "messung_anlegen",
                          "kommentar_anlegen", "status_setzen"):
@@ -481,7 +488,7 @@ def test_stdio_rauchtest_tools_list() -> None:
     async def ablauf() -> None:
         async with McpClient(params) as k:
             tools = (await k.list_tools()).tools
-            assert len(tools) == 33
+            assert len(tools) == 34
             assert sorted(t.name for t in tools) == sorted(TABELLE)
             r = await k.call_tool("projekte_auflisten", {})
             assert r.is_error
@@ -808,3 +815,23 @@ def test_dokumente_lesen_blendet_dateinamen_aus() -> None:
     assert zeile["dateiname"] == AUSGEBLENDET and zeile["titel"] == "Plan"
     assert zeile["erstelltVon"].startswith("Konto-")
     assert zeile["erstelltVonName"] == zeile["erstelltVon"]
+
+
+def test_vr_erfassung_fuer_agenten_lesbar():
+    beleg = {"art": "vr", "massstab": 100, "zeigeunsicherheitM": [0.002, 0.003]}
+    daten = {"messungen": [{"id": "M-vr", "daten": {
+        "kind": "distance", "points": [[0, 0, 0], [3, 4, 0]], "erfassung": beleg}}]}
+    c, _ = client_mit(ok(daten))
+    assert werkzeuge.messungen_lesen(c, PID)["messungen"][0]["daten"]["erfassung"] == beleg
+
+
+def test_winkel_anlegen_und_lesen() -> None:
+    punkte = [[1.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 1.0, 0.0]]
+    eintrag = {"id": "M1", "daten": {"kind": "angle", "points": punkte},
+               "herkunft": "ki", "pruefstand": "vorschlag"}
+    c, auf = client_mit(ok(eintrag))
+    assert werkzeuge.messung_anlegen(c, PID, "angle", punkte) == eintrag
+    assert json.loads(auf.anfragen[-1].content) == {"daten": eintrag["daten"]}
+    c, auf = client_mit(ok({"messungen": [eintrag]}))
+    assert werkzeuge.messungen_lesen(c, PID) == {"messungen": [eintrag]}
+    assert auf.anfragen[-1].url.params["vorschlaege"] == "1"

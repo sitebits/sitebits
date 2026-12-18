@@ -15,7 +15,10 @@ export type Projekt = Schemas['Projekt'];
 export type ProjektBasis = Schemas['ProjektBasis'];
 export type Poi = Schemas['Poi'];
 export type PoiDaten = Schemas['PoiDaten'];
-export type Messung = Schemas['Messung'];
+export type BekannteMessdaten = Schemas['Messung']['daten'];
+/** x-erweiterbar: unbekannte Messarten beim Lesen unverändert durchreichen. */
+export type Messdaten = BekannteMessdaten | { kind: string; points: number[][]; [feld: string]: unknown };
+export type Messung = Omit<Schemas['Messung'], 'daten'> & { daten: Messdaten };
 export type Auswertung = Schemas['Auswertung'];
 export type AuswertungMitWorker = Schemas['AuswertungMitWorker'];
 export type Ergebnis = Schemas['Ergebnis'];
@@ -25,7 +28,8 @@ export type Fehler = Schemas['Fehler'];
 type Pfad = keyof paths;
 type Methode = 'get' | 'post' | 'put' | 'patch' | 'delete' | 'head';
 type Op<P extends Pfad, M extends Methode> = NonNullable<paths[P][M]>;
-type Json<R> = R extends { content: { 'application/json': infer J } } ? J : never;
+type Json<R> = R extends { content: { 'application/json': infer J } } ? J
+  : R extends { content: { 'application/geo+json': infer G } } ? G : never;
 type Antworten<O> = O extends { responses: infer R } ? R : never;
 /** JSON-Körper der Erfolgsantwort (200, 201 oder 202). */
 type Erfolg<O> = Json<Antworten<O>[Extract<keyof Antworten<O>, 200 | 201 | 202>]>;
@@ -35,7 +39,9 @@ type Koerper<O> = O extends { requestBody?: { content: { 'application/json': inf
 type Abfrage<O> = O extends { parameters: { query?: infer Q } } ? NonNullable<Q> : never;
 
 export type Anfrage<P extends Pfad, M extends Methode> = Koerper<Op<P, M>>;
-export type Antwort<P extends Pfad, M extends Methode> = Erfolg<Op<P, M>>;
+type OffeneMessarten<T> = T extends Schemas['Messung'] ? Messung
+  : T extends { messungen: Schemas['Messung'][] } ? { messungen: Messung[] } : T;
+export type Antwort<P extends Pfad, M extends Methode> = OffeneMessarten<Erfolg<Op<P, M>>>;
 
 /** Jede Funktion des Clients ↔ genau eine Operation der OpenAPI-Beschreibung. */
 export const OPERATIONEN = {
@@ -76,6 +82,7 @@ export const OPERATIONEN = {
   dokumentLaden: ['get', '/api/v1/projekte/{pid}/dokumente/{did}'],
   dokumentEntfernen: ['delete', '/api/v1/projekte/{pid}/dokumente/{did}'],
   fadenBenachrichtigungSetzen: ['put', '/api/v1/projekte/{pid}/pois/{eid}/faden/benachrichtigung'],
+  exportGeojson: ['get', '/api/v1/projekte/{pid}/export.geojson'],
   exportJson: ['get', '/api/v1/projekte/{pid}/export.json'],
   exportCsv: ['get', '/api/v1/projekte/{pid}/export.csv'],
   maengelliste: ['get', '/api/v1/projekte/{pid}/maengelliste'],
@@ -367,6 +374,10 @@ export class Sitebits {
   }
 
   // --- Export und Verlauf -------------------------------------------------------------------
+  /** 3D-GeoJSON im Paket-KBS, kein RFC-7946-WGS84. */
+  exportGeojson(pid: string): Promise<Res<'exportGeojson'>> {
+    return this.#rufe('exportGeojson', { pid }) as Promise<Res<'exportGeojson'>>;
+  }
   exportJson(pid: string): Promise<Res<'exportJson'>> {
     return this.#rufe('exportJson', { pid }) as Promise<Res<'exportJson'>>;
   }

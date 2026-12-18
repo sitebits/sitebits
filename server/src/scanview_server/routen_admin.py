@@ -73,7 +73,9 @@ def _einladung_json(r: sqlite3.Row) -> dict[str, Any]:
     }
 
 
-@router.get("/admin/nutzer", summary="Nutzer mit Status, letzter Anmeldung und Rechten (Admin)")
+@router.get("/admin/nutzer", summary=("Experimentell: "
+                "Nutzer mit Status, letzter Anmeldung und Rechten (Admin)"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def nutzer_liste(request: Request, conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     admin(request, conn)
     rechte: dict[int, dict[str, str]] = {}
@@ -90,7 +92,9 @@ def nutzer_liste(request: Request, conn: sqlite3.Connection = Depends(db)) -> JS
     return JSONResponse({"nutzer": nutzer, "projekte": projekte})
 
 
-@router.get("/admin/einladungen", summary="Offene Einladungen (Admin, ohne Link)")
+@router.get("/admin/einladungen", summary=("Experimentell: "
+                "Offene Einladungen (Admin, ohne Link)"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def einladungen(request: Request, conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     admin(request, conn)
     rows = conn.execute(
@@ -101,7 +105,9 @@ def einladungen(request: Request, conn: sqlite3.Connection = Depends(db)) -> JSO
 
 
 @router.post("/admin/einladungen", status_code=201, dependencies=[Depends(csrf)],
-             summary="Einladung anlegen (Admin) - der Link steht nur in dieser Antwort")
+             summary=("Experimentell: "
+                "Einladung anlegen (Admin) - der Link steht nur in dieser Antwort"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def einladung_anlegen(body: EinladungIn, request: Request,
                       conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     a = admin(request, conn)
@@ -139,7 +145,9 @@ def einladung_anlegen(body: EinladungIn, request: Request,
 
 
 @router.post("/admin/einladungen/{eid}/widerrufen", status_code=204,
-             dependencies=[Depends(csrf)], summary="Offene Einladung widerrufen (Admin)")
+             dependencies=[Depends(csrf)], summary=("Experimentell: "
+                "Offene Einladung widerrufen (Admin)"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def einladung_widerrufen(eid: str, request: Request,
                          conn: sqlite3.Connection = Depends(db)) -> Response:
     a = admin(request, conn)
@@ -151,7 +159,9 @@ def einladung_widerrufen(eid: str, request: Request,
 
 
 @router.post("/admin/nutzer/{uid}/sperren", status_code=204, dependencies=[Depends(csrf)],
-             summary="Konto sperren und alle Sitzungen beenden (Admin)")
+             summary=("Experimentell: "
+                "Konto sperren und alle Sitzungen beenden (Admin)"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def sperren(uid: Uid, request: Request, conn: sqlite3.Connection = Depends(db)) -> Response:
     a = admin(request, conn)
     _konto(conn, uid)
@@ -162,7 +172,9 @@ def sperren(uid: Uid, request: Request, conn: sqlite3.Connection = Depends(db)) 
 
 
 @router.post("/admin/nutzer/{uid}/entsperren", status_code=204, dependencies=[Depends(csrf)],
-             summary="Gesperrtes Konto freigeben (Admin)")
+             summary=("Experimentell: "
+                "Gesperrtes Konto freigeben (Admin)"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def entsperren(uid: Uid, request: Request, conn: sqlite3.Connection = Depends(db)) -> Response:
     a = admin(request, conn)
     _konto(conn, uid)
@@ -174,7 +186,9 @@ def entsperren(uid: Uid, request: Request, conn: sqlite3.Connection = Depends(db
 
 
 @router.post("/admin/nutzer/{uid}/abmelden-ueberall", status_code=204,
-             dependencies=[Depends(csrf)], summary="Alle Sitzungen eines Kontos beenden (Admin)")
+             dependencies=[Depends(csrf)], summary=("Experimentell: "
+                "Alle Sitzungen eines Kontos beenden (Admin)"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def abmelden_ueberall(uid: Uid, request: Request,
                       conn: sqlite3.Connection = Depends(db)) -> Response:
     a = admin(request, conn)
@@ -184,7 +198,9 @@ def abmelden_ueberall(uid: Uid, request: Request,
 
 
 @router.put("/admin/nutzer/{uid}/rechte/{pid}", dependencies=[Depends(csrf)],
-            summary="Rolle eines Nutzers für ein Projekt setzen oder entziehen (Admin)")
+            summary=("Experimentell: "
+                "Rolle eines Nutzers für ein Projekt setzen oder entziehen (Admin)"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def recht(uid: Uid, pid: str, body: RechtIn, request: Request,
           conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     a = admin(request, conn)
@@ -200,7 +216,9 @@ def recht(uid: Uid, pid: str, body: RechtIn, request: Request,
     return JSONResponse({"vorher": alt, "rolle": body.rolle})
 
 
-@router.get("/admin/statistik", summary="Nutzung je Projekt und letzte Anmeldung je Nutzer (Admin)")
+@router.get("/admin/statistik", summary=("Experimentell: "
+                "Nutzung je Projekt und letzte Anmeldung je Nutzer (Admin)"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def statistik_lesen(request: Request, tage: Annotated[int, Query(ge=1, le=365)] = 30,
                     conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     admin(request, conn)
@@ -215,7 +233,9 @@ def statistik_lesen(request: Request, tage: Annotated[int, Query(ge=1, le=365)] 
 
 
 @router.post("/statistik/{pid}", status_code=204, dependencies=[Depends(csrf)],
-             summary="Zähler des Viewers melden (gebündelt; je Nutzer und Projekt gedrosselt)")
+             summary=("Experimentell: "
+                "Zähler des Viewers melden (gebündelt; je Nutzer und Projekt gedrosselt)"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def statistik_melden(pid: str, body: StatistikIn, request: Request,
                      conn: sqlite3.Connection = Depends(db)) -> Response:
     z = projekt(request, conn, pid)

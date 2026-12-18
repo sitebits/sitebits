@@ -1,3 +1,4 @@
+import { rechteImPortal } from './portal/rechte';
 // Plattformmodus des Viewers: fragt die eigene Rolle ab, lädt Messungen/POIs des
 // Projekts vom Server und hängt die Server-Persistenz an. Was die Rolle darf, sagt allein die Erlaubnisliste
 // in rechte.ts (Bearbeiter schreiben, Rückmelder ändern nur eigene Rückmeldungen, alle anderen sehen nur).
@@ -23,6 +24,8 @@ import { ServerPoiPersistenz } from './serverPois';
 import { leerenBeimVerlassen, statistikSender, StatistikZaehler } from './statistik';
 
 export interface PlattformViewer {
+  /** Nur bei wirksamer Exportfreigabe; sonst lokaler Download. */
+  readonly geojsonUrl?: string;
   messungPruefen?(id: string, aktion: 'annehmen' | 'verwerfen'): Promise<void>;
   readonly rolle: Rolle;
   /** Wirksame Rechte im Viewer (Erlaubnisliste der Rolle, ohne eigene Nutzer-ID ggf. nur lesen). */
@@ -257,6 +260,8 @@ export async function verbindePlattform(o: {
   });
   return {
     messungPruefen: r.alleAendern ? (id,a) => messungen.pruefen(id,a) : undefined,
+    geojsonUrl: r.messungenTeilen && rechteImPortal(info.rolle, info.einstellungen ?? { exportBearbeiter: false }).export
+      ? `${projektPfad(o.projectId)}/export.geojson` : undefined,
     rolle: info.rolle,
     rechte: { ...r },
     nutzerId,

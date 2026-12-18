@@ -26,14 +26,23 @@ from .zugriff import RUECKMELDER, Zugriff, projekt
 
 router = APIRouter(prefix="/api/v1/projekte/{pid}")
 
+_DATEN_BESCHREIBUNG = (
+    "Je Route POI-Daten oder Messdaten. Messungen: kind und points (Weltkoordinaten "
+    "[x, y, z] in Metern); distance: genau 2 Punkte; polyline: 2 bis 1000 Punkte; "
+    "area: 3 bis 1000 Punkte; height: genau 2 Punkte; angle: genau 3 Punkte, "
+    "Scheitel ist der mittlere. Prüfung durch inhalte.messung_pruefen."
+)
+
 
 class NeuIn(BaseModel):
     id: str | None = Field(default=None, max_length=64)
-    daten: dict[str, Any]
+    daten: dict[str, Any] = Field(description=_DATEN_BESCHREIBUNG)
 
 
 class AenderungIn(BaseModel):
-    daten: dict[str, Any]
+    daten: dict[str, Any] = Field(description=(
+        "Teiländerung: fehlende Felder bleiben erhalten; die Prüfung gilt nach dem "
+        "Zusammenführen mit dem gespeicherten Stand. " + _DATEN_BESCHREIBUNG))
     version: int = Field(ge=1, le=SQLITE_GANZZAHL_MAX)
 
 
@@ -60,7 +69,8 @@ def _routen(tabelle: inhalte.Tabelle) -> None:
     liste = PoiListe if rueckmelder else MessungListe
 
     @router.get(f"/{tabelle}", operation_id=f"{tabelle}_lesen",
-                summary=f"{tabelle}: alle nicht gelöschten Einträge", responses=antwort(liste))
+                summary=f"{tabelle}: alle nicht gelöschten Einträge", responses=antwort(liste),
+                 openapi_extra={"x-stabilitaet": "stabil"})
     def lesen(pid: str, request: Request,
               vorschlaege: Annotated[bool, Query()] = False,
               conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
@@ -80,7 +90,8 @@ def _routen(tabelle: inhalte.Tabelle) -> None:
 
     @router.post(f"/{tabelle}", status_code=201, dependencies=[Depends(csrf)],
                  operation_id=f"{tabelle}_anlegen", summary=f"{tabelle}: anlegen ({wer})",
-                 responses=antwort(einer, 201))
+                 responses=antwort(einer, 201),
+                 openapi_extra={"x-stabilitaet": "stabil"})
     def anlegen(pid: str, body: NeuIn, request: Request,
                 conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
         z = projekt(request, conn, pid, mindestens="bearbeiter", rueckmelder=rueckmelder)
@@ -93,7 +104,8 @@ def _routen(tabelle: inhalte.Tabelle) -> None:
     @router.patch(f"/{tabelle}/{{eid}}", dependencies=[Depends(csrf)],
                   operation_id=f"{tabelle}_aendern",
                   summary=f"{tabelle}: ändern ({wer}; version = zuletzt gelesene)",
-                  responses=antwort(einer))
+                  responses=antwort(einer),
+                 openapi_extra={"x-stabilitaet": "stabil"})
     def aendern(pid: str, eid: str, body: AenderungIn, request: Request,
                 conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
         z = projekt(request, conn, pid, mindestens="bearbeiter", rueckmelder=rueckmelder)
@@ -106,7 +118,8 @@ def _routen(tabelle: inhalte.Tabelle) -> None:
                    operation_id=f"{tabelle}_loeschen",
                    summary=f"{tabelle}: löschen (weich, {wer}; ?version=N; 202 = per"
                            " KI-Agent nur vorgeschlagen)",
-                   responses=antwort(einer, 202))
+                   responses=antwort(einer, 202),
+                 openapi_extra={"x-stabilitaet": "stabil"})
     def loeschen(pid: str, eid: str, request: Request,
                  version: Annotated[int, Query(ge=1, le=SQLITE_GANZZAHL_MAX)],
                  conn: sqlite3.Connection = Depends(db)) -> Response:
@@ -134,7 +147,8 @@ def _routen(tabelle: inhalte.Tabelle) -> None:
                  operation_id=f"{tabelle}_annehmen",
                  summary=f"{tabelle}: KI-Vorschlag annehmen ({wer}; nicht per KI-Agent;"
                          " 204 = Löschvorschlag ausgeführt)",
-                 responses=antwort(einer))
+                 responses=antwort(einer),
+                 openapi_extra={"x-stabilitaet": "stabil"})
     def annehmen(pid: str, eid: str, body: PruefIn, request: Request,
                  conn: sqlite3.Connection = Depends(db)) -> Response:
         return _pruefen("annehmen", pid, eid, body, request, conn)
@@ -143,7 +157,8 @@ def _routen(tabelle: inhalte.Tabelle) -> None:
                  operation_id=f"{tabelle}_verwerfen",
                  summary=f"{tabelle}: KI-Vorschlag verwerfen ({wer}; nicht per KI-Agent;"
                          " 204 = Vorschlag verworfen)",
-                 responses=antwort(einer))
+                 responses=antwort(einer),
+                 openapi_extra={"x-stabilitaet": "stabil"})
     def verwerfen(pid: str, eid: str, body: PruefIn, request: Request,
                   conn: sqlite3.Connection = Depends(db)) -> Response:
         return _pruefen("verwerfen", pid, eid, body, request, conn)
@@ -155,7 +170,8 @@ for _tabelle in inhalte.TABELLEN:
 
 @router.get("/zu-pruefen", operation_id="zu_pruefen",
             summary="Offene KI-Vorschläge: POIs, Messungen (auch Löschvorschläge) und Faden"
-            " (ab Bearbeiter)")
+            " (ab Bearbeiter)",
+             openapi_extra={"x-stabilitaet": "stabil"})
 def zu_pruefen(pid: str, request: Request,
                conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     z = projekt(request, conn, pid, mindestens="bearbeiter")

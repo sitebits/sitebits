@@ -1,3 +1,6 @@
+import { anfrage } from './plattformApi';
+import { lokalesGeojson } from './geojson';
+import type { Poi } from './poiStore';
 import { ausgelasseneVorschlaege, vorschlagText } from './vorschlagApi';
 import { exportMitHinweis, pruefknoepfe } from './vorschlagBedienung';
 import { anzeigeSprache, measurementNotes, sourceLabel } from './pointSources';
@@ -8,7 +11,7 @@ import type { SourceLayer } from './pointSources';
 // lil-gui-Knöpfe „Messungen herunterladen/löschen“ ab. Texte nur über textContent.
 import type { Project } from './manifest';
 import { beschriftung } from './koordinaten';
-import { formatM, measurementsCsv, num } from './measureCsv';
+import { formatGrad, formatM, measurementsCsv, num } from './measureCsv';
 import type { MeasureTool } from './measure';
 import { MEASURE_LABEL } from './measureStore';
 import type { Measurement, MeasureStore } from './measureStore';
@@ -37,7 +40,7 @@ function download(blob: Blob, name: string): void {
 }
 
 /** Hauptwert und Nebenwerte einer Messung für die Liste. */
-function values(m: Measurement): [string, string] {
+export function measurementValues(m: Measurement): [string, string] {
   switch (m.kind) {
     case 'distance':
       return [formatM(m.distanceM), ''];
@@ -45,6 +48,8 @@ function values(m: Measurement): [string, string] {
       return [`Σ ${formatM(m.lengthM)}`, `${m.segmentsM.length} Teilstrecken`];
     case 'area':
       return [`${num(m.areaM2)} m²`, `U ${formatM(m.perimeterM)}${m.nonPlanar ? ' · ⚠ nicht eben' : ''}`];
+    case 'angle':
+      return [formatGrad(m.angleDeg), `Neigung ${m.inclinationsDeg.map(formatGrad).join(' / ')}`];
     case 'height':
       return [`Δz ${m.dzM > 0 ? '+' : ''}${formatM(m.dzM)}`, `horiz. ${formatM(m.horizontalM)} · schräg ${formatM(m.slantM)}`];
   }
@@ -52,6 +57,8 @@ function values(m: Measurement): [string, string] {
 
 export function attachMeasureList(o: {
   root: HTMLElement;
+  pois?: () => readonly Poi[];
+  geojsonUrl?: string;
   vorschlaegeSichtbar?: () => boolean;
   pruefen?: (id: string, a: 'annehmen' | 'verwerfen') => Promise<void>;
   sourceLayers?: readonly SourceLayer[];
@@ -77,10 +84,11 @@ export function attachMeasureList(o: {
   empty.className = 'muted';
   const csv = el('button', 'CSV');
   const json = el('button', 'JSON');
+  const geojson = el('button', 'GeoJSON');
   const clearAll = el('button', 'Alle löschen');
-  for (const b of [csv, json, clearAll]) b.type = 'button';
+  for (const b of [csv, json, geojson, clearAll]) b.type = 'button';
   const bar = el('div');
-  bar.append(csv, json, clearAll);
+  bar.append(csv, json, geojson, clearAll);
   // Kein eigenes <strong>Messungen</strong> (wie layersPanel.ts): der Rahmen trägt den Titel schon (main.ts
   // registriert das Panel mit title: 'Messungen', panels.ts zeigt ihn in der Kopfzeile).
   root.replaceChildren(empty, table, bar);
@@ -98,7 +106,7 @@ export function attachMeasureList(o: {
       ...list.map((meas) => {
         const tr = el('tr');
         tr.setAttribute('aria-selected', String(meas.id === selected));
-        const [main, extra] = values(meas);
+        const [main, extra] = measurementValues(meas);
         const value = el('td', main);
         if (extra) {
           const small = el('div', extra);
@@ -139,6 +147,20 @@ export function attachMeasureList(o: {
   json.addEventListener('click', () => exportiere(() =>
     download(new Blob([JSON.stringify(store.toJSON(m,o.sourceLayers), null, 2)], { type: 'application/json' }), `measurements-${m.projectId}-r${m.revision}.json`),
   ));
+  geojson.addEventListener('click', () => {
+    if (o.geojsonUrl) {
+      geojson.disabled = true;
+      void anfrage<unknown>('GET', o.geojsonUrl)
+        .then(daten => download(new Blob([JSON.stringify(daten, null, 2)], { type: 'application/geo+json' }),
+          `measurements-${m.projectId}-r${m.revision}.geojson`))
+        .catch((e: unknown) => o.notify(`GeoJSON-Export fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`))
+        .finally(() => { geojson.disabled = false; });
+      return;
+    }
+    exportMitHinweis(ausgelasseneVorschlaege([...store.list(), ...(o.pois?.() ?? [])]), () =>
+      download(new Blob([JSON.stringify(lokalesGeojson(store.list(), o.pois?.() ?? [], m.frame, o.sourceLayers), null, 2)],
+        { type: 'application/geo+json' }), `measurements-${m.projectId}-r${m.revision}.geojson`));
+  });
   clearAll.addEventListener('click', () => {
     // Auch eine offene Zeichnung (gelbe Vormarke) verwerfen — wie der frühere lil-gui-Knopf.
     tool.cancelDrawing();

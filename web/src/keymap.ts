@@ -16,10 +16,10 @@
 import { akkordVon, aktionFuer, HALTE_AKTIONEN, normalisiere } from './tastenbelegung';
 import type { AktionId, Belegung, HalteAktion } from './tastenbelegung';
 
-export type ToolId = 'navigate' | 'distance' | 'polyline' | 'area' | 'height' | 'poi';
+export type ToolId = 'navigate' | import('./messarten').MeasureKind | 'poi';
 export const WERKZEUG_AKTION: Record<ToolId, AktionId> = {
   navigate: 'werkzeug.navigate', distance: 'werkzeug.distance', polyline: 'werkzeug.polyline',
-  area: 'werkzeug.area', height: 'werkzeug.height', poi: 'werkzeug.poi',
+  area: 'werkzeug.area', height: 'werkzeug.height', angle: 'werkzeug.angle', poi: 'werkzeug.poi',
 };
 /** Panel-Kürzel: Ansicht, POIs, Minikarte, Ebenen. Messungen läuft über die Aktion `messliste`. */
 export type PanelKeyId = 'ansicht' | 'pois' | 'karte' | 'ebenen';

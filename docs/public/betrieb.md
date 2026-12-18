@@ -40,9 +40,11 @@ Die Dateien für Einrichtung und Betrieb liegen in `deploy/platform/`:
 
 ## Voraussetzungen
 
-- Debian 12 oder vergleichbar, Python 3.11 oder 3.12.
-- Caddy auf demselben Host (Nutzer `caddy`) mit gültigem TLS-Zertifikat für den Namen der
-  Plattform. HTTPS ist Pflicht: Passkeys funktionieren nur in einem sicheren Kontext.
+- Debian 12 oder 13 (oder vergleichbar), Python 3.11 bis 3.13 aus dem System (Debian 13 bringt 3.13 mit).
+- Caddy, gewöhnlich auf demselben Host als Nutzer `caddy`, mit gültigem TLS-Zertifikat für den
+  Namen der Plattform. Bei Fremd-Caddy übernimmt der Betreiber Dateizugriff und Weiterleitung
+  zum Dienst selbst (siehe „Aktualisieren“, `SCANVIEW_CADDY=0`). HTTPS ist Pflicht: Passkeys
+  funktionieren nur in einem sicheren Kontext.
 - Pakete `acl`, `rsync`, `curl`, `sqlite3`, `git`; `uv` in einer bewusst gewählten, geprüften
   Version, systemweit unter `/usr/local/bin/uv` (oder `/usr/bin/uv`) — das Bootstrap-Skript setzt
   den PATH fest auf Debians `secure_path`
@@ -131,7 +133,10 @@ Beispiel für eine Wildcard-Domain:
 
 Umgebung für Caddy: `SCANVIEW_WEB=/opt/scanview/web`, `SCANVIEW_DATA=/srv/scanview/data`
 (`SCANVIEW_UPSTREAM` ist standardmäßig `127.0.0.1:8803`). `Caddyfile.lokal` zeigt einen
-vollständigen Block mit allen Headern. Danach `caddy validate` und `systemctl reload caddy`.
+vollständigen Block mit allen Headern. Danach mit der Unit-Umgebung prüfen:
+`sudo python3 -I deploy/platform/caddy_umgebung.py /etc/caddy/Caddyfile`, bei Erfolg
+`sudo systemctl reload caddy`. Die Ersteinrichtung bleibt bewusst manuell; spätere Updates
+übernehmen das Snippet automatisch (Abschnitt „Aktualisieren“, Schritt 4).
 
 Prüfen von außen (Cookie eines Testkontos mit Recht auf `PROJEKT`, ohne Recht auf `FREMD`):
 
@@ -176,8 +181,9 @@ sowie `fail2ban/filter.d/scanview-beispiel.conf` und `fail2ban/jail.d/scanview-b
 aus diesem Ziel nach `/etc/` installieren (vollständige Befehle im
 [Plattform-Runbook](../../deploy/platform/README.md#weitere-instanz-auf-demselben-host)).
 Beim Rendern lautet der relative fail2ban-Pfad `etc/fail2ban/…`. Caddy vor dem Reload validieren;
-fail2ban neu laden und das Jail `scanview-beispiel` prüfen. Beide Betreiberdateien werden
-ebenso wie bei der Standardinstanz von Hand installiert. Das benannte Caddy-Snippet verwendet
+fail2ban neu laden und das Jail `scanview-beispiel` prüfen. Bei der Ersteinrichtung werden die
+Dateien von Hand installiert; spätere Updates übernehmen
+das Caddy-Snippet automatisch. Die fail2ban-Dateien bleiben Betreibersache. Das benannte Caddy-Snippet verwendet
 feste Ziele, unabhängig von globalen `SCANVIEW_*`-Variablen im Caddy-Dienst.
 
 Eigene Origin und RP-ID sowie Barrierefreiheitsangaben, Impressum und Datenschutz in
@@ -421,41 +427,109 @@ Jobläufers (nur mit `SCANVIEW_JOBLAEUFER=1`).
      (je fehlender Angabe eine Kennung, also auch beide hintereinander;
      `warnung=barrierefreiheit-nicht-pruefbar` allein, wenn `/api/barrierefreiheit` nicht lesbar
      antwortet) — ein Hinweis, kein Abbruch.
-4. **Caddy-Zweig übernehmen.** `einrichten.sh` fasst Caddy nicht an, `scanview.caddy` ändert sich
-   aber mit Releases. Ab 0.13 ist dieser Schritt für jede Instanz Pflicht (Zweig
-   `@dokument_upload` der Dokumentablage); eine benannte Instanz rendert ihr Snippet neu, siehe
-   [„Dokumentablage“](#dokumentablage-je-projekt-experimentell). Die Datei aus der geprüften Skriptkopie dieses Releases nach
-   `/etc/caddy/scanview.caddy` übernehmen, mit der Umgebung des Caddy-Dienstes validieren und
-   **erst bei bestandener Validierung** neu laden (die alte Fassung vorher sichern, sonst fehlt der
-   Rückweg):
+4. **Caddy übernimmt das Update (Skriptkopie ab 0.14.0).** Entscheidend ist die ausgeführte,
+   bereits geprüfte Skriptkopie; für ältere Kopien siehe
+   [„Update von Versionen vor 0.14.0“](#update-von-versionen-vor-0140).
+   Bei einer aktiven lokalen `caddy.service` rendert
+   `einrichten.sh` die Instanzvorlage in eine Arbeitsdatei und vergleicht sie mit
+   `/etc/caddy/scanview.caddy` (benannt: `/etc/caddy/scanview-<name>.caddy`). Gleicher Inhalt:
+   erneute Validierung, kein Reload. Fehlt bei unverändertem Snippet die Standard-Hauptdatei
+   `/etc/caddy/Caddyfile`, wird dies ausdrücklich als nicht prüfbar protokolliert; das Update
+   läuft weiter. Bei geändertem Snippet verhindert eine fehlende Hauptdatei die Übernahme.
+   Wer eine andere Hauptdatei verwendet, setzt `SCANVIEW_CADDY=0` und verwaltet Caddy selbst. Bei Änderungen sichert es die alte Datei
+   neben der DB-Sicherung als `<sicherung>.db.caddy` (root:root 0600 im Ordner 0700), installiert
+   die neue Datei atomar und validiert **`/etc/caddy/Caddyfile` einschließlich aller Imports**.
+   Die Prüfung liest `Environment=` über `systemctl show caddy -p Environment --value` und die
+   `EnvironmentFile=`-Dateien der Unit (Dateiwerte haben Vorrang, `UnsetEnvironment=` wird
+   berücksichtigt). Keine Shell-Auswertung und keine Ausgabe der Umgebungswerte. Änderungen
+   an der Unit vorher mit `systemctl daemon-reload` einlesen lassen.
+
+   Die Übernahme erfolgt **nach** Codekopie, Python-Umgebung, Dienstneustart und erfolgreicher
+   Gesundheitsprüfung in Schritt 9. Ein zuvor ausgefallener Dienst blockiert dadurch kein
+   Folge-Update. Abbrüche in Schritt 1–9 lassen das Snippet unverändert. Nur nach erfolgreicher
+   Caddy-Validierung folgt `systemctl reload caddy`, danach eine weitere lokale Backend-Probe.
+   Scheitert Validierung, Reload oder diese Probe, stellt das Skript die alte Datei samt Modus
+   und Eigentümer wieder her, validiert erneut und lädt Caddy erneut. Ein gescheiterter Rückweg
+   wird ausdrücklich gemeldet; dann Sicherung und Dienstzustand prüfen. Code und DB können
+   bereits verändert sein: dafür gilt der manuelle Rückweg unter
+   [„Zurück zur vorigen Version“](#zurück-zur-vorigen-version).
+   Fehlte die Datei vorher, dokumentiert `<sicherung>.db.caddy-fehlte` dies, und der Rückweg
+   entfernt nur die gerade installierte Datei. Auch Fehler beim Abschlussprotokoll nehmen die
+   Caddy-Änderung zurück. Das hostweite Schloss liegt in `/run/scanview` (root, 0700).
+
+   Validierungs- und Reload-Diagnosen sowie unveränderte/übersprungene Dateien stehen maskiert
+   als `# caddy <zeit> …` in `/var/log/scanview/updates.log`; Fehler zusätzlich auf stderr.
+   Von curl wird nur der HTTP-Status protokolliert, kein Antwortkörper. Der Nachweisleser trennt
+   ausschließlich an LF. „Backend gesund; Routen prüft caddy-pruefen.sh“ bedeutet: Die lokale
+   Probe prüft den Dienst, keine HTTPS-Header oder Caddy-Routen. Schritt 5 bleibt nötig.
+
+   **Eigener Caddy im Container, auf einem anderen Host oder bewusst manuell verwaltet:**
+   `sudo env SCANVIEW_CADDY=0 <geprüfte Kopie>/deploy/platform/einrichten.sh --release <release>`
+   (benannt zusätzlich `--instanz <name> --port <port>`). Ohne aktive lokale Caddy-Unit greift
+   derselbe Hinweisweg automatisch. Das Skript zeigt den Diff, verändert Caddy aber nicht.
+   Die Vorlage aus dem geprüften Release dann am tatsächlichen Caddy-Host übernehmen; für
+   benannte Instanzen vorher mit `instanz_rendern.py --instanz <name> --port <port>
+   --render-root <vorlagen-ziel>` rendern. Alte Datei sichern, neue installieren, die Hauptdatei
+   mit der Umgebung des dortigen Caddy validieren und erst dann neu laden. Bei Fehler die alte
+   Datei wiederherstellen, erneut validieren und neu laden. Bei lokaler systemd-Verwaltung
+   kann dieselbe Prüfung separat aufgerufen werden:
 
    ```bash
-   sudo cp -p /etc/caddy/scanview.caddy /etc/caddy/scanview.caddy.vorher
-   sudo install -o root -g root -m 0644 <geprüfte Kopie>/deploy/platform/scanview.caddy /etc/caddy/scanview.caddy
-   sudo sh -c 'set -a; . /etc/caddy/cloudflare.env; set +a; \
-     SCANVIEW_WEB=/opt/scanview/web SCANVIEW_DATA=/srv/scanview/data \
-     caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile' \
-     && sudo systemctl reload caddy
+   sudo python3 -I <geprüfte Kopie>/deploy/platform/caddy_umgebung.py /etc/caddy/Caddyfile
    ```
 
-   Validiert wird mit **derselben Umgebung wie der Caddy-Dienst** (`systemctl cat caddy` zeigt
-   `Environment=` und `EnvironmentFile=`; im Beispiel die Datei mit dem Token des DNS-Anbieters,
-   ohne die das Zertifikats-Modul ein leeres Token meldet). Ohne die Variablen scheitert
-   `caddy validate` an den Platzhaltern der Datei (`SCANVIEW_UPSTREAM` hat einen Standardwert).
-   Besteht die Prüfung nicht, die gesicherte Fassung zurückkopieren und nicht neu laden; einen
-   Rückfall erst an die Prüfung hängen, nicht an Befehle danach (sonst stellt er nach einem
-   gelungenen Reload die alte Datei wieder her). Rechte und Gruppe der vorhandenen Datei
-   übernehmen, wenn sie abweichen. Unterschiede vorher mit
-   `sudo diff /etc/caddy/scanview.caddy <geprüfte Kopie>/deploy/platform/scanview.caddy` ansehen
-   (die geprüfte Kopie liegt unter `/root`).
-   **Pflicht ab 0.13 (2D-Ansicht):** Die neue Datei bringt den Zweig `handle /plan` mit eigener CSP.
-   Ohne diesen Schritt zeigt `/plan` nur einen Betreiberhinweis statt der 2D-Ansicht, und der Link
-   „2D-Ansichten“ der Projektkarten führt dorthin. Abnahme in Schritt 5: `caddy-pruefen.sh`
-   Prüfpunkt 6e.
+   **Ersteinrichtung:** Snippet, Hostname/TLS und die `import`-Zeile in der Hauptdatei bleiben
+   einmalige Betreiberschritte. Das Skript kennt weder den gewünschten Site-Block noch die
+   Zertifikatsverwaltung und ändert deshalb keine Haupt-Caddyfile. Es zeigt die benötigte
+   Vorlage an. Spätere Updates übernehmen das Snippet einschließlich `/plan` und der
+   Uploadgrenzen selbst. Eigene Anpassungen am Snippet werden dabei ersetzt; wer sie behalten
+   muss, verwendet `SCANVIEW_CADDY=0` und führt den angezeigten Diff selbst zusammen.
 5. `/api/gesundheit`, Journal und `deploy/platform/test/caddy-pruefen.sh` prüfen (aus einem
    Quell-Checkout starten — das Prüfskript ist nicht Teil des Server-Archivs); Hinweise im
    [`CHANGELOG.md`](../../CHANGELOG.md) der Version beachten. Die Update-Sicherungen werden nicht
    automatisch rotiert — nach erfolgreicher Abnahme von Hand aufräumen.
+
+### Update von Versionen vor 0.14.0
+
+Updates laufen mit der **vorhandenen geprüften Skriptkopie**. Eine Kopie aus 0.13.x erhält
+nicht während ihres Laufs die Caddy-Automatik von 0.14.0. Auch wenn sie bereits 0.14.0 installiert,
+muss der Betreiber das neue Snippet für dieses Übergangsupdate von Hand übernehmen. Dies gilt
+für die Dokument-Uploadgrenze und `/plan` ebenso wie für die übrigen Routen.
+
+Die neue Skriptkopie zuerst wie unter „Erstes geprüftes Release“ aus einem vollständig
+geprüften Release gewinnen (Signaturen, Prüfsummen und Archivinhalte); nie die ungeprüfte Kopie
+starten. Die alte Kopie darf das Update weiterhin ausführen. Erst nach Neustart und gesunder
+neuer Anwendung folgt die manuelle Caddy-Übernahme. Für spätere Updates die **neue geprüfte
+Skriptkopie ab 0.14.0** aufrufen und behalten.
+
+Beispiel für die Standardinstanz in einer root-Shell (`NEU` ist die bereits geprüfte neue Kopie):
+
+```bash
+set -e
+NEU=/root/scanview-deploy/0.14.0
+ZIEL=/etc/caddy/scanview.caddy
+SICHERUNG=$(mktemp /root/scanview-caddy-vor-0.14.0.XXXXXXXX)
+cp --preserve=mode,ownership -- "$ZIEL" "$SICHERUNG"
+install -o root -g root -m 0644 "$NEU/deploy/platform/scanview.caddy" "$ZIEL"
+systemctl daemon-reload
+if python3 -I "$NEU/deploy/platform/caddy_umgebung.py" /etc/caddy/Caddyfile && systemctl reload caddy; then
+    echo "Caddy übernommen; Routen jetzt mit caddy-pruefen.sh abnehmen."
+else
+    cp --preserve=mode,ownership -- "$SICHERUNG" "$ZIEL"
+    python3 -I "$NEU/deploy/platform/caddy_umgebung.py" /etc/caddy/Caddyfile && systemctl reload caddy
+    echo "Übernahme gescheitert; Rückweg und Caddy-Dienst prüfen." >&2
+    exit 1
+fi
+```
+
+Die Sicherung liegt unter `/root` und bleibt bis zur Abnahme erhalten. Die Validierung verwendet
+`Environment=` und `EnvironmentFile=` der Caddy-Unit; keine Umgebungsdatei mit `source` laden.
+Für benannte Instanzen zuerst mit der neuen geprüften Kopie `instanz_rendern.py --instanz <name>
+--port <port> --render-root <vorlagen-ziel>` rendern und oben Quelle und `ZIEL` auf
+`scanview-<name>.caddy` anpassen. Bei Fremd-Caddy Sicherung, Installation, Validierung mit dessen
+Dienstumgebung und Reload auf dem tatsächlichen Caddy-Host ausführen. Eine neue Skriptkopie mit
+`SCANVIEW_CADDY=0` zeigt dafür den Diff. Die Routenabnahme bleibt `caddy-pruefen.sh` (für Dokumente
+zusätzlich `DOKUMENT_LEITUNG=1`).
 
 **Zurück zur vorigen Version.** Steht im Update-Protokoll `ergebnis=abgebrochen` und kam der Lauf
 über den Schritt „Code kopieren“ hinaus (Ausgabe `== 3.`), ist der Host teilweise aktualisiert.
@@ -558,24 +632,16 @@ Eingangsordner auf dem Host, prüft es dort und schaltet es frei.
   hinzugefügtes Orthofoto ist gesperrt, bis die Freigabe zurückgenommen und neu erteilt ist.
   Migration 0023 (läuft beim Start) nimmt die Ebene `orthofotos` in die Freigabe-Tabelle auf. Viele Kacheln verlängern das Neuladen des
   Katalogs (gemessen etwa 1,9 s je 100 000 Dateien). Bedienung: [2D-Ansichten](ansichten-2d.md).
-- **Betreiberhinweis 2D-Ansicht `/plan`:** Die Seite ist ein eigener Einstieg (`plan.html`) mit eigener
-  Content-Security-Policy und braucht den Zweig `handle /plan` in `scanview.caddy`. Das Release-Update
-  bringt `plan.html` und die Bundles mit, **nicht** die Caddy-Datei: Sie ist vom Betreiber installiert
-  (`einrichten.sh` fasst Caddy nicht an). Deshalb nach dem Update von Hand:
-  - Standardinstanz: Schritt 4 („Caddy-Zweig übernehmen“), also neue `scanview.caddy` nach
-    `/etc/caddy/scanview.caddy`, mit der Umgebung des Caddy-Dienstes validieren, `systemctl reload caddy`.
-  - Benannte Instanz (Abschnitt „Weitere Instanz auf demselben Host“): mit dem `instanz_rendern.py` des
-    neuen Release neu rendern (`--instanz <name> --port <port> --render-root <vorlagen-ziel>`), die alte
-    Datei sichern, `<vorlagen-ziel>/etc/caddy/scanview-<name>.caddy` nach `/etc/caddy/scanview-<name>.caddy`
-    installieren, `caddy validate`, erst dann `systemctl reload caddy`. Das gerenderte Snippet enthält den
-    Zweig `handle /plan` mit den festen Pfaden der Instanz (`root * /opt/scanview-<name>/web`) und keine
-    `SCANVIEW_*`-Platzhalter mehr.
-  Ohne diesen Schritt fällt `/plan` auf das Portal zurück, das dann einen Betreiberhinweis mit
-  diesen Schritten zeigt; der Link „2D-Ansichten“ auf der Projektkarte führt bis dahin dorthin (ob
-  Caddy den Zweig kennt, prüft das Portal nicht). Prüfen mit `deploy/platform/test/caddy-pruefen.sh` (Prüfpunkt 6e: genau eine CSP mit
-  `worker-src 'none'`, `Cache-Control: no-cache`). Der Wildcard-Block muss die CSP wie für `/ansicht`
-  mit `?Content-Security-Policy` setzen, sonst gewinnt die äußere Richtlinie (die Seite liefe auch unter
-  ihr, nur ohne das Worker-Verbot).
+- **Betreiberhinweis 2D-Ansicht `/plan`:** Die Seite ist ein eigener Einstieg (`plan.html`) mit
+  eigener Content-Security-Policy. Mit einer geprüften Skriptkopie ab 0.14.0 übernimmt das Update
+  den Zweig `handle /plan` automatisch; ältere Kopien brauchen den Handschritt unter
+  [„Update von Versionen vor 0.14.0“](#update-von-versionen-vor-0140). Die Automatik greift
+  auch bei benannten Instanzen mit deren festen Pfaden. Bei `SCANVIEW_CADDY=0` oder ohne aktive
+  lokale Caddy-Unit muss der Betreiber den angezeigten Diff übernehmen (Abschnitt
+  [„Aktualisieren“](#aktualisieren), Schritt 4). Ein altes Snippet lässt `/plan` auf das Portal
+  zurückfallen. Prüfen mit `deploy/platform/test/caddy-pruefen.sh` (Prüfpunkt 6e: genau eine CSP
+  mit `worker-src 'none'`, `Cache-Control: no-cache`). Der Wildcard-Block muss die CSP wie für
+  `/ansicht` mit `?Content-Security-Policy` setzen, sonst gewinnt die äußere Richtlinie.
 - Symlinks werden beim Übertragen aufgelöst und auf dem Host abgelehnt.
 - Ein abgebrochener Upload bleibt im Eingang (außerhalb der ausgelieferten Daten) liegen und wird
   beim nächsten Lauf fortgesetzt.
@@ -977,8 +1043,8 @@ Sicherung als `scanview.db` einsetzen (Eigentümer `scanview`, 0600), Dienst sta
   Dokumente der Dokumentablage liegen unter `/srv/scanview/state/dokumente/<projekt>/`; sie
   einzeln mit `sv dokument-entfernen` entfernen oder den Ordner bei gestopptem Dienst löschen
   (die Zeilen bleiben dann als Nachweis ohne Datei, der Download antwortet 404).
-- **Daten übertragen:** Bearbeiter exportieren Merkpunkte und Messungen je Projekt als CSV oder
-  JSON (Portal-Karte „Export“ bzw. `GET /api/v1/projekte/{id}/export.csv|json`). Der Export ist
+- **Daten übertragen:** Bearbeiter exportieren Merkpunkte und Messungen je Projekt als CSV, JSON oder
+  GeoJSON (Portal-Karte „Export“ bzw. `GET /api/v1/projekte/{id}/export.csv|json|geojson`). Der Export ist
   nur angemeldet und mit Recht auf das Projekt möglich und läuft über HTTPS; CSV-Zellen, die als
   Formel gelesen würden, werden entschärft. Der optionale Git-Export überträgt per SSH mit
   geprüftem Host-Schlüssel.
@@ -1000,6 +1066,55 @@ Sicherung als `scanview.db` einsetzen (Eigentümer `scanview`, 0600), Dienst sta
 
   Vorher sichern, falls Daten aufbewahrt werden müssen. Externe Sicherungen des Hosts separat
   löschen.
+
+## Messgeometrie als GeoJSON exportieren
+
+`GET /api/v1/projekte/{pid}/export.geojson` liefert eine `FeatureCollection` mit
+`application/geo+json`. Im Portal steht „Export GeoJSON“ neben CSV/JSON; die Messliste im Viewer
+bietet ebenfalls „GeoJSON“. Im Einzelmodus enthält der lokale Download die Messungen und POIs
+im Speicher. Ohne wirksame Server-Exportfreigabe lädt der Viewer ebenfalls nur diese lokalen
+Inhalte herunter (wie CSV/JSON daneben); Serverfehler erscheinen im Viewer. Für den
+Server-Export gelten dieselben Rechte und die Export-Erlaubnis wie bei JSON:
+Bearbeiter, Projektleitung und Admin; Betrachter und Gäste dürfen nicht exportieren. Der Zugriff
+wird im Leseprotokoll erfasst. Offene KI-Vorschläge fehlen, angenommene Vorschläge behalten ihre
+Herkunft; Befund-Fäden enthalten nur die für den Exportierenden sichtbaren Einträge.
+
+POIs werden `Point`, Strecke/Höhe/Polylinie/Winkel `LineString`, Flächen ein geschlossenes
+`Polygon`. Jede Position enthält X, Y, Z in Metern ohne Rundung. Feature-Properties enthalten
+`id`, `kind`, bei POIs `title`, `category`, `note`, außerdem `grundlage`, `herkunft`, `pruefstand`,
+`hinweise`, `messwerte` (je Wert `{wert, einheit}`) und gegebenenfalls `erfassung`.
+Der gemeinsame Property-Vertrag umfasst außerdem `station`, `positionSource` (POI),
+`pointSources` (Messungen), `areaM2`, `planarityM` (Fläche) sowie `angleDeg`,
+`inclinationsDeg`, `unit` (Winkel). Optionale Felder werden nur bei vorhandenen Daten
+übernommen; Geometrien stehen ausschließlich in `geometry`. Interne Viewer-Rechenfelder
+wie `distanceM`, `centroid` oder `segmentsM` gehören nicht zu diesem Vertrag.
+Neue POI-/Messkoordinaten sind auf ±100.000.000 m je Achse begrenzt, auch beim Einlesen
+und in Deep-Links. Das umfasst UTM (einschließlich südlichem Hochwert und Zonenvorsatz wie EPSG:5650), deutsche
+Gauß-Krüger-Zonen und lokale Projektsysteme und verhindert Rechenüberläufe.
+Nichtendliche oder degenerierte Messwerte aus Altdaten werden im GeoJSON als `null`
+mit einem Hinweis am Feature ausgegeben; die übrigen Einträge bleiben exportierbar.
+Befunde enthalten bei eingeschalteten Fäden `status`, `zustaendig`, `frist` und `faden` wie JSON.
+
+**Koordinaten bleiben im Paket-KBS. Dies ist ausdrücklich kein RFC-7946-WGS84.** Für QGIS und
+andere Werkzeuge, die benannte GeoJSON-KBS unterstützen, steht bei ableitbarem EPSG-Code
+beispielsweise `crs: {type: "name", properties: {name: "urn:ogc:def:crs:EPSG::25833"}}` an der
+Collection. Ohne EPSG-Code stehen `properties.crs_wkt` und ein Hinweis dort; das Zielwerkzeug
+muss dieses KBS übernehmen. `properties.hoehensystem` übernimmt `frame.crs.verticalDatum`, ohne
+Höhenumrechnung. Ohne Paketangabe sind WKT/Höhensystem `null`. Der Server hat keine
+Umprojektionsbibliothek; eine WGS84-Option wird deshalb nicht angeboten.
+
+Die Messart `angle` verlangt genau drei Punkte, Scheitel ist der mittlere. Innenwinkel
+`angleDeg` (0–180°) und `inclinationsDeg` (zwei signierte Neigungen, −90 bis 90°) entstehen aus
+3D-Vektoren. Die Neigungen laufen vom Scheitel nach außen, positiv nach oben. Schenkel unter
+0,0001 m werden abgelehnt. CSV ergänzt bei Winkeln die Spalten „Winkel [°]“, „Neigung 1 [°]“ und
+„Neigung 2 [°]“. JSON enthält diese Werte; GeoJSON führt sie als `winkel`, `neigung1`, `neigung2`
+in `messwerte` mit Einheit `°`. Die Mängelliste XLSX enthält weiterhin ausschließlich POIs,
+keine Messungen. Git exportiert Winkel wie andere Messarten mit ihren unveränderten Eckpunkten.
+Alte Streckenlinks `m=` bleiben gültig; Winkel verwenden im bestehenden Geometrieparameter
+`g=` das neue Kürzel `w`, die Reihenfolge steht wie bisher in `o=` und VR-Belege in `vr=`.
+
+MCP: `messung_anlegen(art="angle", punkte=[…])`, `messungen_lesen` und `export_geojson`.
+Client: `exportGeojson`; der lokale OpenAPI-Schnappschuss beschreibt die neue Route.
 
 ## Befund-/Mängelliste exportieren
 
@@ -1040,6 +1155,8 @@ Host.
   Aufträge eigene Namensräume bekommen, und `memory` muss bis in den Container delegiert sein.
 - Die Import-Umgebung mit `scanview-pruefen` (root-eigen, für niemanden sonst beschreibbar); ihr
   `bin`-Ordner steht in `SCANVIEW_IMPORT_BIN`.
+- Bei `SCANVIEW_IMPORT=1`: C++-Compiler `c++` im PATH, Paket `g++` (in `build-essential`).
+  `meshoptimizer` wird aus dem Quelltext gebaut; fehlt der Compiler, bricht die Vorprüfung ab.
 
 **Einschalten:**
 
@@ -1248,7 +1365,7 @@ und Dateisystemreste haben die Aufbewahrung des Betreibers.
 Projektleitung und Admins legen Pläne und Zeichnungen (PDF, DXF, DWG, PNG, JPEG, höchstens
 **200 MB** je Datei) an einem Projekt ab; alle Projektbeteiligten laden sie herunter. Die
 API-Routen unter `/api/v1/projekte/{id}/dokumente` sind **experimentell** (OpenAPI
-`x-experimentell: true`) und können sich bis 1.0 ändern. Bedienung im Portal (Seite „Dokumente“
+`x-stabilitaet: experimentell`) und können sich auch nach 1.0 ändern. Bedienung im Portal (Seite „Dokumente“
 je Projekt, Menüpunkt „Dokumente“ in der 3D-Ansicht) und Rechte: [Dokumentablage](dokumente.md).
 
 Die Ablage ist immer an und braucht **keinen Jobläufer** und kein `SCANVIEW_ANHAENGE`. Der
@@ -1268,35 +1385,16 @@ Stunde) räumt der Dienst beim Start und vor jedem Upload auf.
 Der Webdienst prüft nur die Signatur der Kopfbytes und verändert nichts: Bilder behalten ihre
 Metadaten (EXIF, GPS), PDFs ihren Inhalt. Ausgeliefert wird jede Datei nur als Download.
 
-**Pflicht beim Update auf 0.13 für jede Instanz (Handschritt Caddy):** Die Dokumentablage ist
-immer an, deshalb betrifft der Schritt **jede** Instanz, die auf 0.13 oder neuer aktualisiert
-wird. `scanview.caddy` hat einen neuen Zweig `@dokument_upload`, der den rohen Körper von
-`POST /api/v1/projekte/<id>/dokumente` auf 201 MiB begrenzt und ihn aus der allgemeinen
-1-MB-Grenze herausnimmt. `einrichten.sh` fasst Caddy nicht an. Ohne diesen Schritt antwortet Caddy
-auf jedes Dokument über 1 MB mit einem leeren 413; das Portal meldet dann „Caddy-Grenze nicht
-ausgerollt – Betreiberhinweis“.
+**Caddy-Zweig der Dokumentablage:** `@dokument_upload` begrenzt den rohen Körper von
+`POST /api/v1/projekte/<id>/dokumente` auf 201 MiB und nimmt ihn aus der allgemeinen
+1-MB-Grenze heraus. Eine geprüfte Skriptkopie ab 0.14.0 übernimmt diesen Zweig automatisch für Standard- und benannte
+Instanzen, einschließlich Sicherung, Validierung mit der Unit-Umgebung, Reload und Rückweg
+([„Aktualisieren“](#aktualisieren), Schritt 4). Bei `SCANVIEW_CADDY=0` oder ohne aktive lokale
+Caddy-Unit bleibt die Übernahme am tatsächlichen Caddy-Host Betreiberschritt; der Installer
+zeigt den Diff. Mit einer älteren Skriptkopie gilt der Handschritt unter
+[„Update von Versionen vor 0.14.0“](#update-von-versionen-vor-0140). Ein altes Snippet antwortet auf Dokumente über 1 MB mit einem leeren 413,
+und das Portal meldet „Caddy-Grenze nicht ausgerollt – Betreiberhinweis“.
 
-- **Standardinstanz:** `scanview.caddy` wie in [„Aktualisieren“](#aktualisieren), Schritt 4,
-  übernehmen: alte Fassung nach `/etc/caddy/scanview.caddy.vorher` sichern, neue Fassung
-  installieren, mit der Umgebung des Caddy-Dienstes `caddy validate` und **nur bei bestandener
-  Validierung** `systemctl reload caddy`.
-- **Benannte Instanz** (z. B. `beispiel`): Das Snippet `/etc/caddy/scanview-beispiel.caddy` ist
-  eine gerenderte Fassung und muss **neu gerendert** werden, Kopieren von `scanview.caddy` genügt
-  nicht. Aus der geprüften Skriptkopie dieses Releases, mit Port und Namen der Instanz:
-
-  ```bash
-  python3 deploy/platform/instanz_rendern.py --instanz beispiel --port 8811 --render-root <vorlagen-ziel>
-  sudo cp -p /etc/caddy/scanview-beispiel.caddy /etc/caddy/scanview-beispiel.caddy.vorher
-  sudo install -m 0644 <vorlagen-ziel>/etc/caddy/scanview-beispiel.caddy /etc/caddy/scanview-beispiel.caddy
-  ```
-
-  Danach wie bei der Standardinstanz mit der Umgebung des Caddy-Dienstes `caddy validate --config
-  /etc/caddy/Caddyfile --adapter caddyfile` und nur bei bestandener Validierung
-  `systemctl reload caddy`.
-- **Rückweg:** Scheitert die Validierung, die gesicherte Fassung zurückkopieren
-  (`sudo cp -p /etc/caddy/scanview.caddy.vorher /etc/caddy/scanview.caddy` bzw.
-  `…/scanview-beispiel.caddy.vorher` → `…/scanview-beispiel.caddy`) und **nicht** neu laden; Caddy
-  läuft mit der alten, geladenen Konfiguration weiter.
 - **Abnahme:** `deploy/platform/test/caddy-pruefen.sh` mit `DOKUMENT_LEITUNG=1` und der Sitzung
   einer Projektleitung oder eines Admins von `PROJEKT` (Prüfpunkt 9h): 1,1 MB Nullbytes müssen
   den Dienst erreichen (415, nichts wird abgelegt); ein leeres 413 heißt, der Zweig fehlt noch.

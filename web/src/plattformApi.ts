@@ -1,3 +1,4 @@
+import type { Erfassung } from './erfassung';
 import type { Stand } from './fadenModell';
 import type { PointSource } from './pointSources';
 // API v1 der Plattform — dünne fetch-Hülle für Viewer und Portal. Ändernde Anfragen
@@ -100,6 +101,7 @@ export interface ServerEintrag<D> {
 }
 
 export interface PoiDaten {
+  erfassung?: Erfassung;
   positionSource?: PointSource|null;
   title: string;
   category: string;
@@ -109,14 +111,16 @@ export interface PoiDaten {
 }
 
 export interface MessungDaten {
+  erfassung?: Erfassung;
   pointSources?: (PointSource|null)[];
-  kind: 'distance' | 'polyline' | 'area' | 'height';
+  kind: import('./messarten').MeasureKind;
   points: [number, number, number][];
   areaM2?: number;
   planarityM?: number;
 }
 
 export interface ProjektInfo {
+  einstellungen?: { exportBearbeiter: boolean };
   id: string;
   titel: string;
   beschreibung: string;

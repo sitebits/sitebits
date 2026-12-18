@@ -28,9 +28,11 @@
 # `ergebnis=abgelehnt grund=<regel>` (ohne weitere Zusätze) und `-` für alles noch nicht Geprüfte.
 # Leser: `scanview-nachweise betrieb updates` (nachweise/src/scanview_nachweise/betrieb.py) —
 # ein neuer Zusatz gehört dort und in dessen Formattest nachgezogen.
+# Caddy-Diagnosen stehen als `# caddy <zeit> <ausgabe>` zwischen den Ergebniszeilen.
+# SCANVIEW_CADDY=0 lässt das Snippet unverändert und zeigt nur den Unterschied zur Vorlage.
 #
 # Voraussetzungen (werden geprüft, nicht installiert — jede Installation ist ein bewusster
-# eigener Schritt): Caddy als Nutzer `caddy` auf demselben Host, `setfacl` (Paket acl), rsync,
+# eigener Schritt): bei lokalem Caddy dessen Nutzer `caddy`; `setfacl` (Paket acl), rsync,
 # curl, sqlite3 (Sicherung), git (Git-Export), uv; für --release zusätzlich python3 (≥ 3.11) und
 # ssh-keygen. Beim Repo-Stand muss `web/dist` gebaut sein (npm ci && npm run build).
 #
@@ -119,6 +121,10 @@ ERGEBNIS=abgebrochen
 VERAENDERT=0   # 1, sobald der Host verändert wird — ab dann schreibt jeder Ausgang eine Zeile
 ARBEIT=
 STUFE=
+CADDY_ARBEIT=
+CADDY_ZURUECK=0
+CADDY_DATEI=/etc/caddy/scanview.caddy
+CADDY_HAUPT=/etc/caddy/Caddyfile
 
 # Protokollziel anlegen/prüfen: root-eigener Ordner und Datei, kein Symlink, beschreibbar.
 protokoll_bereit() {
@@ -141,18 +147,27 @@ protokollieren() {
 # shellcheck disable=SC2329  # aufgerufen per trap … EXIT
 beenden() {
 	local rc=$?
+	if [[ $CADDY_ZURUECK -eq 1 && ( $rc -ne 0 || $ERGEBNIS != ok ) ]]; then
+		caddy_zurueck || echo "Fehler: Caddy-Rückweg gescheitert — Sicherung $CADDY_SICHERUNG und $PROTOKOLL prüfen!" >&2
+		rc=1
+	fi
 	if [[ $VERAENDERT -eq 1 ]]; then
 		if ! protokollieren; then
 			echo "Fehler: Update-Protokoll $PROTOKOLL nicht geschrieben — Lauf gilt als gescheitert." >&2
 			# Ohne Nachweiszeile kein Erfolg (Exit ≠ 0 auch nach sonst gelungenem Lauf).
 			[[ $rc -ne 0 ]] || rc=1
+			if [[ $CADDY_ZURUECK -eq 1 ]]; then
+				caddy_zurueck || echo "Fehler: Caddy-Rückweg gescheitert — Sicherung $CADDY_SICHERUNG prüfen!" >&2
+			fi
 		fi
 	fi
 	if [[ -n $STUFE ]]; then rm -rf -- "$STUFE"; fi
 	if [[ -n $ARBEIT ]]; then rm -rf -- "$ARBEIT"; fi
+	if [[ -n $CADDY_ARBEIT ]]; then rm -rf -- "$CADDY_ARBEIT"; fi
 	exit "$rc"
 }
 trap beenden EXIT
+trap 'exit 1' HUP INT TERM
 
 # Abgelehntes Release: eine Zeile `… sicherung=- artefakte=- ergebnis=abgelehnt grund=<regel>`
 # (Version und Quellcommit nur, wenn die Signatur schon geprüft war), dann Abbruch. Außer dem
@@ -209,7 +224,7 @@ HIER="$REPO/deploy/platform"
 	fehler "$REPO/web/dist ist nicht gebaut (cd web && npm ci && npm run build)."
 for f in scanview-server.service scanview-backup.service scanview-backup.timer \
 	scanview-git-export.service scanview-git-export.timer scanview-server.env.beispiel \
-	scanview-paket-freischalten sudoers.d/scanview-deploy; do
+	scanview-paket-freischalten sudoers.d/scanview-deploy scanview.caddy; do
 	[[ -f $HIER/$f ]] || fehler "$HIER/$f fehlt."
 done
 
@@ -219,7 +234,9 @@ for cmd in setfacl rsync curl sqlite3 git runuser; do
 done
 command -v uv >/dev/null ||
 	fehler "uv fehlt im PATH von root. uv bewusst installieren (gepinnte Version, Prüfsumme), dann erneut starten."
-id caddy >/dev/null 2>&1 || fehler "Nutzer caddy fehlt — Caddy muss auf diesem Host laufen (liest Pakete und web/dist)."
+CADDY_NUTZER=0
+if id caddy >/dev/null 2>&1; then CADDY_NUTZER=1; fi
+[[ ${SCANVIEW_CADDY:-1} == 0 || ${SCANVIEW_CADDY:-1} == 1 ]] || fehler "SCANVIEW_CADDY muss 0 oder 1 sein."
 # JOBLAEUFER_BEGIN
 # Jobläufer: Schalter und Vorbedingungen — nur lesen, nichts verändern. Ist der Schalter an und
 # fehlt etwas, bricht der ganze Lauf hier ab (laut, vor der Sicherung): lieber kein Update als ein
@@ -325,6 +342,8 @@ if [[ $JOBLAEUFER -eq 1 ]]; then
 		fehler "Jobläufer: SCANVIEW_IMPORT muss 0 oder 1 sein. Nichts verändert."
 	if [[ $jl_import == 1 ]]; then
 		JL_IMPORT_AN=1
+		command -v c++ >/dev/null ||
+			fehler "Import: C++-Compiler fehlt — Paket g++ (build-essential) installieren. Nichts verändert."
 		jl_quote=$(jl_wert SCANVIEW_UPLOAD_QUOTE_GB)
 		if [[ ! $jl_quote =~ ^[0-9]{1,6}$ ]] || ((10#$jl_quote < 1)); then
 			fehler "Import: SCANVIEW_UPLOAD_QUOTE_GB fehlt oder ist keine ganze Zahl ab 1 — Pflicht bei SCANVIEW_IMPORT=1, ohne Standard (Platz für Uploads, GB). Nichts verändert."
@@ -464,6 +483,133 @@ else
 	(umask 0077 && date -u +%Y-%m-%dT%H:%M:%SZ >"$MARKER")
 fi
 
+# Caddy erst nach Neustart und Gesundheit des neuen Dienstes übernehmen. Bis dahin bleibt
+# das Snippet unverändert; ab dem Einsetzen sichert der EXIT-Trap den Caddy-Rückweg.
+# Code/DB brauchen weiterhin den dokumentierten manuellen Rückweg.
+caddy_meldung() {
+	local sicher
+	# Auch CR, Unicode-Zeilentrenner und Terminal-Escapes dürfen keine neue Logzeile bilden.
+	sicher=$(printf '%s' "$*" | "$PYTHON" -I -c 'import sys; print("".join(z if z.isprintable() else "\\x%02x" % ord(z) if ord(z) < 256 else "\\u%04x" % ord(z) for z in sys.stdin.read()), end="")') || return 1
+	printf '# caddy %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$sicher" >>"$PROTOKOLL" || return 1
+	echo "   Caddy: $sicher"
+}
+
+caddy_ausfuehren() {
+	local rc=0 zeile
+	"$@" >"$CADDY_ARBEIT/ausgabe" 2>&1 || rc=$?
+	while IFS= read -r zeile || [[ -n $zeile ]]; do
+		if ! caddy_meldung "$zeile"; then
+			echo "Fehler: Caddy-Diagnose nicht ins Update-Protokoll geschrieben." >&2
+			# Beim Rückweg darf ein defektes Log den Reload der erfolgreich validierten
+			# alten Datei nicht verhindern. Der Update-Lauf endet ohnehin mit Fehler.
+			if [[ ${CADDY_RUECKWEG:-0} -eq 0 ]]; then rc=1; fi
+		fi
+	done <"$CADDY_ARBEIT/ausgabe"
+	if [[ $rc -ne 0 ]]; then cat "$CADDY_ARBEIT/ausgabe" >&2; fi
+	return "$rc"
+}
+
+caddy_validieren() {
+	caddy_ausfuehren "$PYTHON" -I -B "$SKRIPT_ORDNER/caddy_umgebung.py" "$CADDY_HAUPT"
+}
+
+# shellcheck disable=SC2329  # indirekt aus beenden (EXIT-Trap)
+caddy_zurueck() {
+	local CADDY_RUECKWEG=1
+	CADDY_ZURUECK=0
+	echo "Fehler: Update abgebrochen — alte Caddy-Datei wiederherstellen ($CADDY_SICHERUNG)." >&2
+	if [[ $CADDY_VORHANDEN -eq 1 ]]; then
+		cp --preserve=mode,ownership -- "$CADDY_SICHERUNG" "$CADDY_ARBEIT/zurueck" || return 1
+		chmod "$CADDY_MODUS" "$CADDY_ARBEIT/zurueck" || return 1
+		chown "$CADDY_EIGENTUEMER" "$CADDY_ARBEIT/zurueck" || return 1
+		mv -T -- "$CADDY_ARBEIT/zurueck" "$CADDY_DATEI" || return 1
+	else
+		rm -f -- "$CADDY_DATEI" || return 1
+	fi
+	caddy_validieren || return 1
+	caddy_ausfuehren systemctl reload caddy || return 1
+	caddy_meldung "Rückweg abgeschlossen; bisherige Caddy-Konfiguration wieder geladen." ||
+		echo "Caddy zurückgesetzt; Update-Protokoll nicht schreibbar." >&2
+}
+
+caddy_update() {
+	local grund='' rc=0 status
+	[[ $UPDATE -eq 1 ]] || grund="Ersteinrichtung: Caddy-Snippet und Import einmalig einrichten"
+	[[ ${SCANVIEW_CADDY:-1} != 0 ]] || grund="SCANVIEW_CADDY=0: Caddy wird vom Betreiber verwaltet"
+	if [[ -z $grund ]]; then
+		if [[ $(systemctl show caddy -p LoadState --value) != loaded ]] ||
+			! systemctl is-active --quiet caddy; then
+			grund="keine aktive lokale Caddy-Unit: Caddy wird vom Betreiber verwaltet"
+		fi
+	fi
+	if [[ -n $grund ]]; then
+		caddy_meldung "$grund; Vorlage: $HIER/scanview.caddy; Ziel: $CADDY_DATEI" || return 1
+		# diff Exit 1 bedeutet Unterschied, Exit 2 einen Lesefehler. Keine Datei verändern.
+		if [[ -f $CADDY_DATEI && ! -L $CADDY_DATEI ]]; then
+			diff -u -- "$CADDY_DATEI" "$HIER/scanview.caddy" || rc=$?
+			[[ $rc -le 1 ]] || return "$rc"
+		else
+			diff -u -- /dev/null "$HIER/scanview.caddy" || rc=$?
+			[[ $rc -le 1 ]] || return "$rc"
+		fi
+		return 0
+	fi
+	[[ -f $SKRIPT_ORDNER/caddy_umgebung.py ]] || fehler "caddy_umgebung.py fehlt neben einrichten.sh."
+	command -v caddy >/dev/null || fehler "Caddy-Unit aktiv, aber caddy fehlt im PATH."
+	# Hostweit, auch gegenüber Updates anderer Instanzen. Kein Symlink als Lock/Ziel.
+	[[ ! -L /run/scanview && ! -L /run/scanview/caddy.lock && ! -L /etc/caddy && ! -L $CADDY_DATEI ]] ||
+		fehler "Caddy-Ziel oder Schloss ist ein Symlink."
+	# /run ist root-eigen; /run/lock dagegen üblicherweise für alle beschreibbar (1777).
+	if [[ ! -e /run/scanview ]]; then
+		install -d -o root -g root -m 0700 /run/scanview
+	fi
+	[[ -d /run/scanview && $(stat -c '%u:%a' /run/scanview) == 0:700 ]] ||
+		fehler "Unsicheres Caddy-Schlossverzeichnis /run/scanview (root, 0700 erforderlich)."
+	# Gleichzeitiges Anlegen (zwei Instanzen nach Neustart): EEXIST hinnehmen, entscheiden lässt die Prüfung danach.
+	(umask 0077 && set -C && : >/run/scanview/caddy.lock) 2>/dev/null || true
+	[[ -f /run/scanview/caddy.lock &&
+		$(stat -c '%u:%a:%h' /run/scanview/caddy.lock) == 0:600:1 ]] || fehler "Unsicheres Caddy-Schloss."
+	exec {CADDY_LOCK}>/run/scanview/caddy.lock
+	flock -x "$CADDY_LOCK"
+	[[ ! -L $CADDY_DATEI ]] || fehler "$CADDY_DATEI ist ein Symlink."
+	CADDY_ARBEIT=$(mktemp -d /etc/caddy/.scanview-update.XXXXXXXX)
+	install -o root -g root -m 0644 "$HIER/scanview.caddy" "$CADDY_ARBEIT/neu"
+	if cmp -s -- "$CADDY_DATEI" "$CADDY_ARBEIT/neu"; then
+		if [[ ! -f $CADDY_HAUPT ]]; then
+			caddy_meldung "$CADDY_DATEI unverändert; $CADDY_HAUPT fehlt, Validierung nicht möglich; kein Reload. Bei eigener Hauptdatei SCANVIEW_CADDY=0 verwenden."
+			return
+		fi
+		caddy_validieren || fehler "Unveränderte Caddy-Konfiguration ungültig; kein Reload (Ausgabe oben)."
+		caddy_meldung "$CADDY_DATEI unverändert und validiert; kein Reload."
+		return
+	fi
+	[[ -f $CADDY_HAUPT ]] || fehler "$CADDY_HAUPT fehlt — geändertes Snippet nicht eingesetzt. Eigene Hauptdatei: SCANVIEW_CADDY=0 und Caddy selbst verwalten."
+	CADDY_VORHANDEN=0
+	CADDY_SICHERUNG=$SICHERUNG.caddy
+	[[ ! -e $CADDY_SICHERUNG && ! -L $CADDY_SICHERUNG ]] || fehler "$CADDY_SICHERUNG existiert schon."
+	if [[ -e $CADDY_DATEI ]]; then
+		[[ -f $CADDY_DATEI ]] || fehler "$CADDY_DATEI ist keine reguläre Datei."
+		CADDY_VORHANDEN=1
+		CADDY_MODUS=$(stat -c %a -- "$CADDY_DATEI")
+		CADDY_EIGENTUEMER=$(stat -c %u:%g -- "$CADDY_DATEI")
+		install -o root -g root -m 0600 "$CADDY_DATEI" "$CADDY_SICHERUNG"
+	else
+		CADDY_SICHERUNG=$SICHERUNG.caddy-fehlte
+		(umask 0077 && : >"$CADDY_SICHERUNG")
+	fi
+	caddy_meldung "Sicherung: $CADDY_SICHERUNG; neue Datei einsetzen."
+	CADDY_ZURUECK=1
+	mv -T -- "$CADDY_ARBEIT/neu" "$CADDY_DATEI"
+	caddy_validieren || fehler "Caddy-Validierung gescheitert; Rückweg folgt (Ausgabe oben)."
+	caddy_ausfuehren systemctl reload caddy || fehler "Caddy-Reload gescheitert; Rückweg folgt."
+	# Vorhandener Gesundheitsendpunkt der Instanz, mit begrenzter Wartezeit. Die externe
+	# Header-/Routenabnahme bleibt caddy-pruefen.sh (braucht Origin und Sitzung des Betreibers).
+	status=$(curl -fsS --max-time 10 -o /dev/null -w '%{http_code}' http://127.0.0.1:8803/api/gesundheit) || rc=$?
+	caddy_meldung "Backend-Probe HTTP $status (curl Exit $rc)."
+	[[ $rc -eq 0 ]] || fehler "Gesundheitsprobe nach Caddy-Reload gescheitert; Rückweg folgt."
+	caddy_meldung "$CADDY_DATEI aktualisiert, validiert, geladen; Backend gesund; Routen prüft caddy-pruefen.sh."
+}
+
 echo "== 1. Nutzer"
 id scanview >/dev/null 2>&1 || useradd --system --user-group --home /nonexistent --shell /usr/sbin/nologin scanview
 # Deploy-Gruppe: darf in den Eingang hochladen und per sudo nur das Freischalt-Skript starten.
@@ -506,10 +652,15 @@ echo "== 4. Caddy darf lesen (ACL statt Gruppe)"
 # Kein `usermod -aG scanview caddy`: neue Gruppen wirken erst nach einem Caddy-NEUSTART, der auf
 # diesem Host die übrigen Portale kurz unterbricht. ACLs wirken sofort. Nach dem Kopieren, damit
 # rsync die Maske nicht wieder verengt.
-setfacl -R -m u:caddy:rX -m d:u:caddy:rX /srv/scanview/data /opt/scanview/web
+if [[ $CADDY_NUTZER -eq 1 ]]; then
+	setfacl -R -m u:caddy:rX -m d:u:caddy:rX /srv/scanview/data /opt/scanview/web
+else
+	echo "   Kein lokaler Nutzer caddy; Leserechte für den externen Caddy selbst verwalten."
+fi
 
 echo "== 5. Python-Umgebung (Debian-Python, gesperrte Abhängigkeiten)"
-(cd /opt/scanview/server && UV_PYTHON_PREFERENCE=only-system uv sync --locked --no-dev)
+# UV_PYTHON=python3: das Debian-Python des Hosts (3.11–3.13), nicht die Entwickler-Vorgabe aus .python-version.
+(cd /opt/scanview/server && UV_PYTHON_PREFERENCE=only-system UV_PYTHON=python3 uv sync --locked --no-dev)
 chmod -R go=rX /opt/scanview/server/.venv
 
 echo "== 6. Umgebung"
@@ -701,6 +852,9 @@ if [[ $JOBLAEUFER -eq 1 ]]; then
 		# uploads/ 2750 scanview:scanview-upload: der Webdienst schreibt (Ordner 2750, Dateien
 		# 0640), der Worker liest über die Gruppe, sonst niemand. Außerhalb der Paketwurzel.
 		install -d -o scanview -g "$JL_UPLOAD_GRUPPE" -m 2750 "$JL_UPLOADS"
+		# Bei jedem Lauf, auch Updates: Gruppenrechte trotz UMask=0077, ohne chmod mit setgid
+		# im Webdienst (RestrictSUIDSGID=yes). Die ACL wird an neue Unterordner vererbt.
+		setfacl -d -m u::rwx,g::r-x,o::--- "$JL_UPLOADS"
 		# uebergabe/ 2750 scanview-import:scanview-uebergabe: Worker und Aufträge schreiben, der
 		# Übergabe-Nutzer liest über die Gruppe (setgid vererbt sie an alles darin).
 		install -d -o "$JL_NUTZER" -g "$JL_UEBERGABE_NUTZER" -m 2750 "$JL_UEBERGABE"
@@ -876,12 +1030,14 @@ except (ValueError, AttributeError):
 
 echo "== 9. Gesundheit"
 for _ in $(seq 1 20); do
-	if curl -fsS http://127.0.0.1:8803/api/gesundheit; then
+	if curl -fsS --max-time 10 -o /dev/null http://127.0.0.1:8803/api/gesundheit; then
 		echo
 		barrierefreiheit_pruefen
 		# JOBLAEUFER_BEGIN
 		if [[ $JOBLAEUFER -eq 1 ]]; then joblaeufer_aktiv; fi
 		# JOBLAEUFER_END
+		echo "== 10. Caddy aktualisieren"
+		caddy_update
 		ERGEBNIS=ok
 		rm -f -- "$MARKER"
 		echo "Fertig ($VERSION). Protokoll: $PROTOKOLL. Nächste Schritte: docs/public/betrieb.md (Caddy, Pakete bereitstellen, Konten)."

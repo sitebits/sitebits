@@ -57,3 +57,15 @@ Punktwolke klicken kannst du nicht; Messungen legst du mit bekannten Koordinaten
 Im datensparsamen Modus erscheinen Namen anderer Konten als Pseudonym und Freitexte als
 Platzhalter „Freitext ausgeblendet (datensparsamer Modus)“. Schreibe den Platzhalter nie als
 Inhalt zurück; lass ein Feld weg, das unverändert bleiben soll. Panoramen und Fotos mit Personen gibt nur ein Mensch frei.
+
+
+## Stabilität ab 0.14.0
+
+API-Operationen und MCP-Werkzeuge nennen `x-stabilitaet`: `stabil` oder `experimentell`.
+Experimentelle Werkzeuge beginnen in der Beschreibung mit „Experimentell:“; Namen bleiben gleich.
+Stabiles ändert sich innerhalb `/api/v1` nur additiv. Abkündigungen stehen mindestens eine Minor-Version
+vor der nächsten Major-Entfernung in OpenAPI (`deprecated: true`) und im Changelog unter „Abgekündigt“.
+Messart und Exportformat sind erweiterbar (`x-erweiterbar: true`): unbekannte Werte erhalten und als
+unbekannt melden, nicht als eine bekannte Art auslegen. VR-Erfassung und 2D-Zusatzfelder bleiben
+experimentell. Vertrag im Repository: `docs/entscheidungen/0020-api-1-0-stabilitaet.md`
+(ADR 0020) und `docs/public/paketformat.md` (Paketformat).

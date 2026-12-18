@@ -1,3 +1,6 @@
+import { istKoordinate } from './koordinaten';
+import { parseErfassung } from './erfassung';
+import type { Erfassung } from './erfassung';
 import { parsePointSource } from './pointSources';
 import type { PointSource } from './pointSources';
 // POIs: Titel, Kategorie, Notiz, Weltposition (Float64) — reine Logik (Vitest).
@@ -40,6 +43,7 @@ export const POI_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 import { exportGueltig } from './vorschlagApi';
 import type { VorschlagAnzeige } from './vorschlagApi';
 export interface Poi {
+  erfassung?: Erfassung;
   vorschlag?: VorschlagAnzeige;
   positionSource?: PointSource|null;
   id: string;
@@ -53,7 +57,7 @@ export interface Poi {
   source: 'package' | 'browser';
 }
 
-export type PoiDraft = Pick<Poi, 'title' | 'category' | 'note' | 'position' | 'station' | 'positionSource'>;
+export type PoiDraft = Pick<Poi, 'title' | 'category' | 'note' | 'position' | 'station' | 'positionSource' | 'erfassung'>;
 
 export interface PoiFile {
   schemaVersion: 1;
@@ -78,8 +82,8 @@ function checkText(value: unknown, key: keyof typeof LABEL, where: string, requi
 }
 
 function checkPosition(value: unknown, where: string): Vec3 {
-  if (!Array.isArray(value) || value.length !== 3 || !value.every((n) => typeof n === 'number' && Number.isFinite(n)))
-    throw new PoiError(`${where}: position braucht drei endliche Zahlen (Welt, m).`);
+  if (!Array.isArray(value) || value.length !== 3 || !value.every(istKoordinate))
+    throw new PoiError(`${where}: position braucht drei endliche Zahlen mit Betrag ≤ 100.000.000 (Welt, m).`);
   return [value[0] as number, value[1] as number, value[2] as number];
 }
 
@@ -114,12 +118,14 @@ export function parsePoiFile(json: unknown, projectId: string, source: Poi['sour
       position: checkPosition(p.position, where),
       station: checkStation(p.station, where),
       ...(p.positionSource !== undefined ? {positionSource:parsePointSource(p.positionSource)} : {}),
+      ...(p.erfassung !== undefined ? {erfassung: parseErfassung(p.erfassung, 1)} : {}),
       source,
     };
   });
 }
 
 const sameContent = (a: Poi, b: Poi): boolean =>
+  JSON.stringify(a.erfassung) === JSON.stringify(b.erfassung) &&
   a.title === b.title &&
   a.category === b.category &&
   a.note === b.note &&
@@ -179,6 +185,7 @@ export class PoiStore {
       position: checkPosition(d.position, where),
       station: checkStation(d.station, where),
       ...(d.positionSource !== undefined ? {positionSource:parsePointSource(d.positionSource)} : {}),
+      ...(d.erfassung !== undefined ? {erfassung: parseErfassung(d.erfassung, 1)} : {}),
       source: 'browser',
     };
     this.own.push(p);

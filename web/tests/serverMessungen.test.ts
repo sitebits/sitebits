@@ -148,3 +148,49 @@ describe('MessungSync', () => {
     expect(gleicheGeometrie(m, { kind: 'height', points: [[0, 0, 0], [1, 0, 0]] })).toBe(false);
   });
 });
+
+it('VR-Beleg geht im POST mit, bleibt beim Laden/Zuordnen und Konflikt erhalten', async () => {
+  const t = aufbau(); await t.sync.laden();
+  const erfassung = { art: 'vr' as const, massstab: 100 as const, zeigeunsicherheitM: [0.002, 0.003] };
+  const source = { source: 'mesh' as const, layerId: 'modell' };
+  const m = t.store.addGeometry('distance', [[0, 0, 0], [3, 4, 0]], [source, source], erfassung);
+  t.sync.geaendert(); await t.sync.flush();
+  expect(t.koerper).toHaveLength(1);
+  expect(t.koerper[0]).toMatchObject({ daten: { erfassung } });
+  const store = new MeasureStore(); store.add([0, 0, 0], [3, 4, 0]);
+  const neu = new MessungSync({ store, projectId: 'p1', schreibbar: true, melde: () => undefined, fetchFn: t.f.fetchFn });
+  await neu.laden(); expect(store.list()[0]?.erfassung).toEqual(erfassung);
+  const andererStore = new MeasureStore();
+  const anderer = new MessungSync({ store: andererStore, projectId: 'p1', schreibbar: true, melde: () => undefined, fetchFn: t.f.fetchFn });
+  await anderer.laden(); expect(andererStore.list()[0]?.erfassung).toEqual(erfassung);
+  // Desktopkorrektur sendet die Punkte ohne alten Beleg; der Server prüft das Verwerfen separat.
+  let patch: unknown; t.f.ablehnen = (methode, _id, daten) => { if (methode === 'PATCH') patch = daten; return null; };
+  t.store.moveVertex(m.id, 0, [0, 0, 1]); t.sync.geaendert(); await t.sync.flush();
+  expect(patch).toMatchObject({ points: [[0, 0, 1], [3, 4, 0]] });
+  expect(patch).not.toHaveProperty('erfassung');
+  const e = t.f.eintraege('messungen')[0]!;
+  t.f.aendereDirekt('messungen', e.id, { kind: 'distance', points: [[0, 0, 0], [1, 0, 0]], pointSources: [source, source], erfassung });
+  t.store.moveVertex(m.id, 0, [0, 0, 2]); t.sync.geaendert(); await t.sync.flush();
+  expect(t.store.list()[0]?.erfassung).toEqual(erfassung);
+  expect(t.meldungen).toContain(ABGLEICH_TEXT.konflikt);
+});
+
+
+it('ordnet einen lokalen VR-Beleg keiner gleich langen Desktopmessung zu', () => {
+  const store = new MeasureStore();
+  const m = store.addGeometry('distance', [[0, 0, 0], [1, 0, 0]], undefined,
+    { art: 'vr', massstab: 1, zeigeunsicherheitM: [0.002, 0.003] });
+  expect(gleicheGeometrie(m, { kind: 'distance', points: [[0, 0, 0], [1, 0, 0]] })).toBe(false);
+});
+
+it('PATCH mit VR-Beleg versendet immer die zugehörigen Punkte einschließlich Undo', async () => {
+  const t = aufbau(); await t.sync.laden();
+  const erfassung = { art: 'vr' as const, massstab: 1 as const, zeigeunsicherheitM: [0.002, 0.003] };
+  const m = t.store.addGeometry('distance', [[0, 0, 0], [3, 4, 0]], undefined, erfassung);
+  t.sync.geaendert(); await t.sync.flush();
+  t.store.moveVertex(m.id, 0, [0, 0, 1]); t.sync.geaendert(); await t.sync.flush();
+  let patch: unknown;
+  t.f.ablehnen = (methode, _id, daten) => { if (methode === 'PATCH') patch = daten; return null; };
+  t.store.undo(); t.sync.geaendert(); await t.sync.flush();
+  expect(patch).toMatchObject({ points: m.points, erfassung });
+});

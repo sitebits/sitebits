@@ -44,6 +44,8 @@ interface PadAblesbar extends PadRoh {
 }
 
 export interface PadSteuerung {
+  /** Eingaben während einer fremden Kamerasteuerung (XR) aussetzen. */
+  pausiere(an: boolean): void;
   /** Eingabequelle für die Bildschleife des Begehens. */
   quelle(dt: number): EingabeQuelle | null;
   /** Kurz vibrieren (Setzen, Bestätigen), wenn eingeschaltet und vom Browser angeboten. */
@@ -633,10 +635,12 @@ export function attachPadSteuerung(o: {
   };
 
   // --- Bildschleife außerhalb des Begehens ------------------------------------------------------------------------
+  let pausiert = false;
   const bild = (jetzt: number): void => {
     raf = null;
     const dt = Math.min(0.1, Math.max(0, (jetzt - zuletzt) / 1000));
     zuletzt = jetzt;
+    if (pausiert) { raf = requestAnimationFrame(bild); return; }
     // Im Begehen liest dessen Bildschleife (quelle); hier nur warten.
     if (!walk.aktiv) {
       const lage = abtasten();
@@ -700,6 +704,7 @@ export function attachPadSteuerung(o: {
 
   // --- Begehen ----------------------------------------------------------------------------------------------------
   const quelle = (dt: number): EingabeQuelle | null => {
+    if (pausiert) return null;
     const lage = abtasten();
     // Kein Controller, oder eine Flanke hat das Begehen eben beendet: nichts bewegen.
     if (!lage || !walk.aktiv) return null;
@@ -728,6 +733,7 @@ export function attachPadSteuerung(o: {
   };
 
   return {
+    pausiere(an) { pausiert = an; loslassen(); zuletzt = performance.now(); },
     quelle,
     vibriere,
     typ: () => padTyp,

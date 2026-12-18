@@ -1,3 +1,5 @@
+import { MESSART_LISTE } from './messarten';
+import type { MeasureKind } from './messarten';
 // Ansichtsprofile (P08-S6, ADR 0016 Nachtrag): legen fest, welche Oberfläche der Viewer zeigt.
 //  - „ansehen“: 3D im Vollbild, schmale Leiste (Name, Grau, eine Strecke messen, Einstellungen), kein Editor, keine
 //    Panels. Standard für Nur-Lese-Links; `?zeigen=1` (Messe-Links, QR-Codes) ist ein Alias dafür.
@@ -33,10 +35,10 @@ export function wirksamesProfil(search: string, gastProfil?: Profil): Profil {
 export const schlank = (p: Profil): boolean => p !== 'arbeiten';
 
 /** Messwerkzeuge je Profil (Werkzeug der Leiste). „ansehen“: nur eine Strecke. */
-export const MESSWERKZEUGE: Record<Profil, readonly ('distance' | 'polyline' | 'area' | 'height')[]> = {
+export const MESSWERKZEUGE: Record<Profil, readonly MeasureKind[]> = {
   ansehen: ['distance'],
-  messen: ['distance', 'polyline', 'area', 'height'],
-  arbeiten: ['distance', 'polyline', 'area', 'height'],
+  messen: MESSART_LISTE,
+  arbeiten: MESSART_LISTE,
 };
 
 // Positivliste der Kürzel in den schlanken Profilen: Navigieren, Messen im erlaubten Umfang, Hilfe. Alles andere

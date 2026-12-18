@@ -135,6 +135,10 @@ export function attachLayersPanel(root: HTMLElement, reg: LayerRegistry, vorschl
     for (const e of reg.entries()) {
       const row = rows.get(e.id);
       if (!row) continue;
+      row.li.setAttribute('aria-disabled', String(!e.supported));
+      for (const eingabe of row.li.querySelectorAll('input, select, button')) {
+        (eingabe as HTMLInputElement | HTMLSelectElement | HTMLButtonElement).disabled = !e.supported;
+      }
       if (row.checkbox.checked !== e.visible) row.checkbox.checked = e.visible;
       if (row.shade) row.shade.checked = e.shading ?? false;
       if (row.flaeche && row.flaeche.value !== (e.flaeche ?? 'textur')) row.flaeche.value = e.flaeche ?? 'textur';

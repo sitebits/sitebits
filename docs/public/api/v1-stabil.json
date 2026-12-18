@@ -1,0 +1,3940 @@
+{
+  "components": {
+    "schemas": {
+      "AenderungIn": {
+        "properties": {
+          "daten": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "version": {
+            "maximum": 9.223372036854776e+18,
+            "minimum": 1.0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "daten",
+          "version"
+        ],
+        "type": "object"
+      },
+      "AnmeldenIn": {
+        "properties": {
+          "email": {
+            "maxLength": 320,
+            "type": "string"
+          },
+          "passwort": {
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "passwort"
+        ],
+        "type": "object"
+      },
+      "EinladungPasskeyIn": {
+        "properties": {
+          "challengeId": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "credential": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "geraet": {
+            "default": "",
+            "maxLength": 80,
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 100,
+            "minLength": 10,
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "challengeId",
+          "credential"
+        ],
+        "type": "object"
+      },
+      "Einstellungen": {
+        "additionalProperties": false,
+        "properties": {
+          "ansichtsprofil": {
+            "enum": [
+              "ansehen",
+              "messen",
+              "arbeiten"
+            ],
+            "type": "string"
+          },
+          "befundFaeden": {
+            "type": "boolean"
+          },
+          "benachrichtigung": {
+            "type": "boolean"
+          },
+          "exportBearbeiter": {
+            "type": "boolean"
+          },
+          "nurLeseLinks": {
+            "type": "boolean"
+          },
+          "panoramenNurFreigegeben": {
+            "type": "boolean"
+          },
+          "rueckmeldungen": {
+            "type": "boolean"
+          },
+          "vorlage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "vorlage",
+          "rueckmeldungen",
+          "exportBearbeiter",
+          "befundFaeden",
+          "nurLeseLinks",
+          "panoramenNurFreigegeben",
+          "benachrichtigung",
+          "ansichtsprofil"
+        ],
+        "type": "object"
+      },
+      "FadenIn": {
+        "additionalProperties": false,
+        "properties": {
+          "aus": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "aus"
+        ],
+        "type": "object"
+      },
+      "Fehler": {
+        "additionalProperties": false,
+        "properties": {
+          "aktuell": {},
+          "code": {
+            "enum": [
+              "anfrage_ungueltig",
+              "anmeldung_fehlgeschlagen",
+              "befund_ist_vorschlag",
+              "bereich_ungueltig",
+              "csrf_fehlt",
+              "eingabe_ungueltig",
+              "fehler",
+              "gesperrt",
+              "id_vergeben",
+              "keine_berechtigung",
+              "konflikt",
+              "link_ungueltig",
+              "mensch_prueft",
+              "methode_nicht_erlaubt",
+              "neu_anmelden",
+              "nicht_angemeldet",
+              "nicht_bereit",
+              "nicht_gefunden",
+              "nicht_verfuegbar",
+              "nur_im_browser",
+              "nur_lesen",
+              "nur_vorschlag",
+              "passwort_falsch",
+              "passwort_noetig",
+              "schon_entschieden",
+              "serverfehler",
+              "statuswechsel_unmoeglich",
+              "typ_nicht_erlaubt",
+              "ueberlastet",
+              "version_fehlt",
+              "vorschlag_offen",
+              "zu_gross",
+              "zu_viele_anfragen",
+              "zu_viele_auftraege",
+              "zustand"
+            ],
+            "type": "string"
+          },
+          "dienst": {
+            "type": "string"
+          },
+          "fehler": {
+            "type": "string"
+          },
+          "hinweis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "dienst",
+          "fehler",
+          "code"
+        ],
+        "type": "object"
+      },
+      "FlaecheDaten": {
+        "additionalProperties": true,
+        "properties": {
+          "areaM2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "const": "area",
+            "enum": [
+              "area"
+            ],
+            "type": "string",
+            "x-erweiterbar": true
+          },
+          "planarityM": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pointSources": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Punktquelle"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "points": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "points",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "Genauigkeit": {
+        "additionalProperties": false,
+        "properties": {
+          "art": {
+            "type": "string"
+          },
+          "ebene": {
+            "type": "string"
+          },
+          "nachweis": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "titel": {
+            "type": "string"
+          },
+          "zeilen": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "ebene",
+          "titel",
+          "art",
+          "zeilen",
+          "nachweis"
+        ],
+        "type": "object"
+      },
+      "GeojsonFeature": {
+        "additionalProperties": false,
+        "properties": {
+          "geometry": {
+            "$ref": "#/components/schemas/GeojsonGeometrie"
+          },
+          "id": {
+            "type": "string"
+          },
+          "properties": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "type": {
+            "const": "Feature",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id",
+          "geometry",
+          "properties"
+        ],
+        "type": "object"
+      },
+      "GeojsonGeometrie": {
+        "additionalProperties": false,
+        "properties": {
+          "coordinates": {
+            "items": {},
+            "type": "array"
+          },
+          "type": {
+            "enum": [
+              "Point",
+              "LineString",
+              "Polygon"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "coordinates"
+        ],
+        "type": "object"
+      },
+      "GeojsonSammlung": {
+        "additionalProperties": false,
+        "properties": {
+          "crs": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "features": {
+            "items": {
+              "$ref": "#/components/schemas/GeojsonFeature"
+            },
+            "type": "array"
+          },
+          "properties": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "type": {
+            "const": "FeatureCollection",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "features",
+          "properties"
+        ],
+        "type": "object"
+      },
+      "HoeheDaten": {
+        "additionalProperties": true,
+        "properties": {
+          "kind": {
+            "const": "height",
+            "enum": [
+              "height"
+            ],
+            "type": "string",
+            "x-erweiterbar": true
+          },
+          "pointSources": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Punktquelle"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "points": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "points",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "Kategorie": {
+        "additionalProperties": false,
+        "properties": {
+          "aktiv": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "aktiv"
+        ],
+        "type": "object"
+      },
+      "Messung": {
+        "additionalProperties": false,
+        "properties": {
+          "daten": {
+            "discriminator": {
+              "mapping": {
+                "angle": "#/components/schemas/WinkelDaten",
+                "area": "#/components/schemas/FlaecheDaten",
+                "distance": "#/components/schemas/StreckeDaten",
+                "height": "#/components/schemas/HoeheDaten",
+                "polyline": "#/components/schemas/PolylinieDaten"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StreckeDaten"
+              },
+              {
+                "$ref": "#/components/schemas/PolylinieDaten"
+              },
+              {
+                "$ref": "#/components/schemas/FlaecheDaten"
+              },
+              {
+                "$ref": "#/components/schemas/HoeheDaten"
+              },
+              {
+                "$ref": "#/components/schemas/WinkelDaten"
+              }
+            ],
+            "x-erweiterbar": true
+          },
+          "erstelltAm": {
+            "type": "integer"
+          },
+          "erstelltVon": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "erstelltVonName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "geaendertAm": {
+            "type": "integer"
+          },
+          "geaendertVon": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "geaendertVonName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "grundlage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "enum": [
+              "gemessen",
+              "ungeprueft",
+              "angegeben",
+              "unbekannt"
+            ]
+          },
+          "herkunft": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "loeschenVorgeschlagen": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "paketRevision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pruefstand": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "paketRevision",
+          "erstelltVon",
+          "erstelltAm",
+          "geaendertVon",
+          "geaendertVonName",
+          "geaendertAm",
+          "erstelltVonName",
+          "herkunft",
+          "pruefstand",
+          "loeschenVorgeschlagen",
+          "daten"
+        ],
+        "type": "object"
+      },
+      "MessungListe": {
+        "additionalProperties": false,
+        "properties": {
+          "messungen": {
+            "items": {
+              "$ref": "#/components/schemas/Messung"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "messungen"
+        ],
+        "type": "object"
+      },
+      "MetaIn": {
+        "properties": {
+          "beschreibung": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "titel": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "maximum": 9.223372036854776e+18,
+            "minimum": 0.0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "type": "object"
+      },
+      "NeuIn": {
+        "properties": {
+          "daten": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "daten"
+        ],
+        "type": "object"
+      },
+      "PasskeyAbschlussIn": {
+        "properties": {
+          "challengeId": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "credential": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "geraet": {
+            "default": "",
+            "maxLength": 80,
+            "type": "string"
+          }
+        },
+        "required": [
+          "challengeId",
+          "credential"
+        ],
+        "type": "object"
+      },
+      "PasskeyAnmeldenIn": {
+        "properties": {
+          "challengeId": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "credential": {
+            "additionalProperties": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "challengeId",
+          "credential"
+        ],
+        "type": "object"
+      },
+      "PasswortEinladungIn": {
+        "properties": {
+          "passwort": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 100,
+            "minLength": 10,
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "passwort"
+        ],
+        "type": "object"
+      },
+      "Poi": {
+        "additionalProperties": false,
+        "properties": {
+          "daten": {
+            "$ref": "#/components/schemas/PoiDaten"
+          },
+          "erstelltAm": {
+            "type": "integer"
+          },
+          "erstelltVon": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "erstelltVonName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "geaendertAm": {
+            "type": "integer"
+          },
+          "geaendertVon": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "geaendertVonName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "grundlage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "enum": [
+              "gemessen",
+              "ungeprueft",
+              "angegeben",
+              "unbekannt"
+            ]
+          },
+          "herkunft": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "loeschenVorgeschlagen": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "paketRevision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pruefstand": {
+            "type": "string"
+          },
+          "stand": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Stand"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "paketRevision",
+          "erstelltVon",
+          "erstelltAm",
+          "geaendertVon",
+          "geaendertVonName",
+          "geaendertAm",
+          "erstelltVonName",
+          "herkunft",
+          "pruefstand",
+          "loeschenVorgeschlagen",
+          "daten"
+        ],
+        "type": "object"
+      },
+      "PoiDaten": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "position": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "positionSource": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Punktquelle"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "station": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "category",
+          "note",
+          "position",
+          "station"
+        ],
+        "type": "object"
+      },
+      "PoiListe": {
+        "additionalProperties": false,
+        "properties": {
+          "pois": {
+            "items": {
+              "$ref": "#/components/schemas/Poi"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "pois"
+        ],
+        "type": "object"
+      },
+      "PolylinieDaten": {
+        "additionalProperties": true,
+        "properties": {
+          "kind": {
+            "const": "polyline",
+            "enum": [
+              "polyline"
+            ],
+            "type": "string",
+            "x-erweiterbar": true
+          },
+          "pointSources": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Punktquelle"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "points": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "points",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "Projekt": {
+        "additionalProperties": false,
+        "properties": {
+          "ausdehnung": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "befund_faeden": {
+            "type": "boolean"
+          },
+          "beschreibung": {
+            "type": "string"
+          },
+          "crs": {
+            "type": "string"
+          },
+          "draufsicht": {
+            "type": "boolean"
+          },
+          "einheit": {
+            "type": "string"
+          },
+          "einstellungen": {
+            "$ref": "#/components/schemas/Einstellungen"
+          },
+          "genauigkeit": {
+            "items": {
+              "$ref": "#/components/schemas/Genauigkeit"
+            },
+            "type": "array"
+          },
+          "groesseBytes": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kategorien": {
+            "items": {
+              "$ref": "#/components/schemas/Kategorie"
+            },
+            "type": "array"
+          },
+          "panoramen_sichtbar": {
+            "type": "boolean"
+          },
+          "punkte": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rolle": {
+            "type": "string"
+          },
+          "scandatum": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "standpunkte": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "titel": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "vorschau": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "titel",
+          "beschreibung",
+          "punkte",
+          "standpunkte",
+          "ausdehnung",
+          "crs",
+          "scandatum",
+          "groesseBytes",
+          "einheit",
+          "draufsicht",
+          "vorschau",
+          "rolle",
+          "genauigkeit",
+          "version",
+          "einstellungen",
+          "befund_faeden",
+          "kategorien",
+          "panoramen_sichtbar"
+        ],
+        "type": "object"
+      },
+      "ProjektBasis": {
+        "additionalProperties": false,
+        "properties": {
+          "ausdehnung": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "befund_faeden": {
+            "type": "boolean"
+          },
+          "beschreibung": {
+            "type": "string"
+          },
+          "crs": {
+            "type": "string"
+          },
+          "draufsicht": {
+            "type": "boolean"
+          },
+          "einheit": {
+            "type": "string"
+          },
+          "einstellungen": {
+            "$ref": "#/components/schemas/Einstellungen"
+          },
+          "genauigkeit": {
+            "items": {
+              "$ref": "#/components/schemas/Genauigkeit"
+            },
+            "type": "array"
+          },
+          "groesseBytes": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "punkte": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rolle": {
+            "type": "string"
+          },
+          "scandatum": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "standpunkte": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "titel": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "vorschau": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "titel",
+          "beschreibung",
+          "punkte",
+          "standpunkte",
+          "ausdehnung",
+          "crs",
+          "scandatum",
+          "groesseBytes",
+          "einheit",
+          "draufsicht",
+          "vorschau",
+          "rolle",
+          "genauigkeit",
+          "version",
+          "einstellungen",
+          "befund_faeden"
+        ],
+        "type": "object"
+      },
+      "Projektkarte": {
+        "additionalProperties": false,
+        "properties": {
+          "ausdehnung": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "befund_faeden": {
+            "type": "boolean"
+          },
+          "beschreibung": {
+            "type": "string"
+          },
+          "crs": {
+            "type": "string"
+          },
+          "draufsicht": {
+            "type": "boolean"
+          },
+          "einheit": {
+            "type": "string"
+          },
+          "einstellungen": {
+            "$ref": "#/components/schemas/Einstellungen"
+          },
+          "genauigkeit": {
+            "items": {
+              "$ref": "#/components/schemas/Genauigkeit"
+            },
+            "type": "array"
+          },
+          "groesseBytes": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "punkte": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rolle": {
+            "type": "string"
+          },
+          "scandatum": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "standpunkte": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "titel": {
+            "type": "string"
+          },
+          "ueberfaellig_meine": {
+            "type": "integer"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "vorschau": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "titel",
+          "beschreibung",
+          "punkte",
+          "standpunkte",
+          "ausdehnung",
+          "crs",
+          "scandatum",
+          "groesseBytes",
+          "einheit",
+          "draufsicht",
+          "vorschau",
+          "rolle",
+          "genauigkeit",
+          "version",
+          "einstellungen",
+          "befund_faeden",
+          "ueberfaellig_meine"
+        ],
+        "type": "object"
+      },
+      "Projektliste": {
+        "additionalProperties": false,
+        "properties": {
+          "projekte": {
+            "items": {
+              "$ref": "#/components/schemas/Projektkarte"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "projekte"
+        ],
+        "type": "object"
+      },
+      "PruefIn": {
+        "properties": {
+          "version": {
+            "maximum": 9.223372036854776e+18,
+            "minimum": 1.0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "type": "object"
+      },
+      "Punktquelle": {
+        "additionalProperties": false,
+        "properties": {
+          "layerId": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "layerId"
+        ],
+        "type": "object"
+      },
+      "Sitzung": {
+        "additionalProperties": false,
+        "properties": {
+          "dienst": {
+            "type": "string"
+          },
+          "import": {
+            "type": "boolean"
+          },
+          "nutzer": {
+            "$ref": "#/components/schemas/SitzungNutzer"
+          },
+          "quelltext_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "dienst",
+          "nutzer",
+          "import",
+          "quelltext_url"
+        ],
+        "type": "object"
+      },
+      "SitzungNutzer": {
+        "additionalProperties": false,
+        "properties": {
+          "admin": {
+            "type": "boolean"
+          },
+          "email": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email",
+          "admin"
+        ],
+        "type": "object"
+      },
+      "Stand": {
+        "additionalProperties": false,
+        "properties": {
+          "frist": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "zustaendig": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Zustaendig"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "zustaendig",
+          "frist",
+          "version"
+        ],
+        "type": "object"
+      },
+      "StreckeDaten": {
+        "additionalProperties": true,
+        "properties": {
+          "kind": {
+            "const": "distance",
+            "enum": [
+              "distance"
+            ],
+            "type": "string",
+            "x-erweiterbar": true
+          },
+          "pointSources": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Punktquelle"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "points": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "points",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "Version": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "type": "object"
+      },
+      "WinkelDaten": {
+        "additionalProperties": true,
+        "properties": {
+          "kind": {
+            "const": "angle",
+            "enum": [
+              "angle"
+            ],
+            "type": "string",
+            "x-erweiterbar": true
+          },
+          "pointSources": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Punktquelle"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "points": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "points",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "Zustaendig": {
+        "additionalProperties": false,
+        "properties": {
+          "gewerk_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nutzer_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "gewerk_id",
+          "nutzer_id"
+        ],
+        "type": "object"
+      },
+      "scanview_server__routen_auth__TokenIn": {
+        "properties": {
+          "token": {
+            "maxLength": 100,
+            "minLength": 10,
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "type": "object"
+      },
+      "scanview_server__routen_konto__TokenIn": {
+        "properties": {
+          "agent": {
+            "default": false,
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "tage": {
+            "default": 90,
+            "type": "integer"
+          },
+          "umfang": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "umfang"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {}
+  },
+  "paths": {
+    "/api/v1/konto/tokens": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/scanview_server__routen_konto__TokenIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/konto/tokens/{tid}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tid",
+            "required": true,
+            "schema": {
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/projekte": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Projektliste"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/projekte/{pid}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Projekt"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      },
+      "patch": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MetaIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjektBasis"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/projekte/{pid}/befunde": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "zustaendig",
+            "required": false,
+            "schema": {
+              "default": "alle",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "frist",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "kategorie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/projekte/{pid}/beteiligte": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/projekte/{pid}/export.csv": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-exportformat": {
+          "enum": [
+            "csv",
+            "json",
+            "geojson",
+            "xlsx"
+          ],
+          "type": "string",
+          "x-erweiterbar": true
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/projekte/{pid}/export.geojson": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/geo+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeojsonSammlung"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-exportformat": {
+          "enum": [
+            "csv",
+            "json",
+            "geojson",
+            "xlsx"
+          ],
+          "type": "string",
+          "x-erweiterbar": true
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/projekte/{pid}/export.json": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-exportformat": {
+          "enum": [
+            "csv",
+            "json",
+            "geojson",
+            "xlsx"
+          ],
+          "type": "string",
+          "x-erweiterbar": true
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/projekte/{pid}/freigaben": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pruefen",
+            "required": false,
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/projekte/{pid}/gewerke": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/projekte/{pid}/maengelliste": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/projekte/{pid}/maengelliste.xlsx": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-exportformat": {
+          "enum": [
+            "csv",
+            "json",
+            "geojson",
+            "xlsx"
+          ],
+          "type": "string",
+          "x-erweiterbar": true
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/projekte/{pid}/messungen": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "vorschlaege",
+            "required": false,
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessungListe"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NeuIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messung"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/projekte/{pid}/messungen/{eid}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messung"
+                }
+              }
+            }
+          },
+          "204": {},
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      },
+      "patch": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AenderungIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messung"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/projekte/{pid}/messungen/{eid}/annehmen": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PruefIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messung"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/projekte/{pid}/messungen/{eid}/verwerfen": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PruefIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messung"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/projekte/{pid}/paket": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/projekte/{pid}/pois": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "vorschlaege",
+            "required": false,
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PoiListe"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NeuIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Poi"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/projekte/{pid}/pois/{eid}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Poi"
+                }
+              }
+            }
+          },
+          "204": {},
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      },
+      "patch": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AenderungIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Poi"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/projekte/{pid}/pois/{eid}/annehmen": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PruefIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Poi"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/projekte/{pid}/pois/{eid}/faden": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "art": {
+                    "maxLength": 20,
+                    "type": "string"
+                  },
+                  "intern": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "text": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "version": {
+                    "anyOf": [
+                      {
+                        "maximum": 9223372036854775807,
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "wert": {}
+                },
+                "required": [
+                  "art"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/projekte/{pid}/pois/{eid}/faden/anhaenge/{aid}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "aid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {},
+              "image/jpeg": {}
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/projekte/{pid}/pois/{eid}/faden/anhaenge/{aid}/stand": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "aid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/projekte/{pid}/pois/{eid}/faden/benachrichtigung": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FadenIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/projekte/{pid}/pois/{eid}/faden/{schluessel}/annehmen": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "schluessel",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "version": {
+                    "maximum": 9223372036854775807,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/projekte/{pid}/pois/{eid}/faden/{schluessel}/verwerfen": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "schluessel",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "text": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/projekte/{pid}/pois/{eid}/faden/{schluessel}/zurueckziehen": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "schluessel",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/projekte/{pid}/pois/{eid}/verwerfen": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PruefIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Poi"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/projekte/{pid}/protokoll": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "vor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 9223372036854775807,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/projekte/{pid}/protokoll.jsonl": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/x-ndjson": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/projekte/{pid}/zu-pruefen": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/protokoll": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "vor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 9223372036854775807,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "projekt",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/protokoll.jsonl": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "projekt",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/x-ndjson": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/sitzung": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sitzung"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/api/v1/version": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Version"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/auth/abmelden": {
+      "post": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/auth/einladung/passkey/abschluss": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EinladungPasskeyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/auth/einladung/passkey/optionen": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/scanview_server__routen_auth__TokenIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/auth/einladung/passwort": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswortEinladungIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/auth/einladung/pruefen": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/scanview_server__routen_auth__TokenIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/auth/passkey/anmelden": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyAnmeldenIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/auth/passkey/hinzufuegen/abschluss": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyAbschlussIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/auth/passkey/hinzufuegen/optionen": {
+      "post": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/auth/passkey/optionen": {
+      "post": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    },
+    "/auth/passwort/anmelden": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnmeldenIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fehler"
+                }
+              }
+            }
+          }
+        },
+        "x-stabilitaet": "stabil"
+      }
+    }
+  },
+  "security": []
+}

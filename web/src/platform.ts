@@ -159,7 +159,7 @@ export function zeigeZurueck(parent: HTMLElement): void {
 }
 
 // --- Debug-Overlay --------------------------------------------------------------------------
-// window.__scanview wird erst ganz am Ende von main.ts::start() gesetzt (nach jedem await) — die
+// window.__scanview enthält zuerst ersterEindruck, dann viewer und zuletzt die Werkzeuge — die
 // Werte-Quelle liest es deshalb bei jedem Tick frisch und liefert bis dahin Nullwerte, statt beim
 // Anhängen des Overlays (das schon vor der Punktwolke passiert) einmalig danach zu greifen.
 

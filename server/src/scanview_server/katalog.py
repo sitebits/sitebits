@@ -49,6 +49,8 @@ class Karte:
     # das Viewer-Menü (ansichten2d.link_zeigen: Hinweis in project.json und gültiger Deskriptor mit
     # mindestens einem Blatt). Den Inhalt liest paket.ansichten2d.
     ansichten2d: bool = False
+    crs_wkt: str | None = None
+    hoehensystem: str | None = None
 
 
 class PaketFehler(Exception):
@@ -121,6 +123,8 @@ def _karte(d: Path) -> Karte:
         standpunkte=standpunkte,
         ausdehnung=ausdehnung,
         crs=crs,
+        crs_wkt=wkt if isinstance(wkt, str) else None,
+        hoehensystem=((m.get("frame") or {}).get("crs") or {}).get("verticalDatum"),
         einheit=koordinaten.einheit((m.get("frame") or {}).get("crs")),
         scandatum=scandatum,
         groesse_bytes=_groesse_ohne_links(d),

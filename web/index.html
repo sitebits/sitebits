@@ -7,18 +7,25 @@
 <link rel="icon" href="/icons/scanview.svg" type="image/svg+xml" vite-ignore><link rel="apple-touch-icon" href="/icons/scanview-180.png" vite-ignore>
 <style>html,body,#view{margin:0;height:100%;background:#111;color:#eee;font:14px system-ui}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+#view{position:relative;isolation:isolate}
 #msg{position:absolute;box-sizing:border-box;top:calc(env(safe-area-inset-top,0px) + 8px);left:calc(env(safe-area-inset-left,0px) + 8px);padding:6px 10px;background:#0009;border-radius:4px}
 #msg:empty{display:none}
+.sv-sofortbild{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#111;z-index:1;pointer-events:none;opacity:1;transition:opacity 240ms ease-out}
+.sv-sofortbild[hidden]{display:none}
+.sv-sofortbild-fertig{opacity:0}
+#msg.sv-laedt-mit-bild{z-index:2;background:#111b;color:#ccc}
+@media(prefers-reduced-motion:reduce){.sv-sofortbild{transition:none}}
 #scan-hint{position:absolute;box-sizing:border-box;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);left:50%;transform:translateX(-50%);padding:6px 10px;background:#1b1d21f2;color:#fff;border:1px solid #7a808a;border-left:4px solid #ffcc00;border-radius:4px;max-width:40%;text-align:center}
 #scan-hint[hidden]{display:none}
 .sv-pano-aus{position:fixed;top:calc(env(safe-area-inset-top,0px) + 56px);left:50%;transform:translateX(-50%);z-index:900;padding:10px 14px;min-height:44px;border:1px solid #7a808a;border-radius:6px;background:#1b1d21f2;color:#fff;font:inherit;cursor:pointer}
 .sv-pano-aus[hidden]{display:none}
 #minimap{border:1px solid #444;line-height:0}
+#minimap>button{display:block;width:100%;min-height:44px;background:#1b1b1b;color:#eee;border:1px solid #777;font:inherit;cursor:pointer}
 #poi-panel input[type=search]{width:100%;box-sizing:border-box;margin-bottom:6px}
 #poi-panel ul{list-style:none;margin:0;padding:0}
 #poi-panel li{display:flex;gap:4px;align-items:center;margin:2px 0}
 #poi-panel li button.go{flex:1;text-align:left;background:none;border:0;color:#eee;cursor:pointer;padding:2px}
 #poi-panel .cat{color:#9ab;font-size:12px}
 .scanview-poi-label{padding:1px 5px;background:#335c;color:#fff;font:12px system-ui;border-radius:3px;white-space:nowrap;pointer-events:none}</style></head>
-<body><div id="view"></div><div id="panels"></div><div id="panel-menu"></div><div id="msg"></div><div id="ansage" class="sv-nur-sr" role="status" aria-live="polite" aria-atomic="true"></div><div id="scan-hint" hidden></div><div id="minimap"></div><div id="toolbar"></div><div id="measure-panel" hidden></div><div id="poi-panel" hidden></div><form id="poi-form" hidden></form><script type="module" src="/src/main.ts"></script></body>
+<body><div id="view"></div><div id="panels"></div><div id="panel-menu"></div><div id="msg"></div><div id="ansage" class="sv-nur-sr" role="status" aria-live="polite" aria-atomic="true"></div><div id="scan-hint" hidden></div><div id="minimap"></div><div id="toolbar"></div><div id="measure-panel" hidden></div><div id="poi-panel" hidden></div><form id="poi-form" hidden></form><script type="module" src="/src/einstieg.ts"></script></body>
 </html>

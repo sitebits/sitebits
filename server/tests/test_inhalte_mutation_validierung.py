@@ -291,11 +291,12 @@ def test_messung_unbekannte_messart() -> None:
         d = {"kind": k, "points": [[0, 0, 0], [1, 1, 1]]}
         with pytest.raises(
             Ungueltig,
-            match=r"^Unbekannte Messart \(erlaubt: distance, polyline, area, height\)\.$",
+            match=r"^Unbekannte Messart \(erlaubt: distance, polyline, area, height, angle\)\.$",
         ) as exc_info:
             inhalte.messung_pruefen(d)
         assert (
-            str(exc_info.value) == "Unbekannte Messart (erlaubt: distance, polyline, area, height)."
+            str(exc_info.value)
+            == "Unbekannte Messart (erlaubt: distance, polyline, area, height, angle)."
         )
 
 

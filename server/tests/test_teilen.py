@@ -175,6 +175,41 @@ def test_gast_manifest_bereinigt(welt: dict[str, Konto]) -> None:
     assert m["projectId"] == "ost" and m["schemaVersion"] == 2
 
 
+@pytest.mark.parametrize("art", ["datei", "fehlt", "symlink", "verzeichnis"])
+def test_gast_sofortbild_nur_feste_datei(welt: dict[str, Konto], art: str) -> None:
+    """Der Gast erhält nur die optionale Paketvorschau, keine freie Bild-/Pfadfreigabe."""
+    leitung = welt["leitung"]
+    d = Path(cast(FastAPI, leitung.c.app).state.settings.data_dir) / "ost"
+    bild = d / "vorschau.webp"
+    if art == "datei":
+        bild.write_bytes(b"synthetische Vorschau")
+    elif art == "symlink":
+        bild.symlink_to(d / "topview.png")
+    elif art == "verzeichnis":
+        bild.mkdir()
+    (d / "privat.webp").write_bytes(b"synthetisches privates Bild")
+    (d / "vorschau.webp.bak").write_bytes(b"synthetische Sicherung")
+    _erlauben(leitung)
+    _, token = _anlegen(leitung)
+    g = _gast(leitung.c)
+    assert _authz(g, "/data/ost/vorschau.webp") == 401
+    assert _austausch(g, token) == 200
+    assert _authz(g, "/data/ost/vorschau.webp") == (200 if art == "datei" else 404)
+    for pfad in ("privat.webp", "vorschau.webp.bak", "Vorschau.webp", "project.json"):
+        assert _authz(g, f"/data/ost/{pfad}") == 404
+    assert _authz(g, "/data/anderes/vorschau.webp") == 404
+
+
+def test_konto_vorschau_braucht_projektrolle(welt: dict[str, Konto]) -> None:
+    leitung = welt["leitung"]
+    d = Path(cast(FastAPI, leitung.c.app).state.settings.data_dir) / "ost"
+    (d / "vorschau.webp").write_bytes(b"synthetische Vorschau")
+    assert _authz(leitung.c, "/data/ost/vorschau.webp") == 200
+    assert _authz(welt["betrachter"].c, "/data/ost/vorschau.webp") == 200
+    assert _authz(welt["leitung_kirche"].c, "/data/ost/vorschau.webp") == 404
+    assert _authz(_gast(leitung.c), "/data/ost/vorschau.webp") == 401
+
+
 def test_gast_ansichten2d_nie(welt: dict[str, Konto]) -> None:
     """2D-Ansichten (Orthofotos, Pläne) gehen nie an Gäste: weder Deskriptor noch Kacheln, und
     der Hinweis `views2d` aus project.json fehlt im Gast-Manifest (fail closed, NT-FREIGABE)."""

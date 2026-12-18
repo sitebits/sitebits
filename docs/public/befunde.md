@@ -6,7 +6,7 @@ Jeder eigene und fremde Sicherheitsbefund mit stabiler ID. Release-Schwelle: kei
 
 Diese Fassung nennt je Befund nur Kennung, Schwere, Kategorie und Status. Beschreibung, Fundstelle und Nachweis der Behebung liegen in der internen Dokumentation und werden Prüfern auf Anfrage vorgelegt.
 
-Stand: 196 Befunde — offen: 28, behoben: 49, akzeptiert: 6, kein-befund: 113.
+Stand: 198 Befunde — offen: 28, behoben: 49, akzeptiert: 6, kein-befund: 115.
 
 | ID | Schwere | Kategorie | Status | Betrifft |
 |---|---|---|---|---|
@@ -206,3 +206,5 @@ Stand: 196 Befunde — offen: 28, behoben: 49, akzeptiert: 6, kein-befund: 113.
 | B-SCAN-CVE-2026-126360 | mittel | lieferkette | behoben | alle |
 | B-SAST-SEMGREP-BA0096A5796BCB94 | hoch | abfluss | kein-befund | alle |
 | B-SAST-SEMGREP-F687789448B1C070 | hoch | abfluss | kein-befund | alle |
+| B-SAST-SEMGREP-B61667C04E7639C5 | hoch | haertung | kein-befund | alle |
+| B-SAST-SEMGREP-DB52324E1A6207EB | hoch | haertung | kein-befund | alle |

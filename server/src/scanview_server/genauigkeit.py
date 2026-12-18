@@ -241,9 +241,21 @@ def ebenen(layers: list[Any]) -> tuple[EbeneGenauigkeit, ...]:
     return tuple(out)
 
 
-def mess_hinweis(punktquellen: Any, je_ebene: Mapping[str, tuple[str, ...]]) -> str:
+def mess_hinweis(punktquellen: Any, je_ebene: Mapping[str, tuple[str, ...]],
+                 erfassung: Mapping[str, Any] | None = None, sprache: str = "de") -> str:
     """Spalte „Hinweis“ einer Messung: Hinweise aller Quell-Ebenen, ohne Doppelte, mit „ · “."""
+    return " · ".join(mess_hinweise(punktquellen, je_ebene, erfassung, sprache))
+
+
+def mess_hinweise(punktquellen: Any, je_ebene: Mapping[str, tuple[str, ...]],
+                  erfassung: Mapping[str, Any] | None = None, sprache: str = "de") -> list[str]:
+    """Einzelne Hinweise für GeoJSON; innere Trennzeichen (VR-Maßstab) bleiben erhalten."""
     gesehen: dict[str, None] = {}
+    if erfassung is not None:
+        mm = f"{max(erfassung['zeigeunsicherheitM']) * 1000:.1f}"
+        text = (f"measured in VR ± {mm} mm (pointing uncertainty)" if sprache == "en"
+                else f"in VR gemessen ± {mm.replace('.', ',')} mm (Zeigeunsicherheit)")
+        gesehen[f"{text} · 1:{erfassung['massstab']}"] = None
     # Wie measurementNotes: Ebenen ohne belegten Maßstab ergeben eine Meldung mit allen Quellen.
     quellen: dict[str, None] = {}
     for q in punktquellen if isinstance(punktquellen, list) else []:
@@ -253,9 +265,7 @@ def mess_hinweis(punktquellen: Any, je_ebene: Mapping[str, tuple[str, ...]]) -> 
                     quellen.setdefault(h[len(MODELLMASS) : -1])
                     h = MODELLMASS
                 gesehen.setdefault(h)
-    return " · ".join(
-        f"{MODELLMASS}{', '.join(quellen)})" if h == MODELLMASS else h for h in gesehen
-    )
+    return [f"{MODELLMASS}{', '.join(quellen)})" if h == MODELLMASS else h for h in gesehen]
 
 
 #: Grundlage eines Eintrags: worauf seine Koordinaten beruhen. Nur lesend abgeleitet.

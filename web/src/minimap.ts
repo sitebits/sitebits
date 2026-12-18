@@ -81,13 +81,20 @@ export function attachMinimap(
   };
 
   if (m.topview) {
-    img = new Image();
-    img.onload = draw;
-    img.onerror = () => {
-      img = null;
-      draw();
-    };
-    img.src = resolveUrl(pkgBase, m.topview.url);
+    // Eine Draufsicht kann viele MB groß sein. Auch eine gespeicherte offene Minikarte
+    // darf sie nicht ungefragt in den Startpfad ziehen; Umriss und Standpunkte funktionieren sofort.
+    const laden = document.createElement('button');
+    laden.type = 'button';
+    laden.textContent = 'Draufsicht laden';
+    host.append(laden);
+    laden.addEventListener('click', () => {
+      if (img) return;
+      laden.disabled = true;
+      img = new Image();
+      img.onload = () => { laden.remove(); draw(); };
+      img.onerror = () => { img = null; laden.disabled = false; draw(); };
+      img.src = resolveUrl(pkgBase, m.topview!.url);
+    });
   }
 
   canvas.addEventListener('click', (ev) => {

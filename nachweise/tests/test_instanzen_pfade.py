@@ -66,10 +66,9 @@ def test_named_installer_hat_eigene_spuren_und_keine_git_units() -> None:
                           capture_output=True, check=False).returncode == 0
 
 
-def test_standard_installer_ausser_dispatch_bytegleich_zur_basis() -> None:
-    """Außer dem Dispatch und den markierten Abschnitten des Jobläufers (ab Werk aus; die
-    Probe `test_einrichten_probe.py::test_joblaeufer_aus_*` belegt, dass sie dann nichts tun) ist
-    jede Zeile die aus 0.5.0."""
+def test_standard_installer_sicherung_und_installation_bytegleich_zur_basis() -> None:
+    """Caddy ist ab 0.14.0 ein eigener Update-Schritt (test_caddy_update). Die bisherigen
+    Sicherungs-, Code- und Dienstschritte bleiben außerhalb der Jobläufer-Blöcke bytegleich."""
     import re
     text = (PLATFORM / "einrichten.sh").read_text()
     text = re.sub(r"# INSTANZ_DISPATCH_BEGIN\n.*?# INSTANZ_DISPATCH_END\n\n", "", text,
@@ -77,7 +76,30 @@ def test_standard_installer_ausser_dispatch_bytegleich_zur_basis() -> None:
     assert text.count("# JOBLAEUFER_BEGIN") == text.count("# JOBLAEUFER_END") == 5
     text = re.sub(r"[ \t]*# JOBLAEUFER_BEGIN\n.*?# JOBLAEUFER_END\n", "", text, flags=re.DOTALL)
     basis = _installer_0_5_0(PLATFORM)
-    assert text == basis
+    # Debian 13: explizit das System-Python statt der .python-version des Entwicklers.
+    # Nur diese beauftragte Abweichung normalisieren, den restlichen Bau weiter bytegenau prüfen.
+    neu = ("# UV_PYTHON=python3: das Debian-Python des Hosts (3.11–3.13), "  # noqa: RUF001 — Quelltext bytegenau.
+           "nicht die Entwickler-Vorgabe aus .python-version.\n"
+           "(cd /opt/scanview/server && UV_PYTHON_PREFERENCE=only-system "
+           "UV_PYTHON=python3 uv sync --locked --no-dev)")
+    assert text.count(neu) == 1
+    text = text.replace(neu, "(cd /opt/scanview/server && UV_PYTHON_PREFERENCE=only-system "
+                            "uv sync --locked --no-dev)")
+    caddy_schritt = '\t\techo "== 10. Caddy aktualisieren"\n\t\tcaddy_update\n'
+    assert text.count(caddy_schritt) == 1
+    text = text.replace(caddy_schritt, "")
+    text = text.replace("curl -fsS --max-time 10 -o /dev/null http://127.0.0.1:8803/api/gesundheit",
+                        "curl -fsS http://127.0.0.1:8803/api/gesundheit")
+    def abschnitt(quelle: str, anfang: str, ende: str | None) -> str:
+        start = quelle.index(anfang)
+        stop = quelle.index(ende, start) if ende else len(quelle)
+        return quelle[start:stop]
+
+    assert abschnitt(text, 'echo "== 0. Sicherung', '# Caddy erst nach Neustart') == abschnitt(
+        basis, 'echo "== 0. Sicherung', 'echo "== 1. Nutzer')
+    for anfang, ende in [('echo "== 1. Nutzer', 'echo "== 4. Caddy'),
+                         ('echo "== 5. Python', None)]:
+        assert abschnitt(text, anfang, ende) == abschnitt(basis, anfang, ende)
 
 
 def _installer_0_5_0(platform: Path) -> str:

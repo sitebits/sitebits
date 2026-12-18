@@ -35,8 +35,8 @@ export function num(x: number): string {
   return (t === '-0.000' ? '0.000' : t).replace('.', ',');
 }
 
-function row(m: Measurement, layers: readonly SourceLayer[]): string[] {
-  const cells = Array<string>(CSV_HEADER.length).fill('');
+function row(m: Measurement, layers: readonly SourceLayer[], winkel: boolean): string[] {
+  const cells = Array<string>(CSV_HEADER.length + (winkel ? 3 : 0)).fill('');
   cells[0] = m.id;
   cells[1] = MEASURE_LABEL[m.kind];
   if (m.kind === 'distance') cells[2] = num(m.distanceM);
@@ -52,19 +52,26 @@ function row(m: Measurement, layers: readonly SourceLayer[]): string[] {
     cells[6] = num(m.horizontalM);
     cells[7] = num(m.slantM);
   }
+  if (m.kind === 'angle') { cells[13] = num(m.angleDeg); cells[14] = num(m.inclinationsDeg[0]); cells[15] = num(m.inclinationsDeg[1]); }
   cells[10] = String(m.points.length);
   cells[11] = m.points.map((p, i) => `P${i + 1}: ${p.map(num).join(' ')}`).join(' | ');
   cells[12] = m.points.map((_,i) => `P${i+1}: ${sourceLabel(m.pointSources?.[i],layers)}`).join(' | ');
-  cells[9] = [cells[9],...measurementNotes(m,layers)].filter(Boolean).join(' · ');
+  cells[9] = [cells[9],...measurementNotes({ pointSources: m.pointSources },layers)].filter(Boolean).join(' · ');
   return cells;
 }
 
 /** `rahmen`: Koordinatensystem und Höhensystem im Kopf der Koordinatenspalte (F23); ohne Angabe „[m]“. */
 export function measurementsCsv(list: readonly Measurement[], layers: readonly SourceLayer[] = [], rahmen?: Beschriftung): string {
-  const kopf = rahmen ? CSV_HEADER.map((h, i) => (i === 11 ? `Koordinaten X Y Z ${einheitKopf(rahmen)}` : h)) : CSV_HEADER;
+  const winkel = list.some(m => m.kind === 'angle');
+  const vr = list.some(m => m.erfassung);
+  const basis = rahmen ? CSV_HEADER.map((h, i) => (i === 11 ? `Koordinaten X Y Z ${einheitKopf(rahmen)}` : h)) : CSV_HEADER;
+  const kopf = winkel ? [...basis, 'Winkel [°]', 'Neigung 1 [°]', 'Neigung 2 [°]'] : basis;
+  const zusatz = ['Erfassung', 'Zeigeunsicherheit je Punkt [m]', 'Erfassungsmaßstab'];
+  const zeilen = list.filter(exportGueltig).map(m => [...row(m,layers,winkel), ...(vr ? [m.erfassung ? 'in VR gemessen' : '', m.erfassung?.zeigeunsicherheitM.map(x => String(x).replace('.', ',')).join(' | ') ?? '', m.erfassung ? `1:${m.erfassung.massstab}` : ''] : [])]);
   const cell = (text: string): string => /[;"\r\n]/.test(text) ? `"${text.replace(/"/g,'""')}"` : text;
-  return CSV_BOM + [kopf, ...list.filter(exportGueltig).map((m) => row(m,layers))].map((r) => r.map(cell).join(';')).join('\r\n') + '\r\n';
+  return CSV_BOM + [vr ? [...kopf, ...zusatz] : kopf, ...zeilen].map((r) => r.map(cell).join(';')).join('\r\n') + '\r\n';
 }
 
 /** Anzeige „x,xxx m“ (Beschriftungen, Messliste). */
+export const formatGrad = (x: number): string => `${x.toFixed(1).replace('.', ',')}°`;
 export const formatM = (x: number): string => `${num(x)} m`;

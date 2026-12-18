@@ -63,7 +63,8 @@ class GewerkAenderungIn(BaseModel):
 
 
 @router.get("/beteiligte", summary="Beteiligte des Projekts mit Rolle und Gewerk (E-Mail, letzte "
-            "Anmeldung und Sperre nur für Projektleitung/Admin im Browser)")
+            "Anmeldung und Sperre nur für Projektleitung/Admin im Browser)",
+             openapi_extra={"x-stabilitaet": "stabil"})
 def beteiligte(pid: str, request: Request, conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     z = projekt(request, conn, pid)
     voll = konten.mindestens(z.rolle, "projektleitung") and api_token(request) is None
@@ -76,8 +77,10 @@ def beteiligte(pid: str, request: Request, conn: sqlite3.Connection = Depends(db
 
 
 @router.put("/beteiligte/{uid}", dependencies=[Depends(csrf)],
-            summary="Rolle und Gewerk eines Beteiligten setzen oder die Rolle entziehen "
-            "(Projektleitung: nur Betrachter, Rückmelder, Bearbeiter)")
+            summary=("Experimentell: "
+                "Rolle und Gewerk eines Beteiligten setzen oder die Rolle entziehen "
+            "(Projektleitung: nur Betrachter, Rückmelder, Bearbeiter)"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def beteiligter_setzen(pid: str, uid: Id, body: BeteiligterIn, request: Request,
                        conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     z = leitung(request, conn, pid)
@@ -95,7 +98,8 @@ def beteiligter_setzen(pid: str, uid: Id, body: BeteiligterIn, request: Request,
                          "gewerk": body.gewerk if body.rolle is not None else None})
 
 
-@router.get("/gewerke", summary="Gewerke des Projekts")
+@router.get("/gewerke", summary="Gewerke des Projekts",
+             openapi_extra={"x-stabilitaet": "stabil"})
 def gewerke_lesen(pid: str, request: Request,
                   conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     z = projekt(request, conn, pid)
@@ -104,7 +108,9 @@ def gewerke_lesen(pid: str, request: Request,
 
 
 @router.post("/gewerke", status_code=201, dependencies=[Depends(csrf)],
-             summary="Gewerk anlegen (Projektleitung/Admin)")
+             summary=("Experimentell: "
+                "Gewerk anlegen (Projektleitung/Admin)"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def gewerk_anlegen(pid: str, body: GewerkIn, request: Request,
                    conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     z = leitung(request, conn, pid)
@@ -114,7 +120,9 @@ def gewerk_anlegen(pid: str, body: GewerkIn, request: Request,
 
 
 @router.patch("/gewerke/{gid}", dependencies=[Depends(csrf)],
-              summary="Gewerk ändern: Name, Kurzzeichen, Bauherrenseite (Projektleitung/Admin)")
+              summary=("Experimentell: "
+                "Gewerk ändern: Name, Kurzzeichen, Bauherrenseite (Projektleitung/Admin)"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def gewerk_aendern(pid: str, gid: Id, body: GewerkAenderungIn, request: Request,
                    conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     z = leitung(request, conn, pid)
@@ -129,8 +137,10 @@ def gewerk_aendern(pid: str, gid: Id, body: GewerkAenderungIn, request: Request,
 
 
 @router.delete("/gewerke/{gid}", status_code=204, dependencies=[Depends(csrf)],
-               summary="Gewerk löschen; Beteiligte sind danach ohne Gewerk; 409, solange es für "
-               "nicht abgeschlossene Befunde zuständig ist (Projektleitung/Admin)")
+               summary=("Experimentell: "
+                "Gewerk löschen; Beteiligte sind danach ohne Gewerk; 409, solange es für "
+               "nicht abgeschlossene Befunde zuständig ist (Projektleitung/Admin)"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def gewerk_loeschen(pid: str, gid: Id, request: Request,
                     conn: sqlite3.Connection = Depends(db)) -> Response:
     z = leitung(request, conn, pid)
@@ -163,7 +173,9 @@ def _projekt_einladung_json(r: sqlite3.Row) -> dict[str, Any]:
     }
 
 
-@router.get("/einladungen", summary="Offene Einladungen dieses Projekts (Projektleitung/Admin)")
+@router.get("/einladungen", summary=("Experimentell: "
+                "Offene Einladungen dieses Projekts (Projektleitung/Admin)"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def einladungen(pid: str, request: Request,
                 conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     z = leitung(request, conn, pid)
@@ -176,8 +188,10 @@ def einladungen(pid: str, request: Request,
 
 
 @router.post("/einladungen", dependencies=[Depends(csrf)],
-             summary="In dieses Projekt einladen: neue E-Mail → Einladungslink (nur in dieser "
-             "Antwort); bestehendes Konto → Zugriff direkt, ohne Zurücksetzen")
+             summary=("Experimentell: "
+                "In dieses Projekt einladen: neue E-Mail → Einladungslink (nur in dieser "
+             "Antwort); bestehendes Konto → Zugriff direkt, ohne Zurücksetzen"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def einladen(pid: str, body: ProjektEinladungIn, request: Request,
              conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     z = leitung(request, conn, pid)
@@ -208,7 +222,9 @@ def einladen(pid: str, body: ProjektEinladungIn, request: Request,
 
 
 @router.post("/einladungen/{eid}/widerrufen", status_code=204, dependencies=[Depends(csrf)],
-             summary="Offene Einladung dieses Projekts widerrufen (Projektleitung/Admin)")
+             summary=("Experimentell: "
+                "Offene Einladung dieses Projekts widerrufen (Projektleitung/Admin)"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def einladung_widerrufen(pid: str, eid: str, request: Request,
                          conn: sqlite3.Connection = Depends(db)) -> Response:
     z = leitung(request, conn, pid)
@@ -252,9 +268,11 @@ NUR_ADMIN_VORLAGE = "Die Vorlage wählt die Instanzverwaltung beim Einrichten de
 
 
 @router.patch("/einstellungen", dependencies=[Depends(csrf)],
-              summary="Schalter: Rückmeldungen erlaubt, Export für Bearbeiter, Befund-Fäden, "
+              summary=("Experimentell: "
+                "Schalter: Rückmeldungen erlaubt, Export für Bearbeiter, Befund-Fäden, "
               "Nur-Lese-Links, Panoramen nur freigegeben, E-Mail-Benachrichtigung "
-              "(Projektleitung/Admin)")
+              "(Projektleitung/Admin)"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def einstellungen_aendern(pid: str, body: EinstellungenIn, request: Request,
                           conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     z = leitung(request, conn, pid)
@@ -271,8 +289,10 @@ def einstellungen_aendern(pid: str, body: EinstellungenIn, request: Request,
 
 
 @router.put("/kategorien", dependencies=[Depends(csrf)],
-            summary="Kategorien des Projekts: ganze geordnete Liste (anhängen, ausschalten, "
-            "ordnen; nicht entfernen)")
+            summary=("Experimentell: "
+                "Kategorien des Projekts: ganze geordnete Liste (anhängen, ausschalten, "
+            "ordnen; nicht entfernen)"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def kategorien_setzen(pid: str, body: KategorienIn, request: Request,
                       conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     z = leitung(request, conn, pid)
@@ -282,7 +302,9 @@ def kategorien_setzen(pid: str, body: KategorienIn, request: Request,
 
 
 @router.post("/einrichten", dependencies=[Depends(csrf)],
-             summary="Projekt mit Vorlage einrichten (nur Admin, nur einmal)")
+             summary=("Experimentell: "
+                "Projekt mit Vorlage einrichten (nur Admin, nur einmal)"),
+             openapi_extra={"x-stabilitaet": "experimentell"})
 def einrichten(pid: str, body: EinrichtenIn, request: Request,
                conn: sqlite3.Connection = Depends(db)) -> JSONResponse:
     z = leitung(request, conn, pid)

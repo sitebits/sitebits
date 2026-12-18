@@ -1,3 +1,4 @@
+import { erfassungHinweis } from './erfassung';
 import { sourceFromPick } from './pointSources';
 import type { PointSource } from './pointSources';
 // POIs im Viewer: Panel mit Suche, Liste, Export/Import; Anlegen per Klick auf einen
@@ -128,6 +129,8 @@ export async function attachPois(o: {
   /** Mitgeliefertes pois.json des Pakets abrufen (Vorgabe ja). Gäste eines Nur-Lese-Links: nein —
    *  ihre Positivliste enthält die Datei nicht, die Anfrage endete nur in einer 404. */
   paketPois?: boolean;
+  /** Bereits parallel zum Viewerstart angefragte Paketdatei; dieselbe Prüfung wie beim Direktabruf. */
+  paketAntwort?: Promise<Response>;
 }): Promise<PoiPanel> {
   const { v, m, store, picker, pano, stations, notify, hiddenCloudMessage } = o;
   const { instance } = v;
@@ -229,7 +232,8 @@ export async function attachPois(o: {
       go.dataset.poi = p.id;
       go.append(el('span', p.title), el('br'), el('span', [p.category, p.source === 'package' ? 'Paket' : ''].filter(Boolean).join(' · ')));
       (go.lastChild as HTMLElement).className = 'cat';
-      go.title = p.note;
+      go.title = [p.note, p.erfassung ? erfassungHinweis(p.erfassung) : ''].filter(Boolean).join(' · ');
+      if (p.erfassung) li.append(el('div', erfassungHinweis(p.erfassung)));
       if (p.id === auswahl) go.setAttribute('aria-current', 'true');
       go.addEventListener('click', () => goTo(p.id));
       li.append(go);
@@ -558,7 +562,7 @@ export async function attachPois(o: {
   // 204), still und ohne Meldung.
   if (o.paketPois ?? true) {
     try {
-      const res = await fetch(resolveUrl(o.pkgBase, 'pois.json'));
+      const res = await (o.paketAntwort ?? fetch(resolveUrl(o.pkgBase, 'pois.json')));
       if (res.status === 200) store.setPackagePois(parsePoiFile(await res.json(), m.projectId, 'package'));
       else void res.body?.cancel().catch(() => undefined);
     } catch (e) {

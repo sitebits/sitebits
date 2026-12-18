@@ -41,6 +41,7 @@ const ARTEN: Record<string, string> = {
   paket: 'Projektdaten geladen',
   'export:csv': 'Export als CSV',
   'export:json': 'Export als JSON',
+  'export:geojson': 'Export als GeoJSON',
   'export:verlauf': 'Verlauf exportiert',
   'export:lesezugriffe': 'Lesezugriffe exportiert',
   'api:pois': 'POIs gelesen',
