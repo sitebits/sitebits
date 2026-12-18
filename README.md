@@ -44,6 +44,10 @@ siteBits 0.13 with two example projects.
   splats, a plan model (BIM) as a layer without measuring, panoramas at the scan stations, measuring
   (distance, height, area, polyline) with snapping and a note on what each value rests on, pins with
   notes, sun and shadow for any date, top view and minimap.
+- **VR preview (experimental):** with `?xr=1`, browsers with WebXR show “In VR ansehen”: point
+  cloud, mesh and splats at 1:1 or as a 1:100 table model, teleport, scan stations, and measuring with
+  the pointing uncertainty recorded per vertex. Tested in the Immersive Web Emulator only, not yet on
+  a real headset ([docs/public/vr.md](docs/public/vr.md)).
 - **2D and documents (experimental):** orthophotos and plan sheets with a scale bar; a document store
   per project for PDF, DXF, DWG, PNG and JPEG.
 - **Platform:** accounts by invitation only, passkey sign-in (password as fallback), roles viewer,
@@ -129,7 +133,7 @@ Setting up a server: [operations guide](docs/public/betrieb.md).
 |---|---|
 | **Manufacturer** | Stiebitz Souverain Systems UG (haftungsbeschränkt), Potsdam, Germany, Local Court (Amtsgericht) Potsdam HRB 42359 P. The postal address will be added when the product is placed on the market; until then via the contact point. |
 | **Contact point for vulnerabilities** | security@sitebits.de, reporting process and deadlines in [`SECURITY.md`](SECURITY.md) |
-| **Product** | siteBits, version 0.14.0 (viewer/portal, platform server and MCP server carry the same version; `GET /api/v1/version` shows the installed version to signed-in users) |
+| **Product** | siteBits, version 0.14.1 (viewer/portal, platform server and MCP server carry the same version; `GET /api/v1/version` shows the installed version to signed-in users) |
 | **Intended use** | Viewing, measuring and jointly working on laser scan projects in the browser on a self-hosted platform, accessible only to invited users with permission for the project |
 | **Environment** | Linux server with Caddy as reverse proxy and HTTPS; current browsers with WebGL 2 and WebAssembly |
 | **Security notes** | Operate over HTTPS only; apply the hardening in the [operations guide](docs/public/betrieb.md#härtung); share invitation links and API tokens only over confidential channels; create API tokens with the smallest scope needed; with the MCP server, tool results go to the provider of the language model (see `mcp-server/README.md`); measured values depend on the accuracy of the scan data and do not replace an official survey |

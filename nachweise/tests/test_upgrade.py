@@ -613,11 +613,16 @@ def _fake_kontrolle(ctx: upgrade.Kontext, e: TagErgebnis) -> dict[str, Any]:
     return {"tag": e.ausgang.tag, "ergebnis": "wirksam", "punkte": []}
 
 
+def _fake_rueckweg(ctx: upgrade.Kontext, e: TagErgebnis) -> dict[str, Any]:
+    return {"tag": e.ausgang.tag, "punkte": [], "rot": [], "kontrolle": {"ergebnis": "wirksam"}}
+
+
 def test_np10_gesamtfrist_ueberschritten_ist_rot(tmp_path):
     repo, wt = _worktree(tmp_path, {"v0.7.0": 10, "v0.9.0": 11})
     with pytest.raises(NachweisFehler, match=r"Gesamtfrist.*v0\.9\.0") as e:
         upgrade.pruefen(repo, wt, "0.13.0", tmp_path / "berichte", tmp_path / "arbeit",
                         je_tag=_fake_tag(schlafen=0.3), kontrolle=_fake_kontrolle,
+                        rueckweg=_fake_rueckweg,
                         frist_sekunden=0.2)
     assert e.value.regel == "upgrade-frist"
 
@@ -627,7 +632,8 @@ def test_np10_gesamtfrist_ueberschritten_ist_rot(tmp_path):
 def test_pruefen_schreibt_tagberichte_und_meldet_rote_punkte(tmp_path):
     repo, wt = _worktree(tmp_path, {"v0.7.0": 10, "v0.9.0": 11})
     e = upgrade.pruefen(repo, wt, "0.13.0", tmp_path / "berichte", tmp_path / "arbeit",
-                        je_tag=_fake_tag(rot=["Punkt 5 (messung)"]), kontrolle=_fake_kontrolle)
+                        je_tag=_fake_tag(rot=["Punkt 5 (messung)"]), kontrolle=_fake_kontrolle,
+                        rueckweg=_fake_rueckweg)
     assert sorted(p.name for p in (tmp_path / "berichte").iterdir()) == [
         "upgrade-v0.7.0.json", "upgrade-v0.9.0.json"]
     assert not (tmp_path / "berichte" / "upgrade.json").exists()  # schreibt die Kette
@@ -641,7 +647,7 @@ def test_pruefen_braucht_die_server_venv(tmp_path):
     (wt / "server" / ".venv").rmdir()
     with pytest.raises(NachweisFehler) as e:
         upgrade.pruefen(repo, wt, "0.13.0", tmp_path / "b", tmp_path / "a",
-                        je_tag=_fake_tag(), kontrolle=_fake_kontrolle)
+                        je_tag=_fake_tag(), kontrolle=_fake_kontrolle, rueckweg=_fake_rueckweg)
     assert e.value.regel == "release-reihenfolge"
 
 
@@ -689,3 +695,90 @@ def test_stufe_upgrade_rot_blockiert(tmp_path, monkeypatch):
     with pytest.raises(NachweisFehler, match="Punkt 6") as e:
         release.stufe_upgrade(lauf)
     assert e.value.regel == "upgrade-gate" and "upgrade" not in lauf.pruefungen
+
+
+# --- Rückweg-Probe --------------------------------------------------------------------------------
+
+def _rueck(**aendern: Any) -> NeuStand:
+    """Stand des alten Servers nach der Wiederherstellung: genau wie vorher."""
+    r = _neu(version_api="0.12.3", messungen=[dict(MESSUNG)],
+             authz={"admin-alt:manifest": 200, "betrachter:manifest": 200,
+                    "betrachter:pano": 200, "bearbeiter:pano": 200},
+             db=DbStand(list(range(1, 20)), 0, zeile=True))
+    for k, v in aendern.items():
+        setattr(r, k, v)
+    return r
+
+
+def test_rueckweg_gruen_wenn_alles_wie_vorher():
+    punkte = upgrade.bewerte_rueckweg(_ausgang(), _alt(), _rueck())
+    assert [p.nr for p in punkte] == list(range(1, 8)) and all(p.ok for p in punkte)
+
+
+@pytest.mark.parametrize(("aenderung", "rot"), [
+    ({"version_api": "0.13.0"}, "version-alt"),
+    ({"db": DbStand(list(range(1, 22)), 0, zeile=True)}, "migrationen-alt"),
+    ({"messungen": []}, "messung"),
+    ({"authz": {"admin-alt:manifest": 200, "betrachter:manifest": 200,
+                "betrachter:pano": 404, "bearbeiter:pano": 200}}, "rechte"),
+    ({"anmeldung": {**dict.fromkeys(upgrade.ROLLEN, 200), "betrachter": 401}},
+     "anmeldung-altkonto"),
+])
+def test_rueckweg_abweichung_ist_rot(aenderung, rot):
+    punkte = upgrade.bewerte_rueckweg(_ausgang(), _alt(), _rueck(**aenderung))
+    assert [p.name for p in punkte if not p.ok] == [rot]
+
+
+def _rueckweg_ctx(tmp_path: Path, kontroll_db: bool = True) -> upgrade.Kontext:
+    ctx = upgrade.Kontext(tmp_path, tmp_path, tmp_path / "upgrade", tmp_path / "b", 21,
+                          upgrade.Frist(60), {}, "egress-test")
+    if kontroll_db:
+        (ctx.ordner / "kontrolle" / "state").mkdir(parents=True)
+        (ctx.ordner / "kontrolle" / "state" / "scanview.db").write_bytes(b"")
+    return ctx
+
+
+def _juengster(tmp_path: Path) -> TagErgebnis:
+    return TagErgebnis(_ausgang(), {}, [], _alt(), tmp_path / "v0.12.3")
+
+
+@pytest.mark.parametrize(("kontrollstand", "wirksam"), [
+    ((None, "Migration 0022 unbekannt"), True),          # alter Server startet nicht
+    ((_rueck(messungen=[]), None), True),                # startet, Messung fehlt
+    ((_rueck(), None), False),                           # bliebe grün: Probe prüft nichts
+])
+def test_rueckwegprobe_mit_kontrolle(tmp_path, monkeypatch, kontrollstand, wirksam):
+    def lesen(ctx, e, db, ordner):
+        return kontrollstand if "kontrolle" in db.parts else (_rueck(), None)
+    monkeypatch.setattr(upgrade, "_rueck_lesen", lesen)
+    if wirksam:
+        bericht = upgrade.rueckwegprobe(_rueckweg_ctx(tmp_path), _juengster(tmp_path))
+        assert bericht["rot"] == [] and bericht["kontrolle"]["ergebnis"] == "wirksam"
+    else:
+        with pytest.raises(NachweisFehler) as e:
+            upgrade.rueckwegprobe(_rueckweg_ctx(tmp_path), _juengster(tmp_path))
+        assert e.value.regel == "upgrade-rueckweg-kontrolle"
+
+
+def test_rueckweg_alter_server_startet_nicht_ist_rot(tmp_path, monkeypatch):
+    def lesen(ctx, e, db, ordner):
+        return (None, "Migrationsfehler") if "kontrolle" not in db.parts else (None, "x")
+    monkeypatch.setattr(upgrade, "_rueck_lesen", lesen)
+    bericht = upgrade.rueckwegprobe(_rueckweg_ctx(tmp_path), _juengster(tmp_path))
+    assert bericht["rot"] == ["Rückweg v0.12.3 Punkt 1 (start-alt)"]
+
+
+def test_rueckweg_ohne_kontrolldatenbank_bricht_ab(tmp_path, monkeypatch):
+    monkeypatch.setattr(upgrade, "_rueck_lesen", lambda *a: (_rueck(), None))
+    with pytest.raises(NachweisFehler) as e:
+        upgrade.rueckwegprobe(_rueckweg_ctx(tmp_path, kontroll_db=False), _juengster(tmp_path))
+    assert e.value.regel == "upgrade-rueckweg-kontrolle"
+
+
+def test_pruefen_rote_rueckweg_punkte_blockieren(tmp_path):
+    repo, wt = _worktree(tmp_path, {"v0.7.0": 10})
+    e = upgrade.pruefen(repo, wt, "0.13.0", tmp_path / "berichte", tmp_path / "arbeit",
+                        je_tag=_fake_tag(), kontrolle=_fake_kontrolle,
+                        rueckweg=lambda c, t: {"rot": ["Rückweg v0.7.0 Punkt 6 (messung)"]})
+    assert e.blockiert == ["Rückweg v0.7.0 Punkt 6 (messung)"]
+    assert e.bericht["rueckweg"]["rot"] == ["Rückweg v0.7.0 Punkt 6 (messung)"]

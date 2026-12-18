@@ -43,6 +43,8 @@ NUR_PRIVAT: dict[str, str] = {
     "docs/compliance/npm-signaturen-ausnahmen.toml":
         "test_artefakte.py::test_echte_npm_ausnahmedatei_ist_gueltig",
     register.BEFUNDE.as_posix(): "test_befunde.py (echtes Befundregister, zwei Stellen)",
+    # Fehlt die Liste, lädt sie leer (nichts erlaubt): der Test liefe dann ohne Aussage.
+    "docs/compliance/auslassungen.toml": "test_auslassungen.py::test_echte_liste_ist_gueltig",
 }
 MERKMAL = register.BEFUNDE.as_posix()
 

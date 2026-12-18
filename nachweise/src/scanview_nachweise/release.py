@@ -54,6 +54,7 @@ from typing import Any
 
 from . import (
     abschluss,
+    auslassungen,
     darstellung,
     egress,
     export,
@@ -240,13 +241,15 @@ def _version_im_archiv(archiv: Path, version: str) -> bool:
 
 def _abhaengigkeiten(lauf: Lauf) -> list[Netzschritt]:
     """Abhängigkeiten des eingefrorenen Worktrees gegen die Lockfiles (Netz, protokolliert):
-    web `npm ci --ignore-scripts`, jedes Python-Teilprojekt `uv sync --locked`, danach die
+    web `npm ci --ignore-scripts`, jedes Python-Teilprojekt `uv sync --locked --all-extras` (wie
+    der Betrieb, der den Import mit Extra `sonne` installiert; ohne Extras liefen die
+    Sonnenstand-Tests im Qualitätstor übersprungen), danach die
     gitignorierten Probe-Werkzeuge setfacl/getfacl (`deploy_probe`, Paket per SHA-256 aus dem
     Lock geprüft) — ohne sie liefen die Freischalt-Probetests im Worktree übersprungen, und
     übersprungen blockiert (Negativtest-Kategorie NT-FREISCHALTEN, Retest B-WB-M4)."""
     schritte: list[Netzschritt] = []
     befehle = [(["npm", "ci", "--ignore-scripts"], "web"),
-               *((["uv", "sync", "--locked"], t) for t in _PYTHON_TEILE),
+               *((["uv", "sync", "--locked", "--all-extras"], t) for t in _PYTHON_TEILE),
                (["uv", "run", "--locked", "python", "-m", "scanview_nachweise.deploy_probe"],
                 "nachweise")]
     for befehl, teil in befehle:
@@ -496,6 +499,15 @@ QUALITAETSTOR_VARIABLE = "SCANVIEW_QUALITAETSTOR"
 #: KDE-Melder zeigt das an; lokal daher übersprungen). Die Kette setzt sie verpflichtend, damit
 #: der Live-Beleg „Speichermangel → speicher“ je Release läuft.
 OOM_LIVE_VARIABLE = "SCANVIEW_OOM_LIVE"
+#: Nur für pytest im Qualitätstor durchgereicht: ohne sie erreicht `systemctl --user` den
+#: User-Manager nicht, und die Isolations- und Import-E2E-Tests übersprangen still (gefunden vom
+#: Auslassungs-Gate, Trockenlauf 0.14.1). Fehlen sie beim Aufrufer, fehlen sie auch hier.
+USER_MANAGER_VARIABLEN = ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")
+
+
+def _user_manager_umgebung() -> dict[str, str]:
+    """`USER_MANAGER_VARIABLEN` aus der Aufruferumgebung, soweit gesetzt."""
+    return {k: os.environ[k] for k in USER_MANAGER_VARIABLEN if k in os.environ}
 
 
 def stufe_qualitaetstor(lauf: Lauf) -> dict[str, Any]:
@@ -503,6 +515,9 @@ def stufe_qualitaetstor(lauf: Lauf) -> dict[str, Any]:
     ruff, mypy (`src`, bei vorhandenem `scripts/` auch das), pytest."""
     wt = lauf.worktree
     gelaufen: list[str] = []
+    gefunden: list[auslassungen.Auslassung] = []
+    junit_ordner = lauf.arbeitsordner / "qualitaetstor-junit"
+    junit_ordner.mkdir(parents=True, exist_ok=True)
     for befehl in (["npm", "run", "typecheck"], ["npm", "run", "lint"], ["npm", "test"]):
         _befehl(befehl, "qualitaetstor", cwd=wt / "web")
         gelaufen.append(f"web: {' '.join(befehl)}")
@@ -512,19 +527,32 @@ def stufe_qualitaetstor(lauf: Lauf) -> dict[str, Any]:
                    "--wurzel", str(wt.resolve()), "--teil", teil]
         _befehl(ratsche, "qualitaetstor", cwd=wt / "nachweise")
         gelaufen.append(f"{teil}: Ruff-Ratsche")
+        junit = junit_ordner / f"{teil}.xml"
         for befehl in (
                        ["uv", "run", "--locked", "mypy", *ziele],
-                       ["uv", "run", "--locked", "pytest", "-q"]):
+                       ["uv", "run", "--locked", "pytest", "-q", f"--junitxml={junit}"]):
             # Pytest bekommt die Variable ausdrücklich (die gefilterte Aufruferumgebung würde
             # sie abstreifen): ein fehlendes Werkzeug (gpg, Docker) ist hier ein Fehlschlag,
             # kein stilles Überspringen.
             nur_tests = "pytest" in befehl
             _befehl(befehl, "qualitaetstor", cwd=wt / teil,
-                    umgebung={**_umgebung(), QUALITAETSTOR_VARIABLE: "1",
-                              OOM_LIVE_VARIABLE: "1"} if nur_tests else None)
-            gelaufen.append(f"{teil}: {' '.join(befehl)}")
+                    umgebung={**_umgebung(), **_user_manager_umgebung(),
+                              QUALITAETSTOR_VARIABLE: "1", OOM_LIVE_VARIABLE: "1"}
+                    if nur_tests else None)
+            gelaufen.append(f"{teil}: " + " ".join(
+                a for a in befehl if not a.startswith("--junitxml=")))
+        gefunden += auslassungen.aus_junit(teil, junit)
+    # Auslassungs-Gate: jeder übersprungene Test braucht eine Begründung (auslassungen.py).
+    pruefung = auslassungen.pruefe(gefunden, auslassungen.lade_erlaubte(wt / auslassungen.LISTE))
+    for zeile in pruefung.ungenutzt:
+        lauf.melde(f"HINWEIS Auslassung ohne Treffer: {zeile}")
+    if pruefung.blockiert:
+        raise NachweisFehler("auslassung-gate", f"{len(pruefung.blockiert)} Test(s) ohne "
+                             "begründete Auslassung übersprungen: " + "; ".join(pruefung.blockiert))
     _bestanden(lauf, "qualitaetstor")
-    return {"befehle": gelaufen}
+    return {"befehle": gelaufen,
+            "auslassungen": [f"{a.teil}/{a.test}: {a.grund}" for a in pruefung.auslassungen],
+            "auslassungen_ohne_treffer": pruefung.ungenutzt}
 
 
 # --- Stufe 4: SAST -------------------------------------------------------------------------------

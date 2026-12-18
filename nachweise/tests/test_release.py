@@ -825,8 +825,21 @@ def test_abhaengigkeiten_stellen_probe_werkzeuge_bereit(lauf, monkeypatch):
     probe = ["uv", "run", "--locked", "python", "-m", "scanview_nachweise.deploy_probe"]
     assert (probe, lauf.worktree / "nachweise") in aufrufe
     assert aufrufe.index((probe, lauf.worktree / "nachweise")) > aufrufe.index(
-        (["uv", "sync", "--locked"], lauf.worktree / "nachweise"))
+        (["uv", "sync", "--locked", "--all-extras"], lauf.worktree / "nachweise"))
     assert any(s.befehl == probe and s.cwd == "nachweise" for s in schritte)
+
+
+def test_abhaengigkeiten_mit_allen_extras(lauf, monkeypatch):
+    """Der Betrieb installiert den Import mit Extra `sonne`; ohne Extras übersprängen die
+    Sonnenstand-Tests im Qualitätstor (`importorskip`)."""
+    aufrufe: list[tuple[list[str], Path | None]] = []
+    monkeypatch.setattr(release, "_befehl",
+                        lambda b, regel, cwd=None, **kw: aufrufe.append((b, cwd)) or "")
+    lauf.worktree = lauf.arbeitsordner / "wt"
+    release._abhaengigkeiten(lauf)
+    syncs = {cwd.name for b, cwd in aufrufe if cwd and b[:2] == ["uv", "sync"]}
+    assert syncs == set(release._PYTHON_TEILE)
+    assert all("--all-extras" in b for b, _ in aufrufe if b[:2] == ["uv", "sync"])
 
 
 # --- Stufe „sbom“: npm-Registry-Signaturen -------------------------------------------------------
@@ -1884,40 +1897,111 @@ def test_trockenlauf_erstes_release_leeres_wegwerf_repo(lauf):
     assert not wegwerf.exists()  # export_committen legt es leer an
 
 
+_JUNIT_LEER = ('<testsuites><testsuite name="pytest"><testcase classname="tests.test_a" '
+               'name="test_x"/></testsuite></testsuites>')
+_JUNIT_SKIP = ('<testsuites><testsuite name="pytest"><testcase classname="tests.test_a" '
+               'name="test_x[1]"><skipped type="pytest.skip" message="docker fehlt">x</skipped>'
+               '</testcase></testsuite></testsuites>')
+
+
+def _junit_schreiben(befehl: list[str], inhalt: str = _JUNIT_LEER) -> None:
+    for a in befehl:
+        if a.startswith("--junitxml="):
+            Path(a.removeprefix("--junitxml=")).write_text(inhalt, encoding="utf-8")
+
+
+def _qt_lauf(tmp_path: Path, meldungen: list[str] | None = None) -> Any:
+    from types import SimpleNamespace
+    return SimpleNamespace(worktree=tmp_path, arbeitsordner=tmp_path / "arbeit",
+                           melde=(meldungen.append if meldungen is not None else print))
+
+
+def _qt_mit_skip(tmp_path: Path, monkeypatch: Any, liste: str | None) -> Any:
+    """Qualitätstor mit einem übersprungenen Test im Teilprojekt `server`."""
+    def befehl(b: list[str], regel: str, **kw: Any) -> str:
+        _junit_schreiben(b, _JUNIT_SKIP if kw.get("cwd") == tmp_path / "server" else _JUNIT_LEER)
+        return ""
+    monkeypatch.setattr(release, "_befehl", befehl)
+    monkeypatch.setattr(release, "_bestanden", lambda *a, **k: None)
+    if liste is not None:
+        (tmp_path / "docs" / "compliance").mkdir(parents=True)
+        (tmp_path / "docs" / "compliance" / "auslassungen.toml").write_text(liste, encoding="utf-8")
+    return _qt_lauf(tmp_path)
+
+
+def test_qualitaetstor_unbegruendete_auslassung_ist_rot(tmp_path, monkeypatch):
+    """17.12.2026: Ein still übersprungener Test darf das Tor nicht grün lassen."""
+    lauf = _qt_mit_skip(tmp_path, monkeypatch, None)
+    with pytest.raises(NachweisFehler) as e:
+        release.stufe_qualitaetstor(lauf)
+    assert e.value.regel == "auslassung-gate"
+    assert "server/tests/test_a.py::test_x: docker fehlt" in e.value.text
+
+
+def test_qualitaetstor_begruendete_auslassung_steht_im_bericht(tmp_path, monkeypatch):
+    liste = ('[[auslassung]]\nteil = "server"\ntest = "tests/test_a.py::*"\ngrund = "docker"\n'
+             'begruendung = "nur zum Test der Gate-Logik, deckt nichts ab"\ndatum = 2026-12-17\n')
+    bericht = release.stufe_qualitaetstor(_qt_mit_skip(tmp_path, monkeypatch, liste))
+    assert bericht["auslassungen"] == ["server/tests/test_a.py::test_x: docker fehlt"]
+    assert bericht["auslassungen_ohne_treffer"] == []
+    assert not any("--junitxml" in b for b in bericht["befehle"])
+
+
 def test_qualitaetstor_setzt_die_variable_fuer_pytest(tmp_path, monkeypatch):
     """Die Kette verlässt sich nicht auf den Aufrufer: `SCANVIEW_QUALITAETSTOR=1` steht
     ausdrücklich in der Umgebung der pytest-Läufe (und nur dort), auch wenn der Aufrufer sie
     nicht oder anders gesetzt hat."""
-    from types import SimpleNamespace
     monkeypatch.setenv("SCANVIEW_QUALITAETSTOR", "0")
     aufrufe: list[tuple[list[str], dict[str, str] | None]] = []
 
     def befehl(b: list[str], regel: str, **kw: Any) -> str:
         aufrufe.append((b, kw.get("umgebung")))
+        _junit_schreiben(b)
         return ""
     monkeypatch.setattr(release, "_befehl", befehl)
     monkeypatch.setattr(release, "_bestanden", lambda *a, **k: None)
-    release.stufe_qualitaetstor(SimpleNamespace(worktree=tmp_path))  # type: ignore[arg-type]
+    release.stufe_qualitaetstor(_qt_lauf(tmp_path))  # type: ignore[arg-type]
     tests = [(b, u) for b, u in aufrufe if "pytest" in b]
     assert tests and all(u is not None and u["SCANVIEW_QUALITAETSTOR"] == "1" for _, u in tests)
     assert all(u is None for b, u in aufrufe if "pytest" not in b)
 
 
 
+def test_qualitaetstor_reicht_user_manager_nur_an_pytest(tmp_path, monkeypatch):
+    """Isolations- und Import-E2E-Tests brauchen `systemctl --user`; die gefilterte Umgebung
+    streift XDG_RUNTIME_DIR und DBUS_SESSION_BUS_ADDRESS ab (Trockenlauf 0.14.1: 30 stille
+    Skips). Nur pytest bekommt sie, die übrigen Befehle laufen weiter gefiltert."""
+    monkeypatch.setenv("XDG_RUNTIME_DIR", "/run/user/4711")
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/4711/bus")
+    aufrufe: list[tuple[list[str], dict[str, str] | None]] = []
+
+    def befehl(b: list[str], regel: str, **kw: Any) -> str:
+        aufrufe.append((b, kw.get("umgebung")))
+        _junit_schreiben(b)
+        return ""
+    monkeypatch.setattr(release, "_befehl", befehl)
+    monkeypatch.setattr(release, "_bestanden", lambda *a, **k: None)
+    release.stufe_qualitaetstor(_qt_lauf(tmp_path))  # type: ignore[arg-type]
+    tests = [u for b, u in aufrufe if "pytest" in b]
+    assert tests and all(u is not None and u["XDG_RUNTIME_DIR"] == "/run/user/4711"
+                         and u["DBUS_SESSION_BUS_ADDRESS"].endswith("/bus") for u in tests)
+    assert "XDG_RUNTIME_DIR" not in release._umgebung()
+
+
 def test_qualitaetstor_schaltet_oom_live_fuer_den_servertest_ein(tmp_path, monkeypatch):
     """Drift-Schutz: Der Live-Beleg „Speichermangel → speicher“ (Server-Marker `oom_live`) läuft
     lokal nicht; die Kette setzt `SCANVIEW_OOM_LIVE=1` ausdrücklich für den pytest-Lauf von
     `server/`, unabhängig vom Aufrufer. Name und Marker müssen zu server/tests passen."""
-    from types import SimpleNamespace
     monkeypatch.setenv("SCANVIEW_OOM_LIVE", "0")
     aufrufe: list[tuple[list[str], Path | None, dict[str, str] | None]] = []
 
     def befehl(b: list[str], regel: str, **kw: Any) -> str:
         aufrufe.append((b, kw.get("cwd"), kw.get("umgebung")))
+        _junit_schreiben(b)
         return ""
     monkeypatch.setattr(release, "_befehl", befehl)
     monkeypatch.setattr(release, "_bestanden", lambda *a, **k: None)
-    release.stufe_qualitaetstor(SimpleNamespace(worktree=tmp_path))  # type: ignore[arg-type]
+    release.stufe_qualitaetstor(_qt_lauf(tmp_path))  # type: ignore[arg-type]
     [server] = [u for b, cwd, u in aufrufe if "pytest" in b and cwd == tmp_path / "server"]
     assert server is not None and server[release.OOM_LIVE_VARIABLE] == "1"
     wurzel = Path(__file__).resolve().parents[2] / "server"

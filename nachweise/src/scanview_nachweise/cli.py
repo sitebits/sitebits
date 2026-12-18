@@ -17,6 +17,7 @@ from pathlib import Path
 from . import (
     abschluss,
     archiv,
+    auslassungen,
     betrieb,
     darstellung,
     dast,
@@ -42,7 +43,7 @@ from . import (
 from .fehler import NachweisFehler
 from .werkzeuge import lade_werkzeuge
 
-_VERSION = "0.14.0"
+_VERSION = "0.14.1"
 
 
 def _version(_args: argparse.Namespace) -> int:
@@ -435,6 +436,28 @@ def _pruefen_ratsche(args: argparse.Namespace) -> int:
     return 0
 
 
+def _pruefen_auslassungen(args: argparse.Namespace) -> int:
+    """Auslassungs-Gate wie im Qualitätstor der Kette, für Vorprüfungen außerhalb der Kette: je
+    `--junit TEIL=PFAD` die übersprungenen Tests gegen `docs/compliance/auslassungen.toml`."""
+    gefunden: list[auslassungen.Auslassung] = []
+    for angabe in args.junit:
+        teil, _, pfad = angabe.partition("=")
+        if not teil or not pfad:
+            raise NachweisFehler("auslassungen-aufruf", f"--junit {angabe}: erwartet TEIL=PFAD")
+        gefunden += auslassungen.aus_junit(teil, Path(pfad))
+    e = auslassungen.pruefe(gefunden,
+                            auslassungen.lade_erlaubte(_wurzel(args) / auslassungen.LISTE))
+    for a in e.auslassungen:
+        print(f"Auslassung: {a.teil}/{a.test}: {a.grund}")
+    for zeile in e.ungenutzt:
+        print(f"HINWEIS Auslassung ohne Treffer: {zeile}")
+    if e.blockiert:
+        raise NachweisFehler("auslassung-gate", f"{len(e.blockiert)} Test(s) ohne begründete "
+                             "Auslassung übersprungen: " + "; ".join(e.blockiert))
+    print(f"Auslassungs-Gate bestanden ({len(e.auslassungen)} begründet)")
+    return 0
+
+
 def _pruefen_sast(args: argparse.Namespace) -> int:
     """SAST (Semgrep + Bandit) über die Quellbäume von `--wurzel` (für belastbare Ergebnisse ein
     frischer Worktree), Gate gegen Befundregister und Ausnahmen. Rohberichte und `sast.json`
@@ -465,12 +488,13 @@ def _pruefen_sast(args: argparse.Namespace) -> int:
 def _pruefen_dast(args: argparse.Namespace) -> int:
     """DAST (ZAP-Passivscan) gegen `--ziel` mit dem Sitzungswert aus `--cookie-datei`, Gate
     gegen Befundregister und Ausnahmen, Nachweis nach
-    `<archiv>/pruefungen/<datum>[.<lauf>]-dast-<instanz>/`. `--instanz S` nur mit
-    `--betreiber-freigabe <heutiges Datum, UTC>`. Exit 0 ohne blockierende Alarme, Exit 1 mit
+    `<archiv>/pruefungen/<datum>[.<lauf>]-dast-<instanz>/`. `--instanz S` und `D` nur
+    mit `--betreiber-freigabe <heutiges Datum, UTC>`. Exit 0 ohne blockierende Alarme, Exit 1 mit
     (Liste auf stdout; der Nachweis ist trotzdem geschrieben), Exit 2 bei Regelverstößen
     (Freigabe, Sitzung, Abdeckung, Werkzeugfehler, Archiv)."""
     heute = _heute(args)
-    # Freigabe vor allem anderen: bei S wird weder die Cookie-Datei gelesen noch etwas gestartet.
+    # Freigabe vor allem anderen: bei S/D wird weder die Cookie-Datei gelesen noch etwas
+    # gestartet.
     dast.pruefe_freigabe(args.instanz, args.ziel, args.betreiber_freigabe, heute)
     wurzel = _wurzel(args)
     cookie = dast.lies_cookie(Path(args.cookie_datei))
@@ -964,6 +988,12 @@ def _bauen_parser() -> argparse.ArgumentParser:
     rat.add_argument("--teil", choices=lint_ratsche.TEILE)
     rat.add_argument("--basis-aktualisieren", action="store_true", help="Basis nur senken")
     rat.set_defaults(func=_pruefen_ratsche)
+    pa = pr_sub.add_parser("auslassungen",
+                           help="übersprungene Tests aus JUnit-XML gegen die begründete Liste")
+    pa.add_argument("--wurzel", help="Repo-Wurzel (Standard: ab cwd aufwärts)")
+    pa.add_argument("--junit", action="append", required=True, metavar="TEIL=PFAD",
+                    help="JUnit-XML eines Teilprojekts (mehrfach)")
+    pa.set_defaults(func=_pruefen_auslassungen)
     pn = pr_sub.add_parser("negativkontrollen",
                            help="alle Negativkontrollen mit echten Werkzeugen (trivy-DB ≤ 24 h "
                                 "nötig); Exit 0 nur, wenn jede wie erwartet abbricht")
@@ -984,16 +1014,19 @@ def _bauen_parser() -> argparse.ArgumentParser:
     ps.set_defaults(func=_pruefen_sast)
     pd = pr_sub.add_parser("dast", help="OWASP ZAP (passiver Scan) gegen eine Instanz mit dem "
                                         "Cookie eines Wegwerf-Kontos ohne Projektrechte; "
-                                        "Nachweis im Archiv; S nur mit --betreiber-freigabe; "
+                                        "Nachweis im Archiv; S und D nur mit "
+                                        "--betreiber-freigabe; "
                                         "Exit 1 bei blockierenden Alarmen")
     pd.add_argument("--ziel", required=True, help="https://host der Instanz (L: feste Adresse)")
     pd.add_argument("--instanz", required=True, choices=list(dast.INSTANZEN),
-                    help="L (Testinstanz) oder S (Produktion, nur mit --betreiber-freigabe)")
+                    help="L (Testinstanz), S oder D (Produktion, nur mit "
+                         "--betreiber-freigabe)")
     pd.add_argument("--archiv", required=True, help="Nachweis-Archiv (Git-Repo)")
     pd.add_argument("--cookie-datei", required=True,
                     help="Datei (Modus 0600) mit dem Sitzungswert des Wegwerf-Kontos")
     pd.add_argument("--betreiber-freigabe", help="Datum JJJJ-MM-TT (UTC) der Freigabe durch "
-                                                 "den Betreiber (nur S, gilt für diesen Tag)")
+                                                 "den Betreiber (nur S/D, gilt für diesen "
+                                                 "Tag)")
     pd.add_argument("--arbeitsordner", help="Ordner für Ablauf, URL-Liste und Bericht (Standard: "
                                             "neues Temp-Verzeichnis, danach gelöscht)")
     pd.add_argument("--wurzel", help="Repo-Wurzel (Standard: ab cwd aufwärts gesucht)")

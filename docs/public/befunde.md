@@ -6,7 +6,7 @@ Jeder eigene und fremde Sicherheitsbefund mit stabiler ID. Release-Schwelle: kei
 
 Diese Fassung nennt je Befund nur Kennung, Schwere, Kategorie und Status. Beschreibung, Fundstelle und Nachweis der Behebung liegen in der internen Dokumentation und werden Prüfern auf Anfrage vorgelegt.
 
-Stand: 198 Befunde — offen: 28, behoben: 49, akzeptiert: 6, kein-befund: 115.
+Stand: 201 Befunde — offen: 28, behoben: 49, akzeptiert: 6, kein-befund: 118.
 
 | ID | Schwere | Kategorie | Status | Betrifft |
 |---|---|---|---|---|
@@ -208,3 +208,6 @@ Stand: 198 Befunde — offen: 28, behoben: 49, akzeptiert: 6, kein-befund: 115.
 | B-SAST-SEMGREP-F687789448B1C070 | hoch | abfluss | kein-befund | alle |
 | B-SAST-SEMGREP-B61667C04E7639C5 | hoch | haertung | kein-befund | alle |
 | B-SAST-SEMGREP-DB52324E1A6207EB | hoch | haertung | kein-befund | alle |
+| B-SAST-SEMGREP-446E30D3B46E2230 | hoch | haertung | kein-befund | alle |
+| B-SAST-SEMGREP-1FE1976CE9FCCD54 | hoch | haertung | kein-befund | alle |
+| B-SAST-BANDIT-3E3608DDF7EACB91 | mittel | haertung | kein-befund | alle |

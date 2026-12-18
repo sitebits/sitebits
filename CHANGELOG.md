@@ -10,6 +10,64 @@ Kennungen `B-…` verweisen auf das [Befundregister](docs/public/befunde.md).
 
 ## [Unreleased]
 
+## [0.14.1] – 2026-12-18
+
+Patch-Release: angehobene Entwicklungs- und Werkzeugabhängigkeiten, eine Anleitung für die VR-Vorschau und eine
+strengere Release-Kette. Am Programm ändert sich nichts. Betreiber können einfach aktualisieren, es gibt keine Migration
+und keine neuen Variablen.
+
+```
+⠀⠀⠀⠀⠀⠀⡀⠀⠄⠠⠠⠠⠠⠠⠠⠠⠠⠠⠠⠠⠠⠀⠄⠄⠠⠀⠄⡠⠀⠄⠠⠀⠄⡀⡀⢀⠀⡀
+⠀⠀⠠⠐⠈⠠⠠⠡⡈⡂⢅⢊⠔⠡⡑⡨⢐⠡⠨⡂⢅⠅⡅⢅⠅⡅⢕⠠⡑⡨⢐⢁⠢⢐⢐⠠⢂⠐⡈⡀⢂⠠
+⠀⡈⡀⢂⠡⠡⠡⡡⢂⠪⡰⡐⡅⢇⢒⢌⠢⡑⡑⡌⢆⢣⢊⢆⠕⡌⢆⢕⢌⢆⠕⡌⡌⢆⠢⡊⠔⡨⢀⠢⢐⠀⡂⢁⠠
+⢀⢂⢐⠄⡅⢕⢑⢌⢎⢪⢢⢱⢸⢘⢌⢆⢇⢣⠱⡘⡌⢆⠣⡂⢇⠪⡘⢔⠱⡰⡑⡕⡱⡡⡃⡪⡨⡂⢅⢊⠔⡐⡐⠠⠀⠄
+⠠⢂⠢⡑⡌⡪⡸⡰⡱⡱⡱⡱⡱⡱⡱⡑⡅⠕⡑⠌⢊⢊⢑⠨⠐⠅⠌⢢⠑⠔⡡⡊⡢⠱⡘⢔⠬⡨⡢⡑⢔⢐⠄⠅⠌⠀⠂
+⠨⡂⢕⢅⢇⢇⢧⢳⡱⣝⢎⢧⢫⢊⠎⠨⠠⠑⠠⡀⡂⢔⢐⢍⡪⡘⡬⣊⠌⠨⠐⢔⠌⢌⢊⠢⠣⡱⡐⠥⡑⢔⠡⠡⠨⠈⡀⠄
+⠨⢌⢪⢪⢪⡳⣝⢞⣞⢮⡫⡪⠊⠠⣨⠨⡘⡈⢄⠔⠨⡢⡳⢳⢑⢏⠗⠅⡗⠤⠁⠠⢑⠐⠠⢁⠣⡊⢜⠸⡨⠢⡡⠡⡁⢂⠠
+⢡⢃⢇⢗⢵⣫⢾⢽⡺⡕⠕⡁⢌⠎⡢⡸⡨⢨⢡⣩⡱⣌⢶⡑⣜⠕⢁⠂⡊⢃⠁⡈⠐⠐⢄⠐⢀⠪⠨⠪⡘⢌⠢⡑⡐⡀⠂⡀
+⢌⢎⢎⣗⢽⢮⢿⡽⡣⡋⡰⠈⠍⡒⠺⣮⡫⡪⡪⣫⢿⡿⣜⢆⢄⡇⡕⢕⢄⢑⠀⠄⡃⠀⢅⠐⠀⢌⠘⢌⠪⡘⢌⢂⢂⠂⡁
+⢢⢣⢣⣗⡯⣿⣻⡽⡘⡠⡣⣌⢢⢾⢵⣢⡕⢝⢎⢢⡣⡫⡉⢆⢕⣟⣾⡕⢗⢵⢿⡝⡜⠎⠂⡄⠄⢅⠅⠂⢕⢘⠔⡁⡂⡂⠄
+⢸⢨⡳⡵⣿⣿⣿⢇⢇⢇⢧⡣⡳⡩⡫⡞⡽⣲⠢⣻⢾⣇⣾⠠⢃⠆⡅⣏⣮⢝⠄⠣⣊⠐⡀⠈⠔⠠⠈⠠⢑⢐⠅⡊⡐⡀⠂⠁
+⢜⢜⢮⢿⣽⣿⡿⣝⢐⢕⢧⡫⡎⡇⡏⡎⡎⡎⡎⡎⡇⡑⢍⡎⡢⡹⡺⡘⡎⡢⡀⠑⡁⡥⠠⠐⠈⠨⠀⡂⢐⠔⡑⠌⠔⠠⢁
+⢜⢜⡽⣽⣻⣿⣯⢊⢜⣜⢵⢕⢕⡕⡕⡕⡕⡕⡕⡕⡁⠢⡘⠧⠲⠨⣢⠱⡐⢅⢂⠀⠐⠨⡊⠐⠠⠈⠄⠀⠔⡨⢂⠕⠡⠡⠠
+⢜⢜⢾⢽⣿⣿⣿⢵⢑⠸⡜⡎⡇⡇⡇⡇⢇⠣⡊⡪⠨⠠⠎⣞⠽⡐⠔⢕⢑⢅⠢⠀⡔⠁⠨⡨⠀⡂⠀⠂⠡⡊⠔⠌⠌⡂⠐
+⢸⢸⡹⣽⢿⣿⣿⣿⡆⡫⡪⣪⠺⡘⡘⠨⡂⡕⢔⡅⠅⢜⢨⢚⠎⠄⢕⢀⠂⠑⢕⢄⠀⠢⠀⡪⣂⠂⢈⠠⡃⡌⡪⠨⢂⠂⡁⠄
+⢸⢸⢪⣟⣿⣿⣿⣿⣿⡠⠈⠄⠪⢸⢌⡊⠄⢸⢸⢠⢁⡃⢮⠃⡈⡪⠐⡂⠪⡰⡀⡡⠘⡀⠅⡈⠆⠄⢀⢆⢪⠰⡨⢊⢐⠐⡀
+⡘⡜⣜⢞⡾⣿⣿⣿⣿⣿⡄⡐⠀⠄⡑⡑⡁⡐⡅⢗⢰⠱⢕⠁⠀⠸⡂⣊⠰⢈⡘⡪⠲⡈⠐⢄⠐⢐⠌⡆⡣⡱⡨⡂⡢⠁⠄⠂
+⠢⡱⡱⢽⢽⣻⣿⣿⣿⣿⣿⣦⡈⠄⠂⠝⡮⡪⡊⢗⡕⢜⠁⠄⠂⠈⡪⠰⡌⣂⡂⡒⠕⢨⢢⡁⡰⡨⡪⡪⡪⡊⡢⢊⠄⠅⢂
+⠌⡪⢪⢳⡹⣳⢿⣿⣿⣿⣿⣿⣷⣕⡌⡐⠈⡪⢹⢰⢱⠁⡐⠈⠈⠠⠘⢌⢬⠐⡀⠅⠊⡀⡅⢎⢪⢪⢪⢪⢪⢘⢌⢂⢊⢐⠠
+⠨⠨⣊⢲⢹⡪⣟⢾⣻⣿⣿⣿⣿⣿⣿⣮⣦⡨⡀⣊⠂⠕⡠⡨⡀⡂⠂⢅⢁⢂⢐⢌⢆⢇⢎⢇⢧⢳⢱⢱⢑⢕⢐⠅⡂⡐⠀⠄
+⠨⠨⡐⢅⠇⡇⣗⢽⣳⣻⣽⣿⣿⣿⣿⣿⣿⣿⣽⣶⣝⣜⣔⡌⡆⡎⡎⣒⢆⢇⣕⢵⡱⡣⡏⡞⣜⢜⢜⠌⡆⢕⢐⢁⠂⠄⢁
+⠀⠅⠂⠅⢕⠱⡱⡱⡕⣗⢵⡳⡯⣟⣿⣻⢿⡿⣿⡿⣿⣻⣾⡳⣽⢽⣺⡳⣝⢧⡳⣣⢫⡣⡫⡪⡪⡱⢡⠱⠨⡂⠢⠁⠌⡀⠂
+⠀⡈⠨⠈⡂⠕⢌⠪⡊⡎⢮⢺⢹⢱⢳⢝⡽⣝⢗⣟⢽⡺⡮⣫⢺⢝⢮⢺⢱⢣⢣⢣⠣⡣⡃⢇⠕⢌⠢⠡⡑⠨⢈⠈⠄⠀⠄
+⠀⠀⡀⠁⠄⡁⠢⢑⠨⠨⡊⡢⡃⢇⠇⡇⡇⡇⡇⡇⡇⡇⡇⢇⠣⡣⠣⡣⢃⠣⡑⢌⠪⡐⢌⠢⠑⠄⠅⠅⠂⡁⠄⠐⠀⠁
+```
+
+Bild der Version: `mg-4892-1-panorama` · © 2026 André Stiebitz · CC BY 4.0
+
+### Hinzugefügt
+
+- **Anleitung zur VR-Vorschau** ([docs/public/vr.md](docs/public/vr.md)): Starten, Bewegen, Messen mit
+  Zeigeunsicherheit, Grenzen. Die Funktion bleibt experimentell und ist noch an keiner echten Brille abgenommen.
+
+### Geändert
+
+- Release-Kette: Jeder übersprungene Test im Qualitätstor braucht eine Begründung, sonst bricht das Release ab.
+  Die Upgrade-Prüfung probt zusätzlich den Rückweg zur vorigen Version mit deren Sicherung. Die Restore-Probe
+  ist Pflichtschritt nach dem Update. DAST kennt die zweite Produktivinstanz. Das Qualitätstor erreicht jetzt den
+  systemd-User-Manager. Bisher übersprangen die Isolations- und Import-E2E-Tests dort still, jetzt laufen sie in
+  jedem Release mit.
+- Entwicklungs- und Werkzeugabhängigkeiten angehoben: cross-spawn 7.1.2, vite 6.4.6, semver 7.8.6; im
+  SBOM-Werkzeug npm 12.2.3 und tar 7.5.24.
+
+### Sicherheit
+
+- Keine Schwachstelle im ausgelieferten Produkt. Die angehobenen Pakete gehören nur zu Entwicklung und
+  Release-Werkzeugen: cross-spawn (Befehlsinjektion, nur unter Windows), vite (Entwicklungsserver mit Netzzugriff),
+  semver (ReDoS), tar im SBOM-Werkzeug (Entpacken präparierter Archive). Das von npm selbst gebündelte tar bleibt
+  auf 7.5.22, bis npm eine Fassung mit tar 8 ausliefert. Das Werkzeug entpackt nur Pakete, deren Prüfsumme im
+  Lockfile steht. Für Betreiber ist nichts zu tun.
+
 ## [0.14.0] – 2026-12-17
 
 Das Release macht siteBits für andere Anwendungen verlässlich: API und MCP nennen für jede Funktion „stabil“ oder

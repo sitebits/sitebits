@@ -546,36 +546,51 @@ def test_echtes_werkzeug_hat_digest():
     assert "@sha256:" in w["zap"].image
 
 
-# --- Verweigerung für S ---------------------------------------------------------------------------
+# --- Verweigerung für die Produktivinstanzen (S, D) ---------------------------------------
 
-def test_s_ohne_freigabe_verweigert():
+PROD = pytest.mark.parametrize("instanz", dast.PRODUKTION)
+
+
+def test_produktion_ist_s_und_d():
+    assert dast.PRODUKTION == ("S", "D")
+    assert set(dast.PRODUKTION) < set(dast.INSTANZEN) and "L" not in dast.PRODUKTION
+
+
+@PROD
+def test_produktion_ohne_freigabe_verweigert(instanz):
     with pytest.raises(NachweisFehler) as e:
-        dast.pruefe_freigabe("S", "https://scanview.example.de", None, HEUTE)
+        dast.pruefe_freigabe(instanz, "https://scanview.example.de", None, HEUTE)
     assert e.value.regel == "dast-freigabe"
+    assert instanz in str(e.value)
 
 
+@PROD
 @pytest.mark.parametrize("freigabe", ["", "morgen", "2026-13-01", "2026-10-02", "01.10.2026"])
-def test_s_mit_ungueltiger_freigabe_verweigert(freigabe):
+def test_produktion_mit_ungueltiger_freigabe_verweigert(instanz, freigabe):
     with pytest.raises(NachweisFehler) as e:
-        dast.pruefe_freigabe("S", "https://scanview.example.de", freigabe, HEUTE)
+        dast.pruefe_freigabe(instanz, "https://scanview.example.de", freigabe, HEUTE)
     assert e.value.regel == "dast-freigabe"
 
 
-def test_s_mit_freigabe_von_heute_erlaubt():
-    dast.pruefe_freigabe("S", "https://scanview.example.de", "2026-10-01", HEUTE)
+@PROD
+def test_produktion_mit_freigabe_von_heute_erlaubt(instanz):
+    dast.pruefe_freigabe(instanz, "https://scanview.example.de", "2026-10-01", HEUTE)
 
 
-def test_s_mit_altem_datum_erlaubt_nicht():
+@PROD
+def test_produktion_mit_altem_datum_erlaubt_nicht(instanz):
     # Eine Freigabe gilt für den Tag, an dem sie erteilt wurde.
     with pytest.raises(NachweisFehler) as e:
-        dast.pruefe_freigabe("S", "https://scanview.example.de", "2026-09-30", HEUTE)
+        dast.pruefe_freigabe(instanz, "https://scanview.example.de", "2026-09-30", HEUTE)
     assert e.value.regel == "dast-freigabe"
 
 
-def test_s_gegen_l_adresse_verweigert():
+@PROD
+def test_produktion_gegen_l_adresse_verweigert(instanz):
     with pytest.raises(NachweisFehler) as e:
-        dast.pruefe_freigabe("S", ZIEL, "2026-10-01", HEUTE)
+        dast.pruefe_freigabe(instanz, ZIEL, "2026-10-01", HEUTE)
     assert e.value.regel == "dast-ziel"
+    assert instanz in str(e.value)
 
 
 def test_l_nur_gegen_l_adresse():
@@ -639,7 +654,7 @@ def test_fehlermeldung_s_zweig_nennt_l_adresse_nicht():
 
 
 def test_l_mit_freigabe_verweigert():
-    # Die Freigabe gehört zu S; ein Datum bei L deutet auf eine verwechselte Instanz.
+    # Die Freigabe gehört zur Produktion; ein Datum bei L deutet auf eine verwechselte Instanz.
     with pytest.raises(NachweisFehler) as e:
         dast.pruefe_freigabe("L", ZIEL, "2026-10-01", HEUTE)
     assert e.value.regel == "dast-freigabe"
@@ -803,11 +818,21 @@ def test_cli_s_ohne_freigabe_verweigert(tmp_path, capsys):
     assert "dast-freigabe" in capsys.readouterr().err
 
 
-def test_cli_instanz_ist_pflicht_und_nur_l_oder_s(tmp_path):
+def test_cli_instanz_ist_pflicht_und_bekannt(tmp_path):
     cookie = _cookie_datei(tmp_path)
     for rest in ([], ["--instanz", "X"]):
         assert cli.main(["pruefen", "dast", "--ziel", ZIEL, "--archiv", str(tmp_path),
                          "--cookie-datei", str(cookie), *rest]) == 2
+
+
+def test_cli_demo_ohne_freigabe_verweigert(tmp_path, capsys):
+    # Die Freigabeprüfung greift vor allem anderen, auch bei D.
+    cookie = _cookie_datei(tmp_path)
+    code = cli.main(["pruefen", "dast", "--ziel", "https://demo.example.de",
+                     "--instanz", "D", "--archiv", str(tmp_path / "archiv"),
+                     "--cookie-datei", str(cookie)])
+    assert code == 2
+    assert "dast-freigabe" in capsys.readouterr().err
 
 
 def test_cli_l_lauf_mit_attrappen(tmp_path, archiv_repo, monkeypatch, capsys):

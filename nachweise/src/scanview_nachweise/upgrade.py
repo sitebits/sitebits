@@ -984,7 +984,7 @@ def _neu_pruefen(ctx: Kontext, a: Ausgang, alt: AltStand, daten: Path, zustand: 
 
 def pruefe_tag(ctx: Kontext, a: Ausgang) -> TagErgebnis:
     """Ein Ausgangstag vollständig (siehe Moduldoku); Prüfpunkte rot → im Ergebnis, jeder andere
-    Fehler bricht ab. `.venv` und Quelle werden danach gelöscht."""
+    Fehler bricht ab. Den Tagordner (Quelle, `.venv`, Daten) räumt `pruefen` auf."""
     tagordner = ctx.ordner / a.tag
     dauer: dict[str, float] = {}
     t0 = time.monotonic()
@@ -1017,7 +1017,8 @@ def pruefe_tag(ctx: Kontext, a: Ausgang) -> TagErgebnis:
     t0 = time.monotonic()
     neu, punkte = _neu_pruefen(ctx, a, alt, daten, zustand, tagordner / "server-neu.log")
     dauer["neu"] = round(time.monotonic() - t0, 1)
-    shutil.rmtree(tagordner / "quelle")
+    # Die Quelle samt venv bleibt bis zum Ende der Stufe: die Rückweg-Probe startet den alten
+    # Server des jüngsten Tags noch einmal (`pruefen` räumt auf).
     bericht = {"tag": a.tag, "commit": a.commit, "quelle_dateien": dateien, "python": python,
                "netzschritt": {"befehl": schritt.befehl, "zeit": schritt.zeit},
                "echtheit": echtheit, "migration_nachher": neu.db.hoechste,
@@ -1060,6 +1061,100 @@ def kontrollprobe(ctx: Kontext, juengster: TagErgebnis) -> dict[str, Any]:
                                                               punkte)}
 
 
+# --- Rückweg -------------------------------------------------------------------------------------
+
+def _starte_alt(ctx: Kontext, e: TagErgebnis, zustand: Path, log: Path) -> Dienst:
+    """Alter Server des Tags (Quelle und venv aus `pruefe_tag`) auf `ALT_PORT`."""
+    if e.tagordner is None:
+        raise NachweisFehler("upgrade-rueckweg", f"{e.ausgang.tag}: kein Tagordner")
+    server = e.tagordner / "quelle" / "server"
+    umgebung = dienst_umgebung(ctx.basis, server, e.tagordner / "data", zustand, ALT_PORT)
+    befehl = ["uv", "run", "--locked", "--no-dev", "scanview-server", "serve", "--port",
+              str(ALT_PORT)]
+    return starte_dienst(befehl, server, umgebung, log, ALT_PORT)
+
+
+def _rueck_lesen(ctx: Kontext, e: TagErgebnis, db: Path, ordner: Path
+                 ) -> tuple[NeuStand | None, str | None]:
+    """Datenbank `db` als `scanview.db` eines frischen Zustandsordners einspielen (wie die
+    Wiederherstellung in betrieb.md: nur die Datenbank, über die Backup-API), den alten Server
+    darauf starten und alles mit den alten Konten lesen. Startet er nicht, ist das Ergebnis
+    `(None, Grund)` — jeder andere Fehler bricht ab."""
+    if e.alt is None or e.tagordner is None:
+        raise NachweisFehler("upgrade-rueckweg", f"{e.ausgang.tag}: kein Altstand")
+    zustand = ordner / "state"
+    sichere_db(db, zustand / "scanview.db")
+    try:
+        with _starte_alt(ctx, e, zustand, ordner / "server-alt.log") as dienst:
+            stand = lese_neustand(Klient(ALT_PORT), e.alt, ctx.pid)
+            dienst.stoppen()
+    except NachweisFehler as f:
+        if f.regel != "upgrade-start":
+            raise
+        return None, f.text
+    stand.db = lies_db(zustand / "scanview.db", ctx.pid)
+    stand.manifest_sha256 = sha256(e.tagordner / "data" / ctx.pid / MANIFEST)
+    return stand, None
+
+
+def bewerte_rueckweg(a: Ausgang, alt: AltStand, rueck: NeuStand) -> list[Punkt]:
+    """Nach der Wiederherstellung ist der alte Server wieder genau der alte: Version und
+    Migrationsstand des Tags, Anmeldung, Projektliste, Manifest, Messung und Rechte wie vorher."""
+    version = Punkt(1, "version-alt", rueck.version_api == a.version,
+                    {"soll": a.version, "ist": rueck.version_api})
+    soll = list(range(1, a.hoechste_migration + 1))
+    migrationen = Punkt(2, "migrationen-alt", sorted(rueck.db.versionen) == soll,
+                        {"soll": f"0001…{a.hoechste_migration:04d}",
+                         "hoechste": max(rueck.db.versionen, default=0)})
+    rechte_je = {"admin:manifest": (alt.authz.get("admin:manifest"),
+                                    rueck.authz.get("admin-alt:manifest")),
+                 **{k: (alt.authz.get(k), rueck.authz.get(k))
+                    for k in ("betrachter:manifest", "betrachter:pano", "bearbeiter:pano")}}
+    rechte = Punkt(7, "rechte", all(v is not None and v == n for v, n in rechte_je.values()),
+                   {k: {"vorher": v, "nach_rueckweg": n} for k, (v, n) in rechte_je.items()})
+    punkte = [version, migrationen, punkt_anmeldung(alt, rueck), punkt_projektliste(alt, rueck),
+              punkt_manifest(alt, rueck), punkt_messung(alt, rueck), rechte]
+    return [Punkt(i, p.name, p.ok, p.beleg) for i, p in enumerate(punkte, 1)]
+
+
+def rueckwegprobe(ctx: Kontext, juengster: TagErgebnis) -> dict[str, Any]:
+    """Zurück zur vorigen Version (betrieb.md „Zurück zur vorigen Version“, K-UPGRADE-PFAD): die
+    vor dem Update gezogene Sicherung (`db-alt.sqlite`, wie die Update-Sicherung von
+    `einrichten.sh` nach dem Stopp des Dienstes) wird nach dem HEAD-Lauf wieder eingespielt, der
+    alte Server startet darauf, und alles ist wie vor dem Update (`bewerte_rueckweg`).
+
+    Kontrolle: derselbe Rückweg auf der Datenbank der Kontrollprobe (HEAD mit Migration N+1, die
+    Messungen löscht) statt auf der Sicherung muss auffallen — der alte Server startet nicht, oder
+    Prüfpunkt 6 (Messung) ist rot. Sonst prüft die Probe nichts (`upgrade-rueckweg-kontrolle`)."""
+    if juengster.alt is None or juengster.tagordner is None:
+        raise NachweisFehler("upgrade-rueckweg", "jüngster Tag ohne Altstand")
+    a, ordner = juengster.ausgang, ctx.ordner / "rueckweg"
+    rueck, grund = _rueck_lesen(ctx, juengster, juengster.tagordner / "db-alt.sqlite",
+                                ordner / "sicherung")
+    if rueck is None:
+        punkte = [Punkt(1, "start-alt", False, {"grund": grund})]
+    else:
+        punkte = bewerte_rueckweg(a, juengster.alt, rueck)
+    kontroll_db = ctx.ordner / "kontrolle" / "state" / "scanview.db"
+    if not kontroll_db.is_file():
+        raise NachweisFehler("upgrade-rueckweg-kontrolle", "Kontrollprobe ohne Datenbank — "
+                                                           "Rückweg-Kontrolle nicht möglich")
+    k_rueck, k_grund = _rueck_lesen(ctx, juengster, kontroll_db, ordner / "kontrolle")
+    if k_rueck is None:
+        kontrolle = {"ergebnis": "wirksam", "alter_server_startet": False, "grund": k_grund}
+    else:
+        k_punkte = bewerte_rueckweg(a, juengster.alt, k_rueck)
+        if next(p for p in k_punkte if p.name == "messung").ok:
+            raise NachweisFehler("upgrade-rueckweg-kontrolle",
+                                 "Rückweg auf einer Datenbank ohne Messungen bleibt grün — die "
+                                 "Probe prüft nichts")
+        kontrolle = {"ergebnis": "wirksam", "alter_server_startet": True,
+                     "punkte_rot": [p.nr for p in k_punkte if not p.ok]}
+    return {"tag": a.tag, "punkte": [p.als_json() for p in punkte],
+            "rot": [f"Rückweg {a.tag} Punkt {p.nr} ({p.name})" for p in punkte if not p.ok],
+            "kontrolle": kontrolle}
+
+
 # --- Stufe ----------------------------------------------------------------------------------------
 
 @dataclass
@@ -1098,11 +1193,13 @@ def _n_soll(worktree: Path) -> int:
 def pruefen(repo: Path, worktree: Path, version: str, berichte: Path, arbeitsordner: Path, *,
             je_tag: Callable[[Kontext, Ausgang], TagErgebnis] = pruefe_tag,
             kontrolle: Callable[[Kontext, TagErgebnis], dict[str, Any]] = kontrollprobe,
+            rueckweg: Callable[[Kontext, TagErgebnis], dict[str, Any]] = rueckwegprobe,
             frist_sekunden: float = FRIST_SEKUNDEN,
             laeufer: Laeufer = ausfuehren) -> Ergebnis:
-    """Liste und Wächter, je Tag `je_tag`, danach die Kontrollprobe am jüngsten Tag; Berichte
-    `berichte/upgrade-<tag>.json`. Der Stufenbericht ist der Rückgabewert (die Kette schreibt
-    `upgrade.json`). Rote Prüfpunkte stehen in `blockiert`, jeder andere Fehler bricht ab."""
+    """Liste und Wächter, je Tag `je_tag`, danach Kontroll- und Rückweg-Probe am jüngsten Tag;
+    Berichte `berichte/upgrade-<tag>.json`. Der Stufenbericht ist der Rückgabewert (die Kette
+    schreibt `upgrade.json`). Rote Prüfpunkte stehen in `blockiert`, jeder andere Fehler bricht
+    ab."""
     start = time.monotonic()
     frist = Frist(frist_sekunden)
     if not (worktree / "server" / ".venv").is_dir():
@@ -1128,7 +1225,9 @@ def pruefen(repo: Path, worktree: Path, version: str, berichte: Path, arbeitsord
             shutil.rmtree(e.tagordner, ignore_errors=True)
     frist.pruefe("Kontrollprobe")
     probe = kontrolle(ctx, ergebnisse[-1])
-    blockiert = [r for e in ergebnisse for r in e.rot]
+    frist.pruefe("Rückweg-Probe")
+    zurueck = rueckweg(ctx, ergebnisse[-1])
+    blockiert = [r for e in ergebnisse for r in e.rot] + list(zurueck.get("rot", []))
     bericht = {
         "abdeckung": abdeckung, "n_soll": ctx.n_soll, "ports": {"alt": ALT_PORT, "neu": NEU_PORT},
         "paket": PAKET.as_posix(), "projekt": ctx.pid,
@@ -1143,10 +1242,12 @@ def pruefen(repo: Path, worktree: Path, version: str, berichte: Path, arbeitsord
                                    "dauer_sekunden": e.bericht.get("dauer_sekunden")}
                    for e in ergebnisse},
         "kontrollprobe": {k: v for k, v in probe.items() if k != "punkte"},
+        "rueckweg": zurueck,
         "netzschritte": len(ctx.netzschritte), "blockierend": blockiert,
         "dauer_sekunden": round(time.monotonic() - start),
     }
     geheimnisfrei(json.dumps(bericht, ensure_ascii=False), ctx.geheimnisse)
     if ergebnisse and ergebnisse[-1].tagordner is not None:
-        shutil.rmtree(ergebnisse[-1].tagordner / "data", ignore_errors=True)
+        for rest in ("data", "quelle"):
+            shutil.rmtree(ergebnisse[-1].tagordner / rest, ignore_errors=True)
     return Ergebnis(bericht, blockiert, list(ctx.netzschritte))

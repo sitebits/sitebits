@@ -21,8 +21,8 @@ Ablauf (fail-closed, jede Verletzung `NachweisFehler`):
   übrige einen Befund oder eine begründete Ausnahme aus `docs/compliance/dast-ausnahmen.toml`.
 - **Bereinigung**: das Cookie wird aus allen Berichtsdateien entfernt, danach darf kein Treffer
   bleiben.
-- **S** (Produktion mit Kundendaten) nur mit `--betreiber-freigabe <heutiges Datum, UTC>`; L nur
-  gegen die feste Adresse der Testinstanz."""
+- **S** und **D** (Produktion mit echten Konten; D = Demo-Instanz) nur mit `--betreiber-freigabe
+  <heutiges Datum, UTC>`; L nur gegen die feste Adresse der Testinstanz."""
 
 from __future__ import annotations
 
@@ -54,9 +54,11 @@ from .werkzeuge import Werkzeug, docker_befehl, gefilterte_umgebung
 #: Testinstanz L, festgelegt über den SHA-256 ihres Ursprungs `https://host[:port]` (wie ihn
 #: `pruefe_ziel` normalisiert). Die Adresse selbst gehört nicht in den veröffentlichten Code; der
 #: Hash lässt sich nicht umstellen, ohne den Code zu ändern. Gegen jede andere Adresse läuft die
-#: Stufe nur als `S`.
+#: Stufe nur als Produktivinstanz (`PRODUKTION`), also mit Betreiber-Freigabe.
 L_URSPRUNG_SHA256 = "5cf14be113a9ad2f576f35c908b83ddfda2d9951070eb2330f752567ef573467"
-INSTANZEN = ("L", "S")
+INSTANZEN = ("L", "S", "D")
+#: Produktivinstanzen: DAST nur mit Betreiber-Freigabe vom selben Tag, nie gegen die Adresse von L.
+PRODUKTION = ("S", "D")
 AUSNAHMEN = Path("docs/compliance/dast-ausnahmen.toml")
 COOKIE_NAME = "__Host-scanview"
 
@@ -434,27 +436,29 @@ def ist_l(ursprung: str) -> bool:
 
 
 def pruefe_freigabe(instanz: str, ziel: str, freigabe: str | None, heute: date) -> None:
-    """S nur mit `--betreiber-freigabe <heutiges Datum, UTC>` (Produktion mit Kundendaten) und
-    nie gegen die Adresse von L; L nur gegen die feste Adresse und ohne Freigabe-Datum (das
-    Datum gehört zu S, bei L deutet es auf eine verwechselte Instanz)."""
+    """Produktivinstanzen (`PRODUKTION`: S, D) nur mit `--betreiber-freigabe <heutiges
+    Datum, UTC>` und nie gegen die Adresse von L; L nur gegen die feste Adresse und ohne
+    Freigabe-Datum (das Datum gehört zur Produktion, bei L deutet es auf eine verwechselte
+    Instanz)."""
     if instanz not in INSTANZEN:
         raise NachweisFehler("dast-instanz", f"Instanz „{instanz}“ unbekannt (erlaubt: "
                                              f"{', '.join(INSTANZEN)})")
     ursprung = pruefe_ziel(ziel)
     if instanz == "L":
         if freigabe is not None:
-            raise NachweisFehler("dast-freigabe", "--betreiber-freigabe gehört zu S; bei L nicht "
-                                                  "angeben")
+            raise NachweisFehler("dast-freigabe", "--betreiber-freigabe gehört zu einer "
+                                                  "Produktivinstanz; bei L nicht angeben")
         if not ist_l(ursprung):
             raise NachweisFehler("dast-ziel", f"{ursprung} ist nicht die Adresse von L "
                                               "(Vergleich über L_URSPRUNG_SHA256)")
         return
     if ist_l(ursprung):
-        raise NachweisFehler("dast-ziel", "die angegebene Adresse ist L — nicht als S ausgeben")
+        raise NachweisFehler("dast-ziel", f"die angegebene Adresse ist L — nicht als {instanz} "
+                                          "ausgeben")
     if freigabe is None:
-        raise NachweisFehler("dast-freigabe", "Instanz S ist Produktion mit Kundendaten: ohne "
-                                              "--betreiber-freigabe <heutiges Datum, UTC> kein "
-                                              "Lauf")
+        raise NachweisFehler("dast-freigabe", f"Instanz {instanz} ist Produktion mit echten "
+                                              "Konten: ohne --betreiber-freigabe <heutiges "
+                                              "Datum, UTC> kein Lauf")
     try:
         datum = date.fromisoformat(freigabe)
     except ValueError:
@@ -687,7 +691,7 @@ def _version(ziel: str, cookie: str, abruf: Abruf) -> str:
     return version
 
 
-def pruefen(instanz: Literal["L", "S"] | str, ziel: str, cookie: str,
+def pruefen(instanz: Literal["L", "S", "D"] | str, ziel: str, cookie: str,
             werkzeuge: Mapping[str, Werkzeug], arbeit: Path, archiv_pfad: Path, *, heute: date,
             befunde: Iterable[Befund], ausnahmen: Iterable[Ausnahme],
             betreiber_freigabe: str | None = None, abruf: Abruf | None = None,

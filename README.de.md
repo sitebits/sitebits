@@ -43,6 +43,10 @@ Bildschirmfotos: siteBits 0.13 mit zwei Beispielprojekten.
   Gaussian Splats, ein Planmodell (BIM) als Ebene ohne Messen, Panoramen an den Scan-Standpunkten,
   Messen (Strecke, Höhe, Fläche, Polylinie) mit Fangen und einem Hinweis, worauf jeder Wert beruht,
   Merkpunkte mit Notizen, Sonne und Schatten für jedes Datum, Draufsicht und Minikarte.
+- **VR-Vorschau (experimentell):** Mit `?xr=1` zeigen Browser mit WebXR „In VR ansehen“:
+  Punktwolke, Mesh und Splats in 1:1 oder als Tischmodell 1:100, Teleport, Scan-Stationen und Messen,
+  wobei die Zeigeunsicherheit je Eckpunkt festgehalten wird. Bisher nur im Immersive Web Emulator
+  geprüft, noch nicht an einer echten Brille ([docs/public/vr.md](docs/public/vr.md)).
 - **2D und Dokumente (experimentell):** Orthofotos und Planblätter mit Maßstabsleiste; eine
   Dokumentablage je Projekt für PDF, DXF, DWG, PNG und JPEG.
 - **Plattform:** Konten nur per Einladung, Passkey-Anmeldung (Passwort als Rückfallweg), Rollen
@@ -127,7 +131,7 @@ Einrichtung auf einem Server: [Betriebsanleitung](docs/public/betrieb.md).
 |---|---|
 | **Hersteller** | Stiebitz Souverain Systems UG (haftungsbeschränkt), Potsdam, Amtsgericht Potsdam HRB 42359 P. Die Postanschrift wird mit dem Inverkehrbringen ergänzt; bis dahin über die Kontaktstelle. |
 | **Kontaktstelle für Schwachstellen** | security@sitebits.de, Meldeweg und Fristen in [`SECURITY.md`](SECURITY.md) |
-| **Produkt** | siteBits, Version 0.14.0 (Viewer/Portal, Plattform-Server, MCP-Server tragen dieselbe Version; die installierte Version zeigt `GET /api/v1/version` angemeldeten Nutzern) |
+| **Produkt** | siteBits, Version 0.14.1 (Viewer/Portal, Plattform-Server, MCP-Server tragen dieselbe Version; die installierte Version zeigt `GET /api/v1/version` angemeldeten Nutzern) |
 | **Bestimmungsgemäße Verwendung** | Anzeige, Vermessung und gemeinsame Bearbeitung von Laserscan-Projekten im Browser auf einer selbst betriebenen Plattform, zugänglich nur für eingeladene Nutzer mit Recht auf das jeweilige Projekt |
 | **Umgebung** | Linux-Server mit Caddy als Reverse Proxy und HTTPS; aktuelle Browser mit WebGL 2 und WebAssembly |
 | **Sicherheitshinweise** | Nur über HTTPS betreiben; Härtung nach [Betriebsanleitung](docs/public/betrieb.md#härtung) umsetzen; Einladungslinks und API-Tokens nur über vertrauliche Kanäle weitergeben; API-Tokens mit dem kleinsten nötigen Umfang anlegen; beim MCP-Server gehen Werkzeugergebnisse an den Anbieter des Sprachmodells (Hinweise in `mcp-server/README.md`); Messwerte hängen von der Genauigkeit der Scandaten ab und ersetzen keine amtliche Vermessung |

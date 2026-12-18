@@ -545,6 +545,10 @@ Dann die vorige Version auf demselben geprüften Weg wieder einspielen:
    (`/root/scanview-release/<vorige>`) und der dazugehörigen geprüften Skriptkopie aufrufen. Es
    prüft erneut Signatur und Prüfsummen und schreibt eine eigene Protokollzeile.
 
+Schritt 2 probt jeder Release-Lauf am jüngsten Ausgangsstand (Stufe `upgrade`, Rückweg-Probe):
+Sicherung einspielen, alter Server startet darauf, Konten, Projekte und Messungen sind wie vor
+dem Update.
+
 **Abgebrochene Ersteinrichtung.** Vor der ersten Änderung an einem leeren Host legt
 `einrichten.sh` den root-eigenen Marker `/etc/scanview/.ersteinrichtung-laeuft` an und entfernt
 ihn erst nach erfolgreichem Lauf. Bricht die Ersteinrichtung ab, **bevor der Dienst zum ersten
